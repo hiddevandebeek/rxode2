@@ -2,6 +2,7 @@
 
 ## New features
 
+- `.rxJacobian()` and `.rxAdjointExpand()` skip the structural zero entries of the Jacobian, so building the Jacobian (and the adjoint expansion) of a sparse model is faster (#2161).
 - New model function `tend()` gives the largest time among the current
   subject's records as given (doses, observations, `addl` repeats, the stops of
   fixed-rate/duration infusions and `evid` 2/3 records; not modeled infusion
