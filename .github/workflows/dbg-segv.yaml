@@ -1,0 +1,210 @@
+# Scratch workflow for the 'caught segfault' in tests/testthat/test-solve-failed-subject.R
+# (core shard 1/2).  Runs only on pushes to dbg/** branches and by hand; nothing else triggers
+# on those pushes (ci.yaml pushes only on main/master).  It mirrors the set-up of the repository's
+# own tests job (_tests.yaml + the setup-rxode2 action): ubuntu-latest, R release, the same
+# dependency list, R CMD INSTALL of the checkout, NOT_CRAN=true, default thread settings.
+# It reads and writes no caches (no ccache, no dependency cache), uploads nothing, uses no secrets.
+name: dbg-segv.yaml
+
+on:
+  push:
+    branches: ['dbg/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dbg:
+    runs-on: ubuntu-latest
+    name: dbg ${{ matrix.variant }}
+    timeout-minutes: ${{ matrix.variant == 'asan' && 75 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [gdb, o0, asan]
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      NOT_CRAN: 'true'
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install qpdf, ghostscript and gdb (linux)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ghostscript gdb
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          cache: false
+          extra-packages: |
+            nlmixr2/dparser-R
+            nlmixr2/lotri
+            nlmixr2/rxode2ll
+            nlmixr2/rxode2lincmt
+            nlmixr2/PreciseSums
+            any::testthat
+            any::xml2
+          needs: check
+
+      - name: Compiler and flags
+        shell: bash
+        run: |
+          gcc --version | head -1
+          g++ --version | head -1
+          R --version | head -1
+          R CMD config CC; R CMD config CFLAGS; R CMD config CXX17; R CMD config CXX17FLAGS
+          nproc; ulimit -s; uname -r
+          echo "R_MAKEVARS_USER=${R_MAKEVARS_USER:-<unset>}"
+
+      # variant flags: gdb = the repository's own flags; o0 = -O0 -g; asan = ASan + UBSan with the runner's gcc
+      - name: Choose the compile flags
+        shell: bash
+        run: |
+          mv="$RUNNER_TEMP/Makevars.dbg"
+          : > "$mv"
+          case "${{ matrix.variant }}" in
+            o0)
+              printf 'CFLAGS=-g -O0\nCXXFLAGS=-g -O0\n' >> "$mv" ;;
+            asan)
+              printf 'CFLAGS=-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fsanitize-recover=address\n' >> "$mv"
+              printf 'CXXFLAGS=-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fsanitize-recover=address\n' >> "$mv"
+              printf 'LDFLAGS=-fsanitize=address,undefined\n' >> "$mv" ;;
+          esac
+          if [ -s "$mv" ]; then echo "R_MAKEVARS_USER=$mv" >> "$GITHUB_ENV"; fi
+          cat "$mv"
+
+      - name: Install rxode2
+        shell: bash
+        run: |
+          export ASAN_OPTIONS=verify_asan_link_order=0:detect_leaks=0
+          export MAKEFLAGS="-j$(nproc)"
+          R CMD INSTALL --no-docs --no-multiarch --no-test-load . 2>&1 | tee "$RUNNER_TEMP/install.log" | tail -5
+          echo "--- compile line of par_solve.cpp:"
+          grep -m1 -E "(g\+\+|c\+\+).* -c par_solve.cpp" "$RUNNER_TEMP/install.log" | cut -c1-1500 || true
+
+      - name: Test scripts
+        shell: bash
+        run: |
+          f=$(Rscript .github/scripts/ci-shards.R core 1 2)
+          echo "SHARD_FILTER=$f" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/run.R" <<'RS'
+          .filter <- Sys.getenv("DBG_FILTER")
+          library(rxode2)
+          library(testthat)
+          library(data.table)
+          options(rxode2.useLinCmt = FALSE)
+          testthat::test_dir(
+            "tests/testthat",
+            filter = .filter,
+            package = "rxode2",
+            load_package = "installed",
+            reporter = testthat::MultiReporter$new(list(
+              testthat::ProgressReporter$new(show_praise = FALSE),
+              testthat::JunitReporter$new(file = file.path(Sys.getenv("RUNNER_TEMP"), "junit.xml"))
+            )),
+            stop_on_failure = FALSE
+          )
+          RS
+          cat > "$RUNNER_TEMP/gdbcmds" <<'GC'
+          set pagination off
+          set confirm off
+          set print thread-events off
+          handle SIGPIPE nostop noprint pass
+          handle SIGSEGV stop print nopass
+          handle SIGBUS stop print nopass
+          run
+          echo \n===== STOPPED =====\n
+          info program
+          p $_siginfo._sifields._sigfault.si_addr
+          p $_siginfo.si_code
+          bt 30
+          info threads
+          thread apply all bt 10
+          info registers
+          x/12i $pc-24
+          info symbol $pc
+          info sharedlibrary
+          bt full 8
+          echo \n===== MAPPINGS =====\n
+          info proc mappings
+          GC
+          # test-solve-failed-subject with the method of each iteration on stderr
+          sed 's/^      \.m <- \.mPlain$/      cat("METHOD", .meth, "\\n", file = stderr()); .m <- .mPlain/' \
+            tests/testthat/test-solve-failed-subject.R > "$RUNNER_TEMP/test-solve-failed-subject-print.R"
+          grep -c METHOD "$RUNNER_TEMP/test-solve-failed-subject-print.R" || true
+
+      - name: ASan environment
+        if: matrix.variant == 'asan'
+        shell: bash
+        run: |
+          echo "LD_PRELOAD=$(gcc -print-file-name=libasan.so):$(gcc -print-file-name=libubsan.so)" >> "$GITHUB_ENV"
+          echo "ASAN_OPTIONS=detect_leaks=0:halt_on_error=0:abort_on_error=0" >> "$GITHUB_ENV"
+          echo "UBSAN_OPTIONS=print_stacktrace=1" >> "$GITHUB_ENV"
+
+      # (1) the full shard-1 file list in CI's order, under gdb (gdb and o0 variants)
+      - name: Shard 1/2 under gdb, CI order
+        if: matrix.variant != 'asan'
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          export DBG_FILTER="$SHARD_FILTER"
+          R -d gdb --debugger-args="-batch -x $RUNNER_TEMP/gdbcmds" --no-echo --no-restore -f "$RUNNER_TEMP/run.R" > "$RUNNER_TEMP/step1.log" 2>&1 || true
+          echo "exit: $?"; grep -c "caught segfault" "$RUNNER_TEMP/step1.log" || true
+          echo "--- test output before the stop:"; sed -n '/===== STOPPED/q;p' "$RUNNER_TEMP/step1.log" | tail -n 25 | cut -c1-200
+          echo "--- gdb section (first 200 lines):"; sed -n '/===== STOPPED/,/===== MAPPINGS/p' "$RUNNER_TEMP/step1.log" | head -n 200 | cut -c1-240
+          echo "--- mappings (rxode2, model DLLs, heap, stack):"; sed -n '/===== MAPPINGS/,$p' "$RUNNER_TEMP/step1.log" | grep -E "rxode2\.so|/rx_[0-9a-f]+|\[heap\]|\[stack\]|libgomp" | head -n 40
+          echo "--- last 200 lines:"; tail -n 200 "$RUNNER_TEMP/step1.log" | cut -c1-240
+
+      # (2) the single file under gdb
+      - name: solve-failed-subject alone under gdb
+        if: matrix.variant != 'asan'
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/one"
+          cp tests/testthat/helper*.R "$RUNNER_TEMP/one/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/test-solve-failed-subject-print.R" "$RUNNER_TEMP/one/test-solve-failed-subject.R"
+          sed -i 's#"tests/testthat"#Sys.getenv("DBG_DIR")#' "$RUNNER_TEMP/run.R"
+          export DBG_DIR="$RUNNER_TEMP/one" DBG_FILTER='^solve-failed-subject$'
+          R -d gdb --debugger-args="-batch -x $RUNNER_TEMP/gdbcmds" --no-echo --no-restore -f "$RUNNER_TEMP/run.R" > "$RUNNER_TEMP/step2.log" 2>&1 || true
+          echo "caught segfault lines: $(grep -c 'caught segfault' "$RUNNER_TEMP/step2.log")"; grep -c METHOD "$RUNNER_TEMP/step2.log" || true
+          grep METHOD "$RUNNER_TEMP/step2.log" | tail -n 3
+          echo "--- gdb section:"; sed -n '/===== STOPPED/,/===== MAPPINGS/p' "$RUNNER_TEMP/step2.log" | head -n 200 | cut -c1-240
+          echo "--- last 200 lines:"; tail -n 200 "$RUNNER_TEMP/step2.log" | cut -c1-240
+
+      # (3) asan variant: the single file, then the shard in CI order; the sanitizers print every hit and the run goes on
+      - name: asan (sanitizers), solve-failed-subject alone
+        if: matrix.variant == 'asan'
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/one"
+          cp tests/testthat/helper*.R "$RUNNER_TEMP/one/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/test-solve-failed-subject-print.R" "$RUNNER_TEMP/one/test-solve-failed-subject.R"
+          sed -i 's#"tests/testthat"#Sys.getenv("DBG_DIR")#' "$RUNNER_TEMP/run.R"
+          export DBG_DIR="$RUNNER_TEMP/one" DBG_FILTER='^solve-failed-subject$'
+          Rscript "$RUNNER_TEMP/run.R" > "$RUNNER_TEMP/step3.log" 2>&1 || true
+          grep -c METHOD "$RUNNER_TEMP/step3.log" || true
+          echo "--- sanitizer summaries:"; grep -E "SUMMARY|runtime error" "$RUNNER_TEMP/step3.log" | sort | uniq -c | head -n 40
+          echo "--- first report:"; grep -n -m1 -A40 "ERROR: AddressSanitizer\|runtime error" "$RUNNER_TEMP/step3.log" | cut -c1-240
+          echo "--- last 120 lines:"; tail -n 120 "$RUNNER_TEMP/step3.log" | cut -c1-240
+
+      - name: asan (sanitizers), shard 1/2 in CI order
+        if: matrix.variant == 'asan'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          sed -i 's#Sys.getenv("DBG_DIR")#"tests/testthat"#' "$RUNNER_TEMP/run.R"
+          export DBG_FILTER="$SHARD_FILTER"
+          Rscript "$RUNNER_TEMP/run.R" > "$RUNNER_TEMP/step4.log" 2>&1 || true
+          echo "--- sanitizer summaries:"; grep -E "SUMMARY|runtime error" "$RUNNER_TEMP/step4.log" | sort | uniq -c | head -n 60
+          echo "--- reports (first 4):"; grep -n -A30 "ERROR: AddressSanitizer\|runtime error" "$RUNNER_TEMP/step4.log" | head -n 160 | cut -c1-240
+          echo "--- last 120 lines:"; tail -n 120 "$RUNNER_TEMP/step4.log" | cut -c1-240
