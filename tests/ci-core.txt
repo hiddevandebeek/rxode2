@@ -80,3 +80,7 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-discrete-expand
+adjoint-discrete
+adjoint-discrete-seeded
+lsoda-tcrit
