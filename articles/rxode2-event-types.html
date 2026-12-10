@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>rxode2 Datasets and Event Types • rxode2</title>
+<title>Dosing event types • rxode2</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,7 +14,7 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="rxode2 Datasets and Event Types">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Dosing event types">
 <meta name="google-site-verification" content="fp9A3qPrCar1DKeVQg4Mfrf6-An5keP9OwhIxUkntbU">
 </head>
 <body>
@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rxode2</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.8.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,100 +35,111 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-begin" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Begin</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-begin">
-<li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">rxode2 mini-language syntax</a></li>
-    <li><a class="dropdown-item" href="../articles/ode-solvers.html">ODE solvers</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix Exponential Solving</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-start" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Start</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-start">
+<li><a class="dropdown-item" href="../articles/rxode2-cookbook.html">How do I...?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">Model syntax</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types: ODEs, linCmt() and mixed</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-tutorials.html">Interactive tutorials</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Coming from another tool?</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">Comparing rxode2 with deSolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">Comparing rxode2 with mrgsolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">Comparing rxode2 with NMsim</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">Comparing rxode2 with NONMEM</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">Comparing rxode2 with Simulx</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">Comparing rxode2 with PKPDsim</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-model" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-code"></span> Model</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-model">
-<li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types (linCmt, ODEs, mixed)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">rxode2 UI object reference</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Model piping with |&gt;</a></li>
+<li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">The rxode2 model object</a></li>
     <li><a class="dropdown-item" href="../articles/Modifying-Models.html">Modifying models</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-cmt.html">Changing compartment numbers</a></li>
-    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">Integrating user-defined functions</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">Package-exported rxode2 functions</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartments</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-partial-differential-equations.html">Partial differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">User-defined functions</a></li>
+  </ul>
+</li>
+<li class="active nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-dosing" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-syringe"></span> Dosing</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-dosing">
+<li><a class="dropdown-item" href="../articles/rxode2-dosing-overview.html">Which dosing page do I need?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dataset-columns.html">Dataset columns</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-types.html">Dosing event types</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Building event tables with et()</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table-combine.html">Combining event tables</a></li>
+    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Dosing from inside the model</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Dual absorption with splitBolus()</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-events" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-stethoscope"></span> Events</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-events">
-<li><a class="dropdown-item" href="../articles/rxode2-datasets.html">Dataset format and event types</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Easy event tables (et())</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic rxode2 events explained</a></li>
-  </ul>
-</li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulation" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulation</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-simulation">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Single-subject ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Population simulation (multiple subjects)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulation from observed data</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulate" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulate</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-simulate">
+<li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Solving a single subject</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Simulating populations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Simulating in a pipeline</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulating from observed data</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Nesting levels (IOV and beyond)</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Variability and uncertainty</h6></li>
     <li><a class="dropdown-item" href="../articles/rxode2-parameter-uncertainty.html">Parameter uncertainty</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-confint.html">Summarizing simulations with confint()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA/EPS resampling</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Separating phase 1 and phase 3 residual error</a></li>
-  </ul>
-</li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-examples" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-hospital"></span> Examples</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-examples">
-<li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA and EPS resampling</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-shape-transforms.html">Skewed and heavy-tailed random effects</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Phase 1 vs phase 3 residual error</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-time-to-event.html">Simulating time-to-event endpoints</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Output</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Working with solved data frames</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting results</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Worked examples</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-clinical-trial-sim.html">Clinical trial simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks (VPC)</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-advanced" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-cogs"></span> Advanced</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-advanced">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model features</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates and covariate models</a></li>
-    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Adaptive rxode2 dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Multi-peak models with splitBolus()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Multiple levels of nesting (IOV, between-study)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartment models</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobian specification</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Output and performance</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Adaptive data frames</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting with rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast dense-grid solves</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Developer tools</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Interactive model explorer (Shiny)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Adding compiled models to a package</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Understanding Internal Code</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event Tables after 5.0.2: Architecture and Benchmark</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-solve" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-gauge-high"></span> Solve</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-solve">
+<li><a class="dropdown-item" href="../articles/ode-solvers.html">Choosing an ODE solver</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobians</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix exponential solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-gpu.html">Solving large populations on a GPU</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mirai-parallel.html">Parallel solving with mirai</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-oom-solve.html">Out-of-memory solving</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html"><span class="fa fas fa-file-code"></span> Functions</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-compare" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-balance-scale"></span> Compare</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-compare">
-<li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">rxode2 vs deSolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">rxode2 vs mrgsolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">rxode2 vs NMsim</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">rxode2 vs NONMEM simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">rxode2 vs Simulx</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">rxode2 vs PKPDsim</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-more" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-ellipsis"></span> More</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-more">
+<li><h6 class="dropdown-header" data-toc-skip>For developers</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Compiled models in packages</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">C/C++ functions from a package</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Exploring models with Shiny</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-bus.html">The event bus</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-solve-hooks.html">Solve-time hooks</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event table architecture</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy input styles</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-classic-models.html">Low-level models and other input styles</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic evid codes</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="../news/index.html">News (changelog)</a></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul>
 </li>
-<li class="nav-item"><a class="nav-link" href="https://nlmixr2.github.io/rxode2/reference/index.html"><span class="fa fa-file-code-o"></span> Funs</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><form class="form-inline" role="search">
@@ -147,9 +158,9 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>rxode2 Datasets and Event Types</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Dosing event types</h1>
             
-            <h4 data-toc-skip class="date">2026-12-08</h4>
+            <h4 data-toc-skip class="date">2026-12-10</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/nlmixr2/rxode2/blob/main/vignettes/rxode2-event-types.Rmd" class="external-link"><code>vignettes/rxode2-event-types.Rmd</code></a></small>
       <div class="d-none name"><code>rxode2-event-types.Rmd</code></div>
@@ -157,448 +168,15 @@
 
     
     
-<div class="section level2">
-<h2 id="rxode2-event-tables">rxode2 event tables<a class="anchor" aria-label="anchor" href="#rxode2-event-tables"></a>
-</h2>
-<p>In general, rxode2 event tables follow NONMEM dataset conventions
-with the following exceptions and extensions:</p>
-<ul>
-<li>The compartment data item (<code>cmt</code>) can be a string/factor
-with compartment names.
-<ul>
-<li>You may turn off a compartment with a negative compartment number or
-<code>"-cmt"</code> where <code>cmt</code> is the compartment name.</li>
-<li>The compartment data item (<code>cmt</code>) can still be a number;
-the number of a compartment is defined by the order of appearance of its
-name in the model. You can assign compartment numbers explicitly with
-<code>cmt(cmtName)</code> at the beginning of the model.</li>
-</ul>
-</li>
-<li>An additional column <code>dur</code> can specify the duration of
-infusions:
-<ul>
-<li>Bioavailability changes will change the <em>rate</em> of infusion
-when <code>dur</code>/<code>amt</code> are fixed in the input data.</li>
-<li>Similarly, when specifying <code>rate</code>/<code>amt</code> for an
-infusion, bioavailability changes will alter the infusion
-<em>duration</em> since <code>rate</code>/<code>amt</code> are
-fixed.</li>
-</ul>
-</li>
-<li>Some infrequent NONMEM columns are not supported: <code>pcmt</code>,
-<code>call</code>.</li>
-<li>NONMEM-style events are supported (0: Observation, 1: Dose, 2:
-Other, 3: Reset, 4: Reset+Dose). Additional events are supported:
-<ul>
-<li>
-<code>evid=5</code> or replace event: replaces the value of a
-compartment with the value specified in the <code>amt</code> column
-(equivalent to <code>deSolve</code> <code>replace</code>).</li>
-<li>
-<code>evid=6</code> or multiply event: multiplies the compartment
-value by the <code>amt</code> column (equivalent to <code>deSolve</code>
-<code>multiply</code>).</li>
-<li>
-<code>evid=7</code> or transit/phantom event: puts the dose in the
-<code>dose()</code> function and calculates time since last dose
-<code>tad()</code>, but does not place the dose in the compartment. This
-allows the <code>transit()</code> function to be applied easily.</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="dataset-column-reference">Dataset column reference<a class="anchor" aria-label="anchor" href="#dataset-column-reference"></a>
-</h2>
-<div class="section level3">
-<h3 id="columns-by-type-of-use">Columns by type of use<a class="anchor" aria-label="anchor" href="#columns-by-type-of-use"></a>
-</h3>
-<p>Data for input into <code>rxode2</code> (and <code>nlmixr2</code>) is
-similar to NONMEM data; most NONMEM-ready datasets can be used
-directly.</p>
-<div class="section level4">
-<h4 id="subject-identification">Subject identification<a class="anchor" aria-label="anchor" href="#subject-identification"></a>
-</h4>
-<table class="table">
-<thead><tr class="header">
-<th>Column</th>
-<th>Meaning</th>
-</tr></thead>
-<tbody><tr class="odd">
-<td><code>ID</code></td>
-<td>Subject identifier – integer, character, or factor</td>
-</tr></tbody>
-</table>
-</div>
-<div class="section level4">
-<h4 id="observation-columns">Observation columns<a class="anchor" aria-label="anchor" href="#observation-columns"></a>
-</h4>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr class="header">
-<th>Column</th>
-<th>Meaning</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td><code>DV</code></td>
-<td>Dependent variable (measurement)</td>
-</tr>
-<tr class="even">
-<td><code>CENS</code></td>
-<td>Censoring indicator (0 = not censored, 1 = left censored, -1 = right
-censored)</td>
-</tr>
-<tr class="odd">
-<td><code>LIMIT</code></td>
-<td>Censoring bound used with <code>CENS</code> (see below)</td>
-</tr>
-<tr class="even">
-<td><code>MDV</code></td>
-<td>Missing dependent variable indicator</td>
-</tr>
-<tr class="odd">
-<td><code>CMT</code></td>
-<td>Compartment name or number for the observation</td>
-</tr>
-<tr class="even">
-<td><code>DVID</code></td>
-<td>Dependent variable identifier for multiple endpoints</td>
-</tr>
-<tr class="odd">
-<td><code>EVID</code></td>
-<td>Event identifier</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level4">
-<h4 id="dosing-columns">Dosing columns<a class="anchor" aria-label="anchor" href="#dosing-columns"></a>
-</h4>
-<table class="table">
-<thead><tr class="header">
-<th>Column</th>
-<th>Meaning</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td><code>AMT</code></td>
-<td>Dose amount</td>
-</tr>
-<tr class="even">
-<td><code>CMT</code></td>
-<td>Compartment name or number for the dose</td>
-</tr>
-<tr class="odd">
-<td><code>EVID</code></td>
-<td>Event identifier</td>
-</tr>
-<tr class="even">
-<td><code>ADDL</code></td>
-<td>Number of additional doses identical to this one</td>
-</tr>
-<tr class="odd">
-<td><code>II</code></td>
-<td>Inter-dose interval</td>
-</tr>
-<tr class="even">
-<td>
-<code>RATE</code> or <code>DUR</code>
-</td>
-<td>Infusion rate or duration</td>
-</tr>
-<tr class="odd">
-<td><code>SS</code></td>
-<td>Steady-state flag</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-<div class="section level3">
-<h3 id="complete-column-quick-reference-table">Complete column quick-reference table<a class="anchor" aria-label="anchor" href="#complete-column-quick-reference-table"></a>
-</h3>
-<table class="table">
-<colgroup>
-<col width="9%">
-<col width="20%">
-<col width="69%">
-</colgroup>
-<thead><tr class="header">
-<th>Data Item</th>
-<th>Meaning</th>
-<th>Notes</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td><code>id</code></td>
-<td>Individual identifier</td>
-<td>Integer, factor, character, or numeric</td>
-</tr>
-<tr class="even">
-<td><code>time</code></td>
-<td>Individual time</td>
-<td>Numeric</td>
-</tr>
-<tr class="odd">
-<td><code>amt</code></td>
-<td>Dose amount</td>
-<td>Positive for doses; zero/NA for observations</td>
-</tr>
-<tr class="even">
-<td><code>rate</code></td>
-<td>Infusion rate</td>
-<td>Duration = <code>amt/rate</code>; <code>rate=-1</code>: rate
-modeled; <code>rate=-2</code>: duration modeled</td>
-</tr>
-<tr class="odd">
-<td><code>dur</code></td>
-<td>Infusion duration</td>
-<td>Rate = <code>amt/dur</code>
-</td>
-</tr>
-<tr class="even">
-<td><code>evid</code></td>
-<td>Event ID</td>
-<td>0=Obs; 1=Dose; 2=Other; 3=Reset; 4=Reset+Dose; 5=Replace;
-6=Multiply; 7=Transit</td>
-</tr>
-<tr class="odd">
-<td><code>cmt</code></td>
-<td>Compartment</td>
-<td>Name or number; prefix <code>-</code> to turn off</td>
-</tr>
-<tr class="even">
-<td><code>ss</code></td>
-<td>Steady-state flag</td>
-<td>0=non-SS; 1=SS; 2=SS + keep prior states</td>
-</tr>
-<tr class="odd">
-<td><code>ii</code></td>
-<td>Inter-dose interval</td>
-<td>Time between doses</td>
-</tr>
-<tr class="even">
-<td><code>addl</code></td>
-<td>Additional doses</td>
-<td>Number of doses identical to this one</td>
-</tr>
-<tr class="odd">
-<td><code>dvid</code></td>
-<td>DV identifier</td>
-<td>Identifies which endpoint an observation belongs to</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level3">
-<h3 id="per-column-details">Per-column details<a class="anchor" aria-label="anchor" href="#per-column-details"></a>
-</h3>
-<div class="section level4">
-<h4 id="amt-column">
-<code>AMT</code> column<a class="anchor" aria-label="anchor" href="#amt-column"></a>
-</h4>
-<p>The <code>AMT</code> column defines the amount of a dose administered
-to <code>CMT</code>. For observation rows it should be <code>0</code> or
-<code>NA</code>. For zero-order infusions the rate or duration is set
-via <code>RATE</code> or <code>DUR</code>.</p>
-</div>
-<div class="section level4">
-<h4 id="cens-limit-columns">
-<code>CENS</code> / <code>LIMIT</code> columns<a class="anchor" aria-label="anchor" href="#cens-limit-columns"></a>
-</h4>
-<p><code>CENS</code> indicates whether the observation in
-<code>DV</code> is censored:</p>
-<ul>
-<li>
-<code>CENS = 0</code>: not censored; <code>LIMIT</code> is
-ignored.</li>
-<li>
-<code>CENS = 1</code>: left censored (e.g., below the limit of
-quantification); the true value lies in (<code>LIMIT</code>,
-<code>DV</code>).</li>
-<li>
-<code>CENS = -1</code>: right censored (above limit of
-quantification); the true value lies in (<code>DV</code>,
-<code>LIMIT</code>).</li>
-</ul>
-<p><code>rxode2</code> stores these values so that <code>nlmixr2</code>
-can use them in likelihood calculations.</p>
-</div>
-<div class="section level4">
-<h4 id="cmt-column">
-<code>CMT</code> column<a class="anchor" aria-label="anchor" href="#cmt-column"></a>
-</h4>
-<p><code>CMT</code> indicates the compartment where an event occurs. A
-character string or factor (the preferred form) is matched by name in
-the model. An integer is matched by the order in which compartments
-appear in the model. Prefix with <code>-</code>
-(e.g. <code>cmt="-depot"</code>) to turn off a compartment.</p>
-</div>
-<div class="section level4">
-<h4 id="dur-column">
-<code>DUR</code> column<a class="anchor" aria-label="anchor" href="#dur-column"></a>
-</h4>
-<p><code>DUR</code> defines the duration of a zero-order infusion. When
-<code>DUR</code> is specified, the infusion rate is computed as
-<code>rate = amt/dur</code>. Bioavailability changes affect the rate,
-not the duration.</p>
-</div>
-<div class="section level4">
-<h4 id="dv-column">
-<code>DV</code> column<a class="anchor" aria-label="anchor" href="#dv-column"></a>
-</h4>
-<p><code>DV</code> is the dependent variable in the observation
-compartment defined by <code>CMT</code> / <code>DVID</code>. It may be
-missing (<code>MDV=1</code>) or censored (<code>CENS!=0</code>).</p>
-</div>
-<div class="section level4">
-<h4 id="dvid-column">
-<code>DVID</code> column<a class="anchor" aria-label="anchor" href="#dvid-column"></a>
-</h4>
-<p><code>DVID</code> identifies which endpoint an observation belongs to
-in multi-endpoint models. It maps to the <code>cond</code> field in
-<code>$predDf</code> and can be specified as a name (matching the
-endpoint variable) or integer.</p>
-</div>
-<div class="section level4">
-<h4 id="evid-column">
-<code>EVID</code> column<a class="anchor" aria-label="anchor" href="#evid-column"></a>
-</h4>
-<p>The event identifier for a row of data:</p>
-<table class="table">
-<thead><tr class="header">
-<th><code>EVID</code></th>
-<th>Meaning</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>0</td>
-<td>Observation</td>
-</tr>
-<tr class="even">
-<td>1</td>
-<td>Dose</td>
-</tr>
-<tr class="odd">
-<td>2</td>
-<td>Other (e.g. turn off compartment)</td>
-</tr>
-<tr class="even">
-<td>3</td>
-<td>Reset all compartments to initial values</td>
-</tr>
-<tr class="odd">
-<td>4</td>
-<td>Reset + dose</td>
-</tr>
-<tr class="even">
-<td>5</td>
-<td>Replace compartment value with <code>amt</code>
-</td>
-</tr>
-<tr class="odd">
-<td>6</td>
-<td>Multiply compartment value by <code>amt</code>
-</td>
-</tr>
-<tr class="even">
-<td>7</td>
-<td>Transit/phantom dose (<code>dose()</code> / <code>tad()</code>
-only)</td>
-</tr>
-</tbody>
-</table>
-<p>Output-only <code>EVID</code> values (visible when
-<code>addDosing=TRUE, subsetNonmem=FALSE</code>):</p>
-<table class="table">
-<thead><tr class="header">
-<th><code>EVID</code></th>
-<th>Meaning</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>-1</td>
-<td>Modeled-rate infusion end (<code>rate=-1</code>)</td>
-</tr>
-<tr class="even">
-<td>-2</td>
-<td>Modeled-duration infusion end (<code>rate=-2</code>)</td>
-</tr>
-<tr class="odd">
-<td>-10</td>
-<td>Rate-specified infusion end (<code>rate&gt;0</code>)</td>
-</tr>
-<tr class="even">
-<td>-20</td>
-<td>Duration-specified infusion end (<code>dur&gt;0</code>)</td>
-</tr>
-<tr class="odd">
-<td>101, 102, …</td>
-<td>Modeled times 1, 2, … (<code>mtime</code>)</td>
-</tr>
-</tbody>
-</table>
-<p>Use <code>addDosing=NA</code> to see classic <code>EVID</code>
-equivalents instead.</p>
-</div>
-<div class="section level4">
-<h4 id="id-column">
-<code>ID</code> column<a class="anchor" aria-label="anchor" href="#id-column"></a>
-</h4>
-<p><code>ID</code> separates individuals (persons, animals, etc.). The
-solver re-initializes the numerical integrator and samples new random
-effects with each new <code>ID</code>. It may be an integer, character,
-or factor.</p>
-</div>
-<div class="section level4">
-<h4 id="rate-column">
-<code>RATE</code> column<a class="anchor" aria-label="anchor" href="#rate-column"></a>
-</h4>
-<p><code>RATE</code> specifies a zero-order infusion rate. The infusion
-duration is computed as <code>dur = amt/rate</code>. Special values:</p>
-<ul>
-<li>
-<code>rate = -1</code>: rate is modeled (set via
-<code>rate(cmt)</code> in the model block); equivalent to NONMEM
-<code>RATE=-1</code>.</li>
-<li>
-<code>rate = -2</code>: duration is modeled (set via
-<code>dur(cmt)</code> in the model block); equivalent to NONMEM
-<code>RATE=-2</code>.</li>
-</ul>
-<p>When <code>RATE</code> is fixed in the dataset, a bioavailability
-change alters the infusion <em>duration</em>. When <code>DUR</code> is
-fixed instead, a bioavailability change alters the infusion
-<em>rate</em>.</p>
-<p>Other notes:</p>
-<ul>
-<li>
-<code>NONMEM</code>’s <code>DV</code> is not required;
-<code>rxode2</code> is an ODE solving framework and <code>DV</code> is
-only used by <code>nlmixr2</code>.</li>
-<li>
-<code>NONMEM</code>’s <code>MDV</code> is not required; missingness
-is captured in <code>EVID</code>.</li>
-<li>Instead of NONMEM-compatible data, <code>deSolve</code>-compatible
-data frames are also accepted.</li>
-<li>The classic RxODE <code>EVID</code> encoding is also supported (see
-<a href="rxode2-events-classic.html">Classic rxode2 Events</a>).</li>
-</ul>
-</div>
-</div>
-</div>
-<div class="section level2">
-<h2 id="event-type-examples">Event type examples<a class="anchor" aria-label="anchor" href="#event-type-examples"></a>
-</h2>
+<p>This page shows each kind of dosing event with a worked example. For
+what every dataset column means, see <a href="rxode2-dataset-columns.html">Dataset columns</a>; to build
+regimens in R, see <a href="rxode2-event-table.html">Building event
+tables with et()</a>.</p>
 <p>To illustrate each event type, the following model from the original
 <code>rxode2</code> tutorial is used throughout:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://nlmixr2.github.io/rxode2/">rxode2</a></span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">#&gt; rxode2 5.1.7 using 2 threads (see ?getRxThreads)</span></span>
+<pre><code><span><span class="co">#&gt; rxode2 5.1.8.9000 using 2 threads (see ?getRxThreads)</span></span>
 <span><span class="co">#&gt;   no cache: create with `rxCreateCache()`</span></span></code></pre>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">m1</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="op">{</span></span>
@@ -629,7 +207,6 @@ data frames are also accepted.</li>
 <span>    <span class="fu">eff</span><span class="op">(</span><span class="fl">0</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fl">1</span></span>
 <span>  <span class="op">}</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-</div>
 <div class="section level2">
 <h2 id="bolusadditive-doses">Bolus/Additive Doses<a class="anchor" aria-label="anchor" href="#bolusadditive-doses"></a>
 </h2>
@@ -665,6 +242,10 @@ data frames are also accepted.</li>
 <span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> parameter labels from comments are typically ignored in non-interactive mode</span></span></code></pre>
 <pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> Need to run with the source intact to parse comments</span></span></code></pre>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-7-1.png" class="r-plt" alt="" width="700"></p>
 </div>
 <div class="section level2">
@@ -683,7 +264,7 @@ data frames are also accepted.</li>
 <div class="section level4">
 <h4 id="using-dur">Using <code>dur</code><a class="anchor" aria-label="anchor" href="#using-dur"></a>
 </h4>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, until<span class="op">=</span><span class="fl">24</span>, dur<span class="op">=</span><span class="fl">8</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -708,7 +289,7 @@ data frames are also accepted.</li>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.70     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span>  <span style="color: #BB0000;">NA</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.94     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span>  <span style="color: #BB0000;">NA</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 91 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-9-1.png" class="r-plt" alt="" width="700"></p>
@@ -716,7 +297,7 @@ data frames are also accepted.</li>
 <div class="section level4">
 <h4 id="using-rate">Using <code>rate</code><a class="anchor" aria-label="anchor" href="#using-rate"></a>
 </h4>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, until<span class="op">=</span><span class="fl">24</span>, rate<span class="op">=</span><span class="fl">10000</span><span class="op">/</span><span class="fl">8</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -741,7 +322,7 @@ data frames are also accepted.</li>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.70     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.94     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 91 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-11-1.png" class="r-plt" alt="" width="700"></p>
@@ -749,15 +330,15 @@ data frames are also accepted.</li>
 difference appears when bioavailability changes.</p>
 <p>When <code>rate</code> is fixed in the event table, a bioavailability
 decrease shortens the infusion <em>duration</em> (as in NONMEM):</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>fdepot<span class="op">=</span><span class="fl">0.25</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-12-1.png" class="r-plt" alt="" width="700"></p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>fdepot<span class="op">=</span><span class="fl">1.25</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-12-2.png" class="r-plt" alt="" width="700"></p>
 <p>When <code>dur</code> is fixed instead, a bioavailability change
 alters the infusion <em>rate</em>:</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, until<span class="op">=</span><span class="fl">24</span>, dur<span class="op">=</span><span class="fl">8</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -779,7 +360,7 @@ alters the infusion <em>rate</em>:</p>
 </h3>
 <p>Model the infusion duration (<code>rate=-2</code>, equivalent to
 NONMEM <code>RATE=-2</code>):</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, until<span class="op">=</span><span class="fl">24</span>, rate<span class="op">=</span><span class="op">-</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -804,12 +385,12 @@ NONMEM <code>RATE=-2</code>):</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.70     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.94     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 91 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>durDepot<span class="op">=</span><span class="fl">7</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-15-1.png" class="r-plt" alt="" width="700"></p>
 <p>Model the infusion rate (<code>rate=-1</code>, equivalent to NONMEM
 <code>RATE=-1</code>):</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, until<span class="op">=</span><span class="fl">24</span>, rate<span class="op">=</span><span class="op">-</span><span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -834,7 +415,7 @@ NONMEM <code>RATE=-2</code>):</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.70     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.94     <span style="color: #BB0000;">NA</span> <span style="color: #BB0000;">NA</span>          <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 91 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>rateDepot<span class="op">=</span><span class="fl">10000</span><span class="op">/</span><span class="fl">3</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">xlab</a></span><span class="op">(</span><span class="st">"Time"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-17-1.png" class="r-plt" alt="" width="700"></p>
 </div>
@@ -844,7 +425,7 @@ NONMEM <code>RATE=-2</code>):</p>
 </h2>
 <p>Steady-state doses are solved until a constant inter-dose interval
 produces a repeating cycle.</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, ss<span class="op">=</span><span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
@@ -868,8 +449,12 @@ produces a repeating cycle.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.70     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span>    <span style="color: #BB0000;">NA</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.94     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span>    <span style="color: #BB0000;">NA</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 91 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">C2</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-19-1.png" class="r-plt" alt="" width="700"></p>
 <div class="section level3">
 <h3 id="steady-state-for-complex-dosing-ss2">Steady state for complex dosing (<code>ss=2</code>)<a class="anchor" aria-label="anchor" href="#steady-state-for-complex-dosing-ss2"></a>
@@ -881,7 +466,7 @@ non-uniform dosing regimens (e.g. morning 100 mg vs evening 150 mg):</p>
 <li>States are reset and solved to steady state.</li>
 <li>Saved state values are added back.</li>
 </ul>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">24</span>, ss<span class="op">=</span><span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">12</span>, amt<span class="op">=</span><span class="fl">15000</span>, ii<span class="op">=</span><span class="fl">24</span>, ss<span class="op">=</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -895,6 +480,10 @@ non-uniform dosing regimens (e.g. morning 100 mg vs evening 150 mg):</p>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/annotate.html" class="external-link">annotate</a></span><span class="op">(</span><span class="st">"rect"</span>, xmin<span class="op">=</span><span class="fl">0</span>, xmax<span class="op">=</span><span class="fl">24</span>, ymin<span class="op">=</span><span class="op">-</span><span class="cn">Inf</span>, ymax<span class="op">=</span><span class="cn">Inf</span>, alpha<span class="op">=</span><span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/annotate.html" class="external-link">annotate</a></span><span class="op">(</span><span class="st">"text"</span>, x<span class="op">=</span><span class="fl">12.5</span>, y<span class="op">=</span><span class="fl">7</span>, label<span class="op">=</span><span class="st">"Initial Steady State Period"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/annotate.html" class="external-link">annotate</a></span><span class="op">(</span><span class="st">"text"</span>, x<span class="op">=</span><span class="fl">44</span>,   y<span class="op">=</span><span class="fl">7</span>, label<span class="op">=</span><span class="st">"Steady State AM/PM dosing"</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 4 doses); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
 <p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-20-1.png" class="r-plt" alt="" width="700"></p>
 <p>It takes a full dose cycle to reach the true complex
 steady-state.</p>
@@ -916,7 +505,7 @@ steady-state.</p>
 <p>The infusion is turned off once steady state is reached, just like
 NONMEM. Note that <code>rate=-2</code> (modeled duration) and modeled
 bioavailability have no effect for this event type.</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">0</span>, ss<span class="op">=</span><span class="fl">1</span>, rate<span class="op">=</span><span class="fl">10000</span><span class="op">/</span><span class="fl">8</span><span class="op">)</span></span>
 <span></span>
@@ -934,6 +523,53 @@ bioavailability have no effect for this event type.</p>
 <p>This technique can also be used for steady-state disease
 processes.</p>
 </div>
+<div class="section level3">
+<h3 id="accumulating-compartments-at-steady-state">Accumulating compartments at steady state<a class="anchor" aria-label="anchor" href="#accumulating-compartments-at-steady-state"></a>
+</h3>
+<p>An accumulating compartment such as an AUC never reaches a steady
+state, so the steady-state advance would add the whole dosing history to
+it. The model variable <code>rxSsAdvance</code> is <code>1</code> during
+the advance and <code>0</code> otherwise; holding the compartment with
+it gives the AUC from the steady-state dose onwards:</p>
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mAuc</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="../reference/ini.html">ini</a></span><span class="op">(</span><span class="op">{</span></span>
+<span>    <span class="va">ka</span> <span class="op">&lt;-</span> <span class="fl">1</span></span>
+<span>    <span class="va">cl</span> <span class="op">&lt;-</span> <span class="fl">1</span></span>
+<span>    <span class="va">v</span>  <span class="op">&lt;-</span> <span class="fl">10</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="../reference/model.html">model</a></span><span class="op">(</span><span class="op">{</span></span>
+<span>    <span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">depot</span><span class="op">)</span>   <span class="op">&lt;-</span> <span class="op">-</span><span class="va">ka</span><span class="op">*</span><span class="va">depot</span></span>
+<span>    <span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">central</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">ka</span><span class="op">*</span><span class="va">depot</span> <span class="op">-</span> <span class="va">cl</span><span class="op">/</span><span class="va">v</span><span class="op">*</span><span class="va">central</span></span>
+<span>    <span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">auc</span><span class="op">)</span>     <span class="op">&lt;-</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">rxSsAdvance</span><span class="op">)</span><span class="op">*</span><span class="va">central</span><span class="op">/</span><span class="va">v</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">100</span>, ii<span class="op">=</span><span class="fl">24</span>, ss<span class="op">=</span><span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, by<span class="op">=</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># the AUC over one steady-state interval is dose/cl = 100</span></span>
+<span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">mAuc</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">auc</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> parameter labels from comments are typically ignored in non-interactive mode</span></span></code></pre>
+<pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> Need to run with the source intact to parse comments</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-22-1.png" class="r-plt" alt="" width="700"></p>
+<p>Without changing the model, <code>rxSolve(ssCmt=)</code> leaves
+compartments out of the advance: they are not tested for convergence and
+keep their value from just before the steady-state dose. Name the
+compartments to advance, or the ones to leave out with a leading
+<code>-</code>:</p>
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mAuc2</span> <span class="op">&lt;-</span> <span class="va">mAuc</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/model.html">model</a></span><span class="op">(</span><span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">auc</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">central</span><span class="op">/</span><span class="va">v</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> parameter labels from comments are typically ignored in non-interactive mode</span></span></code></pre>
+<pre><code><span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> Need to run with the source intact to parse comments</span></span></code></pre>
+<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">mAuc2</span>, <span class="va">ev</span>, ssCmt<span class="op">=</span><span class="st">"-auc"</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">auc</span><span class="op">)</span></span></code></pre></div>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-23-1.png" class="r-plt" alt="" width="700"></p>
+<p>Unlike <code>rxSsAdvance</code>, the other compartments still see an
+<code>ssCmt</code> compartment change during the advance, so use it for
+compartments that do not feed back into the model.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="reset-events">Reset Events<a class="anchor" aria-label="anchor" href="#reset-events"></a>
@@ -941,7 +577,7 @@ processes.</p>
 <p><code>evid=3</code> (or <code>evid=reset</code>) resets all
 compartments to their initial values. <code>evid=4</code> resets and
 then applies a dose.</p>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">3</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">6</span>, evid<span class="op">=</span><span class="va">reset</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -967,18 +603,26 @@ then applies a dose.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.45     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.70     <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 92 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span>, <span class="va">eff</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-23-1.png" class="r-plt" alt="" width="700"></p>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-25-1.png" class="r-plt" alt="" width="700"></p>
 <p>All compartments are reset to their initial values at 6 hours.</p>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">3</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">6</span>, amt<span class="op">=</span><span class="fl">10000</span>, evid<span class="op">=</span><span class="fl">4</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span>, <span class="va">eff</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-25-1.png" class="r-plt" alt="" width="700"></p>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 2 doses); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-27-1.png" class="r-plt" alt="" width="700"></p>
 <div class="section level3">
 <h3 id="addl-only-resets-the-first-evid4">
 <code>addl</code> only resets the first <code>evid=4</code><a class="anchor" aria-label="anchor" href="#addl-only-resets-the-first-evid4"></a>
@@ -988,7 +632,7 @@ when an <code>evid=4</code> (reset+dose) record is repeated with
 <code>addl</code>, only the <em>first</em> occurrence resets the
 compartments. The <code>addl</code>-repeated doses are ordinary doses,
 not further resets.</p>
-<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">addlEv</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, time<span class="op">=</span><span class="fl">2</span>, evid<span class="op">=</span><span class="fl">4</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">40</span>, length.out<span class="op">=</span><span class="fl">200</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
@@ -997,13 +641,22 @@ not further resets.</p>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, time<span class="op">=</span><span class="fl">26</span>, evid<span class="op">=</span><span class="fl">4</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">40</span>, length.out<span class="op">=</span><span class="fl">200</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">addl</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">addlEv</span><span class="op">)</span></span>
-<span><span class="va">explicit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">explicitEv</span><span class="op">)</span></span>
-<span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://patchwork.data-imaginist.com" class="external-link">patchwork</a></span><span class="op">)</span></span>
+<span><span class="va">addl</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">addlEv</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">explicit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">explicitEv</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 3 doses); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://patchwork.data-imaginist.com" class="external-link">patchwork</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">addl</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggtitle</a></span><span class="op">(</span><span class="st">"addl=2 (resets once)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>    <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">explicit</span>, <span class="va">C2</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggtitle</a></span><span class="op">(</span><span class="st">"three explicit evid=4 (resets every time)"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-26-1.png" class="r-plt" alt="" width="700"></p>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-28-1.png" class="r-plt" alt="" width="700"></p>
 <p>The two regimens are <em>not</em> the same, and this is deliberate:
 it matches NONMEM, which also resets an <code>evid=4</code> record’s
 <code>addl</code> repeats as plain doses rather than repeated resets.
@@ -1025,7 +678,7 @@ convention (see the Steady State section above).</p>
 a compartment: its value is set to the initial value, but other
 compartments are unchanged. A subsequent dose to that compartment turns
 it back on.</p>
-<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">3</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">6</span>, cmt<span class="op">=</span><span class="st">"-depot"</span>, evid<span class="op">=</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -1051,23 +704,31 @@ it back on.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 1.45  <span style="color: #BB0000;">NA</span>           <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 1.70  <span style="color: #BB0000;">NA</span>           <span style="color: #BB0000;">NA</span>  <span style="color: #BB0000;">NA</span>    <span style="color: #BB0000;">NA</span> <span style="color: #0000BB; font-weight: bold;">0</span>:<span style="color: #BBBBBB;">Observation</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># i 92 more rows</span></span></span></code></pre>
-<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span>, <span class="va">eff</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-28-1.png" class="r-plt" alt="" width="700"></p>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-30-1.png" class="r-plt" alt="" width="700"></p>
 <p>Note that a dose turns back on only the compartment that was dosed.
 Turning off the effect compartment keeps it off even after a new depot
 dose:</p>
-<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb55"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">3</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">6</span>, cmt<span class="op">=</span><span class="st">"-eff"</span>, evid<span class="op">=</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span>, <span class="va">eff</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-29-1.png" class="r-plt" alt="" width="700"></p>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-31-1.png" class="r-plt" alt="" width="700"></p>
 <p>To re-enable it, send a zero dose or an <code>evid=2</code> event to
 the compartment:</p>
-<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb57"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>timeUnits<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>amt<span class="op">=</span><span class="fl">10000</span>, ii<span class="op">=</span><span class="fl">12</span>, addl<span class="op">=</span><span class="fl">3</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span>time<span class="op">=</span><span class="fl">6</span>,  cmt<span class="op">=</span><span class="st">"-eff"</span>, evid<span class="op">=</span><span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -1075,7 +736,22 @@ the compartment:</p>
 <span>    <span class="fu"><a href="../reference/et.html">et</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, length.out<span class="op">=</span><span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">ev</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">depot</span>, <span class="va">C2</span>, <span class="va">eff</span><span class="op">)</span></span></code></pre></div>
-<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-30-1.png" class="r-plt" alt="" width="700"></p>
+<pre><code><span><span class="co">#&gt; Warning: bolus doses into compartments with a modeled 'rate()'/'dur()' ignore</span></span>
+<span><span class="co">#&gt; the model value: 'depot' (rate()/dur(), 1 dose); give them 'rate=-1' for the</span></span>
+<span><span class="co">#&gt; modeled rate or 'rate=-2' for the modeled duration, or use</span></span>
+<span><span class="co">#&gt; 'checkModeledRateDur=FALSE' to silence this</span></span></code></pre>
+<p><img src="rxode2-event-types_files/figure-html/unnamed-chunk-32-1.png" class="r-plt" alt="" width="700"></p>
+</div>
+<div class="section level2">
+<h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>
+</h2>
+<ul>
+<li><a href="rxode2-event-table.html">Building event tables with
+et()</a></li>
+<li><a href="rxode2-event-table-combine.html">Combining event
+tables</a></li>
+<li><a href="rxode2-dataset-columns.html">Dataset columns</a></li>
+</ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

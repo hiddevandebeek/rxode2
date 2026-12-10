@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Parallel rxode2 solving with mirai • rxode2</title>
+<title>Parallel solving with mirai • rxode2</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,7 +14,7 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Parallel rxode2 solving with mirai">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Parallel solving with mirai">
 <meta name="google-site-verification" content="fp9A3qPrCar1DKeVQg4Mfrf6-An5keP9OwhIxUkntbU">
 </head>
 <body>
@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rxode2</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.8.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,100 +35,111 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-begin" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Begin</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-begin">
-<li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">rxode2 mini-language syntax</a></li>
-    <li><a class="dropdown-item" href="../articles/ode-solvers.html">ODE solvers</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix Exponential Solving</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-start" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Start</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-start">
+<li><a class="dropdown-item" href="../articles/rxode2-cookbook.html">How do I...?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">Model syntax</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types: ODEs, linCmt() and mixed</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-tutorials.html">Interactive tutorials</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Coming from another tool?</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">Comparing rxode2 with deSolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">Comparing rxode2 with mrgsolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">Comparing rxode2 with NMsim</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">Comparing rxode2 with NONMEM</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">Comparing rxode2 with Simulx</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">Comparing rxode2 with PKPDsim</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-model" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-code"></span> Model</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-model">
-<li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types (linCmt, ODEs, mixed)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">rxode2 UI object reference</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Model piping with |&gt;</a></li>
+<li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">The rxode2 model object</a></li>
     <li><a class="dropdown-item" href="../articles/Modifying-Models.html">Modifying models</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-cmt.html">Changing compartment numbers</a></li>
-    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">Integrating user-defined functions</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">Package-exported rxode2 functions</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartments</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-partial-differential-equations.html">Partial differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">User-defined functions</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-events" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-stethoscope"></span> Events</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-events">
-<li><a class="dropdown-item" href="../articles/rxode2-datasets.html">Dataset format and event types</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Easy event tables (et())</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic rxode2 events explained</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-dosing" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-syringe"></span> Dosing</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-dosing">
+<li><a class="dropdown-item" href="../articles/rxode2-dosing-overview.html">Which dosing page do I need?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dataset-columns.html">Dataset columns</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-types.html">Dosing event types</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Building event tables with et()</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table-combine.html">Combining event tables</a></li>
+    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Dosing from inside the model</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Dual absorption with splitBolus()</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulation" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulation</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-simulation">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Single-subject ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Population simulation (multiple subjects)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulation from observed data</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulate" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulate</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-simulate">
+<li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Solving a single subject</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Simulating populations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Simulating in a pipeline</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulating from observed data</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Nesting levels (IOV and beyond)</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Variability and uncertainty</h6></li>
     <li><a class="dropdown-item" href="../articles/rxode2-parameter-uncertainty.html">Parameter uncertainty</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-confint.html">Summarizing simulations with confint()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA/EPS resampling</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Separating phase 1 and phase 3 residual error</a></li>
-  </ul>
-</li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-examples" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-hospital"></span> Examples</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-examples">
-<li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA and EPS resampling</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-shape-transforms.html">Skewed and heavy-tailed random effects</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Phase 1 vs phase 3 residual error</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-time-to-event.html">Simulating time-to-event endpoints</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Output</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Working with solved data frames</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting results</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Worked examples</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-clinical-trial-sim.html">Clinical trial simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks (VPC)</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks</a></li>
   </ul>
 </li>
+<li class="active nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-solve" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-gauge-high"></span> Solve</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-solve">
+<li><a class="dropdown-item" href="../articles/ode-solvers.html">Choosing an ODE solver</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobians</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix exponential solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-gpu.html">Solving large populations on a GPU</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mirai-parallel.html">Parallel solving with mirai</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-oom-solve.html">Out-of-memory solving</a></li>
+  </ul>
+</li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html"><span class="fa fas fa-file-code"></span> Functions</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-advanced" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-cogs"></span> Advanced</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-advanced">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model features</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates and covariate models</a></li>
-    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Adaptive rxode2 dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Multi-peak models with splitBolus()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Multiple levels of nesting (IOV, between-study)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartment models</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobian specification</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-more" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-ellipsis"></span> More</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-more">
+<li><h6 class="dropdown-header" data-toc-skip>For developers</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Compiled models in packages</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">C/C++ functions from a package</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Exploring models with Shiny</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-bus.html">The event bus</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-solve-hooks.html">Solve-time hooks</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event table architecture</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Output and performance</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Adaptive data frames</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting with rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast dense-grid solves</a></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy input styles</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-classic-models.html">Low-level models and other input styles</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic evid codes</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Developer tools</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Interactive model explorer (Shiny)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Adding compiled models to a package</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Understanding Internal Code</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event Tables after 5.0.2: Architecture and Benchmark</a></li>
+    <li><a class="dropdown-item" href="../news/index.html">News (changelog)</a></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul>
 </li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-compare" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-balance-scale"></span> Compare</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-compare">
-<li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">rxode2 vs deSolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">rxode2 vs mrgsolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">rxode2 vs NMsim</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">rxode2 vs NONMEM simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">rxode2 vs Simulx</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">rxode2 vs PKPDsim</a></li>
-  </ul>
-</li>
-<li class="nav-item"><a class="nav-link" href="https://nlmixr2.github.io/rxode2/reference/index.html"><span class="fa fa-file-code-o"></span> Funs</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><form class="form-inline" role="search">
@@ -147,7 +158,7 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Parallel rxode2 solving with mirai</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Parallel solving with mirai</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/nlmixr2/rxode2/blob/main/vignettes/articles/rxode2-mirai-parallel.Rmd" class="external-link"><code>vignettes/articles/rxode2-mirai-parallel.Rmd</code></a></small>
@@ -158,7 +169,7 @@
     
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://nlmixr2.github.io/rxode2/">rxode2</a></span><span class="op">)</span></span>
-<span><span class="co">#&gt; rxode2 5.1.7 using 2 threads (see ?getRxThreads)</span></span>
+<span><span class="co">#&gt; rxode2 5.1.8.9000 using 2 threads (see ?getRxThreads)</span></span>
 <span><span class="co">#&gt;   no cache: create with `rxCreateCache()`</span></span></code></pre></div>
 <blockquote>
 <p>This vignette builds on <a href="rxode2-oom-solve.html">Out-of-memory
@@ -215,8 +226,6 @@ single core.</li>
 <li>You have more physical cores than OpenMP threads per solve (e.g., a
 48-core machine solving 4-thread chunks gives 12 chunks in
 parallel).</li>
-<li>You want to distribute chunks across compute nodes on a cluster or
-HPC.</li>
 <li>You want true memory isolation between chunks so one chunk’s peak
 usage does not interfere with another.</li>
 </ul>
@@ -271,7 +280,7 @@ daemon, and shuts the daemons down when done.</p>
 <span><span class="co">#&gt; <span style="font-weight: bold;">── Solved rxode2 object ──</span></span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">── Parameters (</span><span style="color: #BBBB00; font-weight: bold;">x</span><span style="color: #0000BB; font-weight: bold;">$params</span><span style="font-weight: bold;">): ──</span></span></span>
 <span><span class="co">#&gt; duckdb keeps downloaded extensions and secrets in a temporary directory:</span></span>
-<span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> /tmp/RtmpzpBnqQ/duckdb</span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> /tmp/RtmpQdVU59/duckdb</span></span>
 <span><span class="co">#&gt; This is removed when the R session ends.</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">•</span> Extensions are re-downloaded each session.</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">•</span> Secrets are lost.</span></span>
@@ -279,24 +288,24 @@ daemon, and shuts the daemons down when done.</p>
 <span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> Run duckdb(shared_home = FALSE) to accept the temporary directory (and silence this message).</span></span>
 <span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> See ?duckdb_storage for details and alternatives.</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 7</span></span></span>
-<span><span class="co">#&gt;    id       tka   tcl    tv prop.err   eta.ka  eta.cl</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 1     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.346    0.119 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 2     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.264</span>    0.279 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 3     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.079<span style="text-decoration: underline;">5</span>  -<span style="color: #BB0000;">0.372</span> </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.268   -<span style="color: #BB0000;">0.110</span> </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 5     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.103</span>   -<span style="color: #BB0000;">0.018</span><span style="color: #BB0000; text-decoration: underline;">7</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 6     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.144   -<span style="color: #BB0000;">0.095</span><span style="color: #BB0000; text-decoration: underline;">2</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 7     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.096</span><span style="color: #BB0000; text-decoration: underline;">6</span>   0.087<span style="text-decoration: underline;">9</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 8     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.325</span>   -<span style="color: #BB0000;">0.012</span><span style="color: #BB0000; text-decoration: underline;">3</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 9     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.002<span style="text-decoration: underline;">19</span>  0.177 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 10    -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.351</span>    0.168 </span></span>
+<span><span class="co">#&gt;    id       tka   tcl    tv prop.err  eta.ka  eta.cl</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 1     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.044<span style="text-decoration: underline;">8</span> -<span style="color: #BB0000;">0.309</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 2     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.166</span>  -<span style="color: #BB0000;">0.179</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 3     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.230   0.343 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.022<span style="text-decoration: underline;">5</span>  0.180 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 5     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.392</span>   0.082<span style="text-decoration: underline;">4</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 6     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.060</span><span style="color: #BB0000; text-decoration: underline;">1</span>  0.013<span style="text-decoration: underline;">7</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 7     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.536   0.129 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 8     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15 -<span style="color: #BB0000;">0.079</span><span style="color: #BB0000; text-decoration: underline;">8</span>  0.256 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 9     -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.225   0.024<span style="text-decoration: underline;">1</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 10    -<span style="color: #BB0000;">0.693</span>  1.39  4.25     0.15  0.053<span style="text-decoration: underline;">3</span>  0.491 </span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">── Initial Conditions (</span><span style="color: #BBBB00; font-weight: bold;">x</span><span style="color: #0000BB; font-weight: bold;">$inits</span><span style="font-weight: bold;">): ──</span></span></span>
-<span><span class="co">#&gt;   depot central </span></span>
-<span><span class="co">#&gt;       0       0 </span></span>
+<span><span class="co">#&gt;  depot center </span></span>
+<span><span class="co">#&gt;      0      0 </span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">── First part of data (object): ──</span></span></span>
 <span><span class="co">#&gt; duckdb keeps downloaded extensions and secrets in a temporary directory:</span></span>
-<span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> /tmp/RtmpzpBnqQ/duckdb</span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> /tmp/RtmpQdVU59/duckdb</span></span>
 <span><span class="co">#&gt; This is removed when the R session ends.</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">•</span> Extensions are re-downloaded each session.</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">•</span> Secrets are lost.</span></span>
@@ -304,58 +313,44 @@ daemon, and shuts the daemons down when done.</p>
 <span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> Run duckdb(shared_home = FALSE) to accept the temporary directory (and silence this message).</span></span>
 <span><span class="co">#&gt; <span style="color: #0000BB;">ℹ</span> See ?duckdb_storage for details and alternatives.</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 10</span></span></span>
-<span><span class="co">#&gt;      id  time    ka    cl     v    cp ipredSim   sim       depot central</span></span>
-<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     1     0 0.706  4.51  70.0 0        0     0     100             0  </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>     1     4 0.706  4.51  70.0 1.12     1.12  1.13    5.93         78.5</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>     1     8 0.706  4.51  70.0 0.934    0.934 0.934   0.351        65.4</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     1    12 0.706  4.51  70.0 0.726    0.726 0.643   0.020<span style="text-decoration: underline;">8</span>       50.8</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>     1    16 0.706  4.51  70.0 0.561    0.561 0.743   0.001<span style="text-decoration: underline;">23</span>      39.3</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>     1    20 0.706  4.51  70.0 0.434    0.434 0.563   0.000<span style="text-decoration: underline;">073</span>1    30.4</span></span>
-<span><span class="co">#&gt; &lt;rxSolveOom: 4 chunks, 190 total rows, prefix='/tmp/RtmpzpBnqQ/rxPar55e65f042054' [DuckDB/Arrow-backed]&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt;      id  time    ka    cl     v    cp ipredSim   sim     depot center</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     1     0 0.523  2.94    70 0        0     0     100          0  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>     1     4 0.523  2.94    70 1.12     1.12  1.02   12.3       78.5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>     1     8 0.523  2.94    70 1.09     1.09  0.963   1.52      76.1</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     1    12 0.523  2.94    70 0.936    0.936 0.969   0.188     65.5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>     1    16 0.523  2.94    70 0.793    0.793 0.689   0.023<span style="text-decoration: underline;">3</span>    55.5</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>     1    20 0.523  2.94    70 0.671    0.671 0.603   0.002<span style="text-decoration: underline;">87</span>   47.0</span></span>
+<span><span class="co">#&gt; &lt;rxSolveOom: 4 chunks, 190 total rows, prefix='/tmp/RtmpQdVU59/rxPar624140cfdc2c' [DuckDB/Arrow-backed]&gt;</span></span></code></pre></div>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   id time       ka      cl  v        cp  ipredSim       sim        depot</span></span>
-<span><span class="co">#&gt; 1  1    0 0.706443 4.50583 70 0.0000000 0.0000000 0.0000000 1.000000e+02</span></span>
-<span><span class="co">#&gt; 2  1    4 0.706443 4.50583 70 1.1218438 1.1218438 1.1322337 5.926288e+00</span></span>
-<span><span class="co">#&gt; 3  1    8 0.706443 4.50583 70 0.9336692 0.9336692 0.9341991 3.512089e-01</span></span>
-<span><span class="co">#&gt; 4  1   12 0.706443 4.50583 70 0.7256665 0.7256665 0.6429572 2.081365e-02</span></span>
-<span><span class="co">#&gt; 5  1   16 0.706443 4.50583 70 0.5611738 0.5611738 0.7432499 1.233477e-03</span></span>
-<span><span class="co">#&gt; 6  1   20 0.706443 4.50583 70 0.4338013 0.4338013 0.5633752 7.309942e-05</span></span>
-<span><span class="co">#&gt;    central</span></span>
+<span><span class="co">#&gt;   id time        ka       cl  v        cp  ipredSim       sim        depot</span></span>
+<span><span class="co">#&gt; 1  1    0 0.5229038 2.937553 70 0.0000000 0.0000000 0.0000000 1.000000e+02</span></span>
+<span><span class="co">#&gt; 2  1    4 0.5229038 2.937553 70 1.1214032 1.1214032 1.0203791 1.234877e+01</span></span>
+<span><span class="co">#&gt; 3  1    8 0.5229038 2.937553 70 1.0865946 1.0865946 0.9625345 1.524917e+00</span></span>
+<span><span class="co">#&gt; 4  1   12 0.5229038 2.937553 70 0.9357858 0.9357858 0.9692756 1.883077e-01</span></span>
+<span><span class="co">#&gt; 5  1   16 0.5229038 2.937553 70 0.7932925 0.7932925 0.6890626 2.325360e-02</span></span>
+<span><span class="co">#&gt; 6  1   20 0.5229038 2.937553 70 0.6709674 0.6709674 0.6030925 2.871524e-03</span></span>
+<span><span class="co">#&gt;     center</span></span>
 <span><span class="co">#&gt; 1  0.00000</span></span>
-<span><span class="co">#&gt; 2 78.52907</span></span>
-<span><span class="co">#&gt; 3 65.35684</span></span>
-<span><span class="co">#&gt; 4 50.79665</span></span>
-<span><span class="co">#&gt; 5 39.28217</span></span>
-<span><span class="co">#&gt; 6 30.36609</span></span></code></pre></div>
+<span><span class="co">#&gt; 2 78.49822</span></span>
+<span><span class="co">#&gt; 3 76.06162</span></span>
+<span><span class="co">#&gt; 4 65.50501</span></span>
+<span><span class="co">#&gt; 5 55.53047</span></span>
+<span><span class="co">#&gt; 6 46.96772</span></span></code></pre></div>
 <p><code>chunkSize = 3</code> gives four chunks of up to 3 subjects;
 <code>parallel = 2</code> means two daemons solve chunks concurrently
 (chunks 1 and 2 run together, then 3 and 4).</p>
 <div class="section level3">
-<h3 id="persistent-daemons">Persistent daemons<a class="anchor" aria-label="anchor" href="#persistent-daemons"></a>
+<h3 id="daemons-are-started-and-stopped-by-each-solve">Daemons are started and stopped by each solve<a class="anchor" aria-label="anchor" href="#daemons-are-started-and-stopped-by-each-solve"></a>
 </h3>
-<p>When you call <code><a href="../reference/rxSolve.html">rxSolve()</a></code> with
-<code>parallel &gt; 0</code>, rxode2 creates <strong>and
-destroys</strong> daemons around the solve. If you run many consecutive
-chunked solves, spinning daemons up and down for each one adds overhead.
-Instead, start them yourself before the first solve:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">mirai</span><span class="fu">::</span><span class="fu"><a href="https://mirai.r-lib.org/reference/daemons.html" class="external-link">daemons</a></span><span class="op">(</span><span class="fl">2</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">res1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>,</span>
-<span>                file      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"rxPar1"</span><span class="op">)</span>,</span>
-<span>                chunkSize <span class="op">=</span> <span class="fl">3</span>,</span>
-<span>                parallel  <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">res2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>,</span>
-<span>                file      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"rxPar2"</span><span class="op">)</span>,</span>
-<span>                chunkSize <span class="op">=</span> <span class="fl">3</span>,</span>
-<span>                parallel  <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu">mirai</span><span class="fu">::</span><span class="fu"><a href="https://mirai.r-lib.org/reference/daemons.html" class="external-link">daemons</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>  <span class="co"># shut down when done</span></span></code></pre></div>
-<p>When daemons are already running rxode2 reuses them rather than
-creating new ones.</p>
+<p>Every <code><a href="../reference/rxSolve.html">rxSolve()</a></code> call with <code>parallel &gt; 0</code>
+starts its own <code>parallel</code> local daemons and shuts them down
+when it returns. Daemons you started yourself with
+<code><a href="https://mirai.r-lib.org/reference/daemons.html" class="external-link">mirai::daemons()</a></code> are not reused: they are replaced by the
+solve’s daemons and are no longer running after it (#1983). Each solve
+therefore pays the daemon start-up cost, and a pool you need afterwards
+has to be started again.</p>
 </div>
 </div>
 <div class="section level2">
@@ -365,7 +360,7 @@ creating new ones.</p>
 can dispatch arbitrary <code><a href="../reference/rxSolve.html">rxSolve()</a></code> calls across mirai daemons
 for independent scenarios such as sensitivity analyses or dose-response
 simulations.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">doses</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">100</span>, <span class="fl">200</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">mirai</span><span class="fu">::</span><span class="fu"><a href="https://mirai.r-lib.org/reference/daemons.html" class="external-link">daemons</a></span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
@@ -412,7 +407,7 @@ independent replicate data set.</li>
 from R’s <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code>. To make a chunked parallel solve
 reproducible, call <code><a href="../reference/rxSetSeed.html">rxSetSeed()</a></code> <strong>before</strong>
 <code><a href="../reference/rxSolve.html">rxSolve()</a></code>:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSetSeed.html">rxSetSeed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">res_seed</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>,</span>
 <span>                    file      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"rxSeed"</span><span class="op">)</span>,</span>
@@ -422,18 +417,18 @@ reproducible, call <code><a href="../reference/rxSetSeed.html">rxSetSeed()</a></
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">res_seed</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"id"</span>, <span class="st">"time"</span>, <span class="st">"cp"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   id time        cp</span></span>
 <span><span class="co">#&gt; 1  1    0 0.0000000</span></span>
-<span><span class="co">#&gt; 2  1    4 1.0989273</span></span>
-<span><span class="co">#&gt; 3  1    8 0.9557359</span></span>
-<span><span class="co">#&gt; 4  1   12 0.7541203</span></span>
-<span><span class="co">#&gt; 5  1   16 0.5888192</span></span>
-<span><span class="co">#&gt; 6  1   20 0.4591990</span></span></code></pre></div>
+<span><span class="co">#&gt; 2  1    4 1.1300983</span></span>
+<span><span class="co">#&gt; 3  1    8 0.9788477</span></span>
+<span><span class="co">#&gt; 4  1   12 0.7829709</span></span>
+<span><span class="co">#&gt; 5  1   16 0.6219919</span></span>
+<span><span class="co">#&gt; 6  1   20 0.4938018</span></span></code></pre></div>
 <p>When <code>parallel</code> is set, rxode2 pre-draws
 <strong>all</strong> subjects’ etas in one pass before splitting into
 chunks. This means the eta draws match those of an equivalent
 single-call <code><a href="../reference/rxSolve.html">rxSolve()</a></code> at the same rxode2 seed – chunk
 boundaries do not affect the random-number sequence.</p>
 <p>For custom mirai workflows, seed each task independently:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tasks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">reps</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu">mirai</span><span class="fu">::</span><span class="fu"><a href="https://mirai.r-lib.org/reference/mirai.html" class="external-link">mirai</a></span><span class="op">(</span></span>
 <span>    <span class="op">{</span></span>
@@ -465,16 +460,25 @@ boundaries do not affect the random-number sequence.</p>
 <td>Keeps daemons busy without under-utilizing them</td>
 </tr>
 <tr class="even">
-<td>Start with <code>parallel = 4</code> for 4-core machines</td>
-<td>Match physical cores; OpenMP within each chunk uses 1 thread by
-default in daemon processes</td>
+<td>Omit <code>chunkSize</code> to size chunks from free RAM</td>
+<td>The automatic size shares the free RAM among the
+<code>parallel</code> daemons, each also paying for its own R
+session</td>
 </tr>
 <tr class="odd">
+<td>Set <code>cores =</code> so that <code>parallel</code> x
+<code>cores</code> is at most the physical core count</td>
+<td>Each daemon solves its chunk with the same number of OpenMP threads
+as the parent (<code><a href="../reference/getRxThreads.html">getRxThreads()</a></code>), so
+<code>parallel = 4</code> alone runs 4 x <code><a href="../reference/getRxThreads.html">getRxThreads()</a></code>
+threads; <code>cores =</code> is forwarded to every chunk</td>
+</tr>
+<tr class="even">
 <td>Avoid <code>chunkSize = 1</code>
 </td>
 <td>Per-chunk mirai overhead outweighs any parallelism gain</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Profile before tuning</td>
 <td>
 <code>system.time(rxSolve(...))</code> is the fastest way to find
@@ -482,9 +486,21 @@ the sweet spot</td>
 </tr>
 </tbody>
 </table>
-<p>For cluster / HPC use, see <code><a href="https://mirai.r-lib.org/reference/daemons.html" class="external-link">mirai::daemons()</a></code> with the
-<code>url</code> and <code>remote</code> arguments; the rxode2
-<code>parallel</code> path works unchanged with remote daemons.</p>
+<p>For example, on an 8-core machine:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>,</span>
+<span>               file      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"rxPar"</span><span class="op">)</span>,</span>
+<span>               chunkSize <span class="op">=</span> <span class="fl">3</span>,</span>
+<span>               parallel  <span class="op">=</span> <span class="fl">4</span>,</span>
+<span>               cores     <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
+<p>The <code>parallel</code> path runs on local daemons only: it
+replaces any remote daemons set up with
+<code>mirai::daemons(url =, remote =)</code>, and each daemon writes its
+chunk to the parent’s <code><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir()</a></code>, which remote workers could
+only reach through a shared filesystem. For cluster / HPC use, dispatch
+the solves yourself as in <a href="#custom-mirai-workflows">Custom mirai
+workflows</a>, returning the results to the parent instead of writing
+files.</p>
 </div>
 <div class="section level2">
 <h2 id="session-information">Session information<a class="anchor" aria-label="anchor" href="#session-information"></a>
@@ -512,31 +528,39 @@ the sweet spot</td>
 <span><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; other attached packages:</span></span>
-<span><span class="co">#&gt; [1] rxode2_5.1.7</span></span>
+<span><span class="co">#&gt; [1] rxode2_5.1.8.9000</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
-<span><span class="co">#&gt;  [1] utf8_1.2.6          sass_0.5.0          generics_0.1.4     </span></span>
-<span><span class="co">#&gt;  [4] digest_0.6.39       magrittr_2.0.5      evaluate_1.0.5     </span></span>
-<span><span class="co">#&gt;  [7] grid_4.6.2          RColorBrewer_1.1-3  fastmap_1.2.0      </span></span>
-<span><span class="co">#&gt; [10] lotri_1.0.5.9000    jsonlite_2.0.0      rxode2ll_2.0.18    </span></span>
-<span><span class="co">#&gt; [13] backports_1.5.1     DBI_1.4.0           purrr_1.2.2        </span></span>
-<span><span class="co">#&gt; [16] scales_1.4.0        textshaping_1.1.0   jquerylib_0.1.4    </span></span>
-<span><span class="co">#&gt; [19] duckdb_2.0.1        cli_3.6.6           rlang_1.3.0        </span></span>
-<span><span class="co">#&gt; [22] crayon_1.5.3        bit64_4.8.6         cachem_1.1.0       </span></span>
-<span><span class="co">#&gt; [25] yaml_2.3.12         otel_0.3.0          tools_4.6.2        </span></span>
-<span><span class="co">#&gt; [28] memoise_2.0.1       checkmate_2.3.4     dplyr_1.2.1        </span></span>
-<span><span class="co">#&gt; [31] nanonext_1.10.4     ggplot2_4.0.5       assertthat_0.2.1   </span></span>
-<span><span class="co">#&gt; [34] vctrs_0.7.3         R6_2.6.1            lifecycle_1.0.5    </span></span>
-<span><span class="co">#&gt; [37] bit_4.6.0           fs_2.1.0            htmlwidgets_1.6.4  </span></span>
-<span><span class="co">#&gt; [40] arrow_26.0.1.1      ragg_1.5.2          PreciseSums_0.7    </span></span>
-<span><span class="co">#&gt; [43] pkgconfig_2.0.3     desc_1.4.3          pkgdown_2.2.1      </span></span>
-<span><span class="co">#&gt; [46] RcppParallel_6.2.1  bslib_0.12.0        pillar_1.11.1      </span></span>
-<span><span class="co">#&gt; [49] gtable_0.3.6        data.table_1.18.6.1 glue_1.8.1         </span></span>
-<span><span class="co">#&gt; [52] Rcpp_1.1.2          systemfonts_1.3.5   xfun_0.63          </span></span>
-<span><span class="co">#&gt; [55] tibble_3.3.1        tidyselect_1.2.1    sys_3.4.3          </span></span>
-<span><span class="co">#&gt; [58] knitr_1.52          farver_2.1.2        dparser_1.3.1-15   </span></span>
-<span><span class="co">#&gt; [61] htmltools_0.5.9     mirai_2.7.4         rmarkdown_2.32     </span></span>
-<span><span class="co">#&gt; [64] compiler_4.6.2      S7_1.0.1</span></span></code></pre></div>
+<span><span class="co">#&gt;  [1] utf8_1.2.6              sass_0.5.0              generics_0.1.4         </span></span>
+<span><span class="co">#&gt;  [4] digest_0.6.39           magrittr_2.0.5          evaluate_1.0.5         </span></span>
+<span><span class="co">#&gt;  [7] grid_4.6.2              RColorBrewer_1.1-3      fastmap_1.2.0          </span></span>
+<span><span class="co">#&gt; [10] lotri_1.0.5.9000        jsonlite_2.0.0          rxode2ll_2.0.18        </span></span>
+<span><span class="co">#&gt; [13] backports_1.5.1         DBI_1.4.0               purrr_1.2.2            </span></span>
+<span><span class="co">#&gt; [16] scales_1.4.0            textshaping_1.1.0       jquerylib_0.1.4        </span></span>
+<span><span class="co">#&gt; [19] duckdb_2.0.1            cli_3.6.6               rlang_1.3.0            </span></span>
+<span><span class="co">#&gt; [22] crayon_1.5.3            bit64_4.8.6             cachem_1.1.0           </span></span>
+<span><span class="co">#&gt; [25] yaml_2.3.12             otel_0.3.0              tools_4.6.2            </span></span>
+<span><span class="co">#&gt; [28] memoise_2.0.1           checkmate_2.3.4         dplyr_1.2.1            </span></span>
+<span><span class="co">#&gt; [31] nanonext_1.10.4         ggplot2_4.0.5           rxode2lincmt_0.1.1.9000</span></span>
+<span><span class="co">#&gt; [34] assertthat_0.2.1        vctrs_0.7.3             R6_2.6.1               </span></span>
+<span><span class="co">#&gt; [37] lifecycle_1.0.5         bit_4.6.0               fs_2.1.0               </span></span>
+<span><span class="co">#&gt; [40] htmlwidgets_1.6.4       arrow_26.0.1.1          ragg_1.6.0             </span></span>
+<span><span class="co">#&gt; [43] PreciseSums_0.7         pkgconfig_2.0.3         desc_1.4.3             </span></span>
+<span><span class="co">#&gt; [46] pkgdown_2.2.1           bslib_0.12.0            pillar_1.11.1          </span></span>
+<span><span class="co">#&gt; [49] gtable_0.3.6            data.table_1.18.6.1     glue_1.8.1             </span></span>
+<span><span class="co">#&gt; [52] Rcpp_1.1.2              systemfonts_1.3.5       xfun_0.63              </span></span>
+<span><span class="co">#&gt; [55] tibble_3.3.1            tidyselect_1.2.1        sys_3.4.3              </span></span>
+<span><span class="co">#&gt; [58] knitr_1.52              farver_2.1.2            dparser_1.3.1-15       </span></span>
+<span><span class="co">#&gt; [61] htmltools_0.5.9         mirai_2.7.4             rmarkdown_2.32         </span></span>
+<span><span class="co">#&gt; [64] compiler_4.6.2          S7_1.0.1</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>
+</h2>
+<ul>
+<li><a href="rxode2-speed.html">Speeding up solving</a></li>
+<li><a href="rxode2-oom-solve.html">Out-of-memory solving</a></li>
+</ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

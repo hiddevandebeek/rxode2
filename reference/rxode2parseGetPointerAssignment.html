@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rxode2</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.8.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -16,86 +16,99 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-begin" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Begin</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-begin"><li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">rxode2 mini-language syntax</a></li>
-    <li><a class="dropdown-item" href="../articles/ode-solvers.html">ODE solvers</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix Exponential Solving</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-start" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Start</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-start"><li><a class="dropdown-item" href="../articles/rxode2-cookbook.html">How do I...?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">Model syntax</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types: ODEs, linCmt() and mixed</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-tutorials.html">Interactive tutorials</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Coming from another tool?</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">Comparing rxode2 with deSolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">Comparing rxode2 with mrgsolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">Comparing rxode2 with NMsim</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">Comparing rxode2 with NONMEM</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">Comparing rxode2 with Simulx</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">Comparing rxode2 with PKPDsim</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-model" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-code"></span> Model</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-model"><li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types (linCmt, ODEs, mixed)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">rxode2 UI object reference</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Model piping with |&gt;</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-model"><li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">The rxode2 model object</a></li>
     <li><a class="dropdown-item" href="../articles/Modifying-Models.html">Modifying models</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-cmt.html">Changing compartment numbers</a></li>
-    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">Integrating user-defined functions</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">Package-exported rxode2 functions</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartments</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-partial-differential-equations.html">Partial differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">User-defined functions</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-events" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-stethoscope"></span> Events</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-events"><li><a class="dropdown-item" href="../articles/rxode2-datasets.html">Dataset format and event types</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Easy event tables (et())</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic rxode2 events explained</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-dosing" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-syringe"></span> Dosing</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-dosing"><li><a class="dropdown-item" href="../articles/rxode2-dosing-overview.html">Which dosing page do I need?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dataset-columns.html">Dataset columns</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-types.html">Dosing event types</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Building event tables with et()</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table-combine.html">Combining event tables</a></li>
+    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Dosing from inside the model</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Dual absorption with splitBolus()</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulation" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulation</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-simulation"><li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Single-subject ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Population simulation (multiple subjects)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulation from observed data</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulate" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulate</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-simulate"><li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Solving a single subject</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Simulating populations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Simulating in a pipeline</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulating from observed data</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Nesting levels (IOV and beyond)</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Variability and uncertainty</h6></li>
     <li><a class="dropdown-item" href="../articles/rxode2-parameter-uncertainty.html">Parameter uncertainty</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-confint.html">Summarizing simulations with confint()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA/EPS resampling</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Separating phase 1 and phase 3 residual error</a></li>
-  </ul></li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-examples" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-hospital"></span> Examples</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-examples"><li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA and EPS resampling</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-shape-transforms.html">Skewed and heavy-tailed random effects</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Phase 1 vs phase 3 residual error</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-time-to-event.html">Simulating time-to-event endpoints</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Output</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Working with solved data frames</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting results</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Worked examples</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-clinical-trial-sim.html">Clinical trial simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks (VPC)</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-advanced" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-cogs"></span> Advanced</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-advanced"><li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model features</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates and covariate models</a></li>
-    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Adaptive rxode2 dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Multi-peak models with splitBolus()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Multiple levels of nesting (IOV, between-study)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartment models</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobian specification</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Output and performance</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Adaptive data frames</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting with rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast dense-grid solves</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Developer tools</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Interactive model explorer (Shiny)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Adding compiled models to a package</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Understanding Internal Code</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event Tables after 5.0.2: Architecture and Benchmark</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-solve" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-gauge-high"></span> Solve</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-solve"><li><a class="dropdown-item" href="../articles/ode-solvers.html">Choosing an ODE solver</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobians</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix exponential solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-gpu.html">Solving large populations on a GPU</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mirai-parallel.html">Parallel solving with mirai</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-oom-solve.html">Out-of-memory solving</a></li>
   </ul></li>
+<li class="active nav-item"><a class="nav-link" href="../reference/index.html"><span class="fa fas fa-file-code"></span> Functions</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-compare" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-balance-scale"></span> Compare</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-compare"><li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">rxode2 vs deSolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">rxode2 vs mrgsolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">rxode2 vs NMsim</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">rxode2 vs NONMEM simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">rxode2 vs Simulx</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">rxode2 vs PKPDsim</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-more" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-ellipsis"></span> More</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-more"><li><h6 class="dropdown-header" data-toc-skip>For developers</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Compiled models in packages</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">C/C++ functions from a package</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Exploring models with Shiny</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-bus.html">The event bus</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-solve-hooks.html">Solve-time hooks</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event table architecture</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy input styles</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-classic-models.html">Low-level models and other input styles</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic evid codes</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="../news/index.html">News (changelog)</a></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul></li>
-<li class="active nav-item"><a class="nav-link" href="https://nlmixr2.github.io/rxode2/reference/index.html"><span class="fa fa-file-code-o"></span> Funs</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/nlmixr2/rxode2/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -107,7 +120,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>This function gets the currently assigned function pointer assignments</h1>
-      <small class="dont-index">Source: <a href="https://github.com/nlmixr2/rxode2/blob/main/R/tran.R" class="external-link"><code>R/tran.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/nlmixr2/rxode2/blob/main/R/tranTranslation.R" class="external-link"><code>R/tranTranslation.R</code></a></small>
       <div class="d-none name"><code>rxode2parseGetPointerAssignment.Rd</code></div>
     </div>
 
@@ -123,6 +136,51 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The currently assigned pointer assignments</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p>Other Developer API:
+<code><a href="dot-cbindOme.html">.cbindOme()</a></code>,
+<code><a href="dot-collectWarnings.html">.collectWarnings()</a></code>,
+<code><a href="dot-copyUi.html">.copyUi()</a></code>,
+<code><a href="dot-handleSingleErrTypeNormOrTFoceiBase.html">.handleSingleErrTypeNormOrTFoceiBase()</a></code>,
+<code><a href="dot-matchesLangTemplate.html">.matchesLangTemplate()</a></code>,
+<code><a href="dot-modelHandleModelLines.html">.modelHandleModelLines()</a></code>,
+<code><a href="dot-quoteCallInfoLines.html">.quoteCallInfoLines()</a></code>,
+<code><a href="dot-rxLinCmtGen.html">.rxLinCmtGen()</a></code>,
+<code><a href="dot-rxSensStrippable.html">.rxSensStrippable()</a></code>,
+<code><a href="dot-rxWithOptions.html">.rxWithOptions()</a></code>,
+<code><a href="dot-rxWithWd.html">.rxWithWd()</a></code>,
+<code><a href="dot-rxode2ptrs.html">.rxode2ptrs()</a></code>,
+<code><a href="dot-toClassicEvid.html">.toClassicEvid()</a></code>,
+<code><a href="dot-vecDf.html">.vecDf()</a></code>,
+<code><a href="as.data.table.rxEt.html">as.data.table.rxEt()</a></code>,
+<code><a href="as_tibble.rxEt.html">as_tibble.rxEt()</a></code>,
+<code><a href="invWR1d.html">invWR1d()</a></code>,
+<code><a href="print.rxModelVars.html">print.rxModelVars()</a></code>,
+<code><a href="rLKJ1.html">rLKJ1()</a></code>,
+<code><a href="rxAllowUnload.html">rxAllowUnload()</a></code>,
+<code><a href="rxAssignControlValue.html">rxAssignControlValue()</a></code>,
+<code><a href="rxAssignPtr.html">rxAssignPtr()</a></code>,
+<code><a href="rxChain.html">rxChain()</a></code>,
+<code><a href="rxEtDispatchSolve.html">rxEtDispatchSolve()</a></code>,
+<code><a href="rxEvid.html">rxEvid()</a></code>,
+<code><a href="rxGetLin.html">rxGetLin()</a></code>,
+<code><a href="rxGetrxode2.html">rxGetrxode2()</a></code>,
+<code><a href="rxParseSuppressMsg.html">rxParseSuppressMsg()</a></code>,
+<code><a href="rxPreferredDistributionName.html">rxPreferredDistributionName()</a></code>,
+<code><a href="rxRateDur.html">rxRateDur()</a></code>,
+<code><a href="rxSparseRich.html">rxSparseRich()</a></code>,
+<code><a href="rxSyncOptions.html">rxSyncOptions()</a></code>,
+<code><a href="rxTrans.html">rxTrans()</a></code>,
+<code><a href="rxUiDeparse.html">rxUiDeparse()</a></code>,
+<code><a href="rxUiDevelop.html">rxUiDevelop()</a></code>,
+<code><a href="rxUiGet.html">rxUiGet.cmtLines()</a></code>,
+<code><a href="rxode2parse.html">rxode2parse()</a></code>,
+<code><a href="rxode2parseAssignTranslation.html">rxode2parseAssignTranslation()</a></code>,
+<code><a href="rxode2parseD.html">rxode2parseD()</a></code>,
+<code><a href="rxode2parseAssignPackagesToLoad.html">rxode2parseGetPackagesToLoad()</a></code>,
+<code><a href="rxode2parseGetTranslation.html">rxode2parseGetTranslation()</a></code></p></div>
     </div>
     <div class="section level2">
     <h2 id="author">Author<a class="anchor" aria-label="anchor" href="#author"></a></h2>
@@ -150,104 +208,127 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span> 15                 rxt_                 rxt_             rxode2_fn   rxode2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 16               rxunif               rxunif            rxode2_fn2   rxode2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 17            rxweibull            rxweibull            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18               rinorm               rinorm          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19              ribinom              ribinom      rxode2i2_ribinom   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20             rinbinom             rinbinom      rxode2i2_ribinom   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21           rinbinomMu           rinbinomMu      rxode2i2_ribinom   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22             ricauchy             ricauchy          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23              richisq              richisq           rxode2i2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24                riexp                riexp           rxode2i2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25                  rif                  rif          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26               rigeom               rigeom          rxode2i2_ifn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27              rigamma              rigamma          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28               ribeta               ribeta          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29               ripois               ripois          rxode2i2_ifn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30                 rit_                 rit_           rxode2i2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31               riunif               riunif          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32            riweibull            riweibull          rxode2i2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33                 ReLU                 ReLU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34                dReLU                dReLU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35                 GELU                 GELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36                dGELU                dGELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37               d2GELU               d2GELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38               d3GELU               d3GELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39               d4GELU               d4GELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40             softplus             softplus             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41            dsoftplus            dsoftplus             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42           d2softplus           d2softplus             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43           d3softplus           d3softplus             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44           d4softplus           d4softplus             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45                 SELU                 SELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46                dSELU                dSELU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47                lReLU                lReLU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48               dlReLU               dlReLU             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49                Swish                Swish             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50               dSwish               dSwish             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51                PReLU                PReLU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52               dPReLU               dPReLU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53              dPReLUa              dPReLUa            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54             dPReLUa1             dPReLUa1            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55                  ELU                  ELU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                 dELU                 dELU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                d2ELU                d2ELU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58               d2aELU               d2aELU            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                dELUa                dELUa            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60               d2ELUa               d2ELUa            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                  phi                  phi             rxode2_fn   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62               gammap               gammap            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63               gammaq               gammaq            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64            gammapInv            gammapInv            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65           gammapInva           gammapInva            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66            gammaqInv            gammaqInv            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67           gammaqInva           gammaqInva            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68           uppergamma           uppergamma            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69           lowergamma           lowergamma            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70            gammapDer            gammapDer            rxode2_fn2   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                logit                logit            rxode2_fn3   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72               probit               probit            rxode2_fn3   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                expit                expit            rxode2_fn3   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74            probitInv            probitInv            rxode2_fn3   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75               simeta               simeta               _simfun   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76               simeps               simeps               _simfun   rxode2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77             llikNorm            _llikNorm    rxode2_llikNormFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78        llikNormDmean       _llikNormDmean    rxode2_llikNormFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79          llikNormDsd         _llikNormDsd    rxode2_llikNormFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80             llikPois            _llikPois    rxode2_llikPoisFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81      llikPoisDlambda     _llikPoisDlambda    rxode2_llikPoisFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82            llikBinom           _llikBinom   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83       llikBinomDprob      _llikBinomDprob   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84           llikNbinom          _llikNbinom   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85      llikNbinomDprob     _llikNbinomDprob   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86         llikNbinomMu        _llikNbinomMu   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87      llikNbinomMuDmu     _llikNbinomMuDmu   rxode2_llikBinomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88             llikBeta            _llikBeta    rxode2_llikBetaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89      llikBetaDshape1     _llikBetaDshape1    rxode2_llikBetaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90      llikBetaDshape2     _llikBetaDshape2    rxode2_llikBetaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                llikT               _llikT       rxode2_llikTFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92             llikTDdf            _llikTDdf       rxode2_llikTFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93           llikTDmean          _llikTDmean       rxode2_llikTFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 94             llikTDsd            _llikTDsd       rxode2_llikTFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 95            llikChisq           _llikChisq   rxode2_llikChisqFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 96         llikChisqDdf        _llikChisqDdf   rxode2_llikChisqFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 97              llikExp             _llikExp     rxode2_llikExpFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 98         llikExpDrate        _llikExpDrate     rxode2_llikExpFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 99                llikF               _llikF       rxode2_llikFFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 100           llikFDdf1           _llikFDdf1       rxode2_llikFFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 101           llikFDdf2           _llikFDdf2       rxode2_llikFFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 102            llikGeom            _llikGeom    rxode2_llikGeomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 103          llikGeomDp          _llikGeomDp    rxode2_llikGeomFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 104            llikUnif            _llikUnif    rxode2_llikUnifFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 105      llikUnifDalpha      _llikUnifDalpha    rxode2_llikUnifFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 106       llikUnifDbeta       _llikUnifDbeta    rxode2_llikUnifFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 107         llikWeibull         _llikWeibull rxode2_llikWeibullFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 108   llikWeibullDshape   _llikWeibullDshape rxode2_llikWeibullFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 109   llikWeibullDscale   _llikWeibullDscale rxode2_llikWeibullFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 110           llikGamma           _llikGamma   rxode2_llikGammaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 111     llikGammaDshape     _llikGammaDshape   rxode2_llikGammaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 112      llikGammaDrate      _llikGammaDrate   rxode2_llikGammaFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 113          llikCauchy          _llikCauchy  rxode2_llikCauchyFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 114 llikCauchyDlocation _llikCauchyDlocation  rxode2_llikCauchyFun rxode2ll</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 115    llikCauchyDscale    _llikCauchyDscale  rxode2_llikCauchyFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18              rxlnorm              rxlnorm            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19               rinorm               rinorm          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20              ribinom              ribinom      rxode2i2_ribinom   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21             rinbinom             rinbinom      rxode2i2_ribinom   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22           rinbinomMu           rinbinomMu      rxode2i2_ribinom   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23             ricauchy             ricauchy          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24              richisq              richisq           rxode2i2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25                riexp                riexp           rxode2i2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26                  rif                  rif          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27               rigeom               rigeom          rxode2i2_ifn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28              rigamma              rigamma          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29               ribeta               ribeta          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30               ripois               ripois          rxode2i2_ifn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31                 rit_                 rit_           rxode2i2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32               riunif               riunif          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33            riweibull            riweibull          rxode2i2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34                 ReLU                 ReLU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35                dReLU                dReLU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36                 GELU                 GELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37                dGELU                dGELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38               d2GELU               d2GELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39               d3GELU               d3GELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40               d4GELU               d4GELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41             softplus             softplus             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42            dsoftplus            dsoftplus             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43           d2softplus           d2softplus             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44           d3softplus           d3softplus             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45           d4softplus           d4softplus             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                 SELU                 SELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                dSELU                dSELU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                lReLU                lReLU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49               dlReLU               dlReLU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                Swish                Swish             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51               dSwish               dSwish             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                PReLU                PReLU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53               dPReLU               dPReLU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54              dPReLUa              dPReLUa            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55             dPReLUa1             dPReLUa1            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                  ELU                  ELU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                 dELU                 dELU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                d2ELU                d2ELU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59               d2aELU               d2aELU            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                dELUa                dELUa            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61               d2ELUa               d2ELUa            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                  phi                  phi             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63               gammap               gammap            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64               gammaq               gammaq            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65            gammapInv            gammapInv            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66           gammapInva           gammapInva            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67            gammaqInv            gammaqInv            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68           gammaqInva           gammaqInva            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69           uppergamma           uppergamma            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70           lowergamma           lowergamma            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71            gammapDer            gammapDer            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                 phiU                 phiU             rxode2_fn   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73           gammapDera           gammapDera            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                ibeta                ibeta            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75             ibetaDer             ibetaDer            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76             ibetaInv             ibetaInv            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77            ibetaDera            ibetaDera            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78            ibetaDerb            ibetaDerb            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79          studentTDen          studentTDen            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80          studentTCdf          studentTCdf            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81       studentTCdfDnu       studentTCdfDnu            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82          studentTInv          studentTInv            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83              exprelD              exprelD            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84            etaBoxCox            etaBoxCox            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85        etaJohnDraper        etaJohnDraper            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86        etaYeoJohnson        etaYeoJohnson            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87            absPowLog            absPowLog            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88         etaHeavyTail         etaHeavyTail            rxode2_fn2   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89             etaLogit             etaLogit            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90         etaSinhAsinh         etaSinhAsinh            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91           etaTukeyGH           etaTukeyGH            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                logit                logit            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93               probit               probit            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 94                expit                expit            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 95            probitInv            probitInv            rxode2_fn3   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 96               simeta               simeta               _simfun   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 97               simeps               simeps               _simfun   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 98              simetaI              simetaI              _simfunI   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 99              simepsI              simepsI              _simfunI   rxode2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 100            llikNorm            _llikNorm    rxode2_llikNormFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 101       llikNormDmean       _llikNormDmean    rxode2_llikNormFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 102         llikNormDsd         _llikNormDsd    rxode2_llikNormFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 103            llikPois            _llikPois    rxode2_llikPoisFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 104     llikPoisDlambda     _llikPoisDlambda    rxode2_llikPoisFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 105           llikBinom           _llikBinom   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 106      llikBinomDprob      _llikBinomDprob   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 107          llikNbinom          _llikNbinom   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 108     llikNbinomDprob     _llikNbinomDprob   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 109        llikNbinomMu        _llikNbinomMu   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 110     llikNbinomMuDmu     _llikNbinomMuDmu   rxode2_llikBinomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 111            llikBeta            _llikBeta    rxode2_llikBetaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 112     llikBetaDshape1     _llikBetaDshape1    rxode2_llikBetaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 113     llikBetaDshape2     _llikBetaDshape2    rxode2_llikBetaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 114               llikT               _llikT       rxode2_llikTFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 115            llikTDdf            _llikTDdf       rxode2_llikTFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 116          llikTDmean          _llikTDmean       rxode2_llikTFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 117            llikTDsd            _llikTDsd       rxode2_llikTFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 118           llikChisq           _llikChisq   rxode2_llikChisqFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 119        llikChisqDdf        _llikChisqDdf   rxode2_llikChisqFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 120             llikExp             _llikExp     rxode2_llikExpFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 121        llikExpDrate        _llikExpDrate     rxode2_llikExpFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 122               llikF               _llikF       rxode2_llikFFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 123           llikFDdf1           _llikFDdf1       rxode2_llikFFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 124           llikFDdf2           _llikFDdf2       rxode2_llikFFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 125            llikGeom            _llikGeom    rxode2_llikGeomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 126          llikGeomDp          _llikGeomDp    rxode2_llikGeomFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 127            llikUnif            _llikUnif    rxode2_llikUnifFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 128      llikUnifDalpha      _llikUnifDalpha    rxode2_llikUnifFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 129       llikUnifDbeta       _llikUnifDbeta    rxode2_llikUnifFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 130         llikWeibull         _llikWeibull rxode2_llikWeibullFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 131   llikWeibullDshape   _llikWeibullDshape rxode2_llikWeibullFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 132   llikWeibullDscale   _llikWeibullDscale rxode2_llikWeibullFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 133           llikGamma           _llikGamma   rxode2_llikGammaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 134     llikGammaDshape     _llikGammaDshape   rxode2_llikGammaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 135      llikGammaDrate      _llikGammaDrate   rxode2_llikGammaFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 136          llikCauchy          _llikCauchy  rxode2_llikCauchyFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 137 llikCauchyDlocation _llikCauchyDlocation  rxode2_llikCauchyFun rxode2ll</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 138    llikCauchyDscale    _llikCauchyDscale  rxode2_llikCauchyFun rxode2ll</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                packageFun argMin argMax threadSafe</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                 linCmtA     14     14          1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                 linCmtB     15     15          1</span>
@@ -266,104 +347,127 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span> 15                   rxt_     NA     NA          1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 16                 rxunif     NA     NA          1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 17              rxweibull     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18                 rinorm     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19                ribinom     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20               rinbinom     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21             rinbinomMu     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22               ricauchy     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23                richisq     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24                  riexp     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25                    rif     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26                 rigeom     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27                rigamma     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28                 ribeta     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29                 ripois     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30                   rit_     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31                 riunif     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32              riweibull     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33                   ReLU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34                  dReLU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35                   GELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36                  dGELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37                 d2GELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38                 d3GELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39                 d4GELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40               softplus      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41              dsoftplus      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42             d2softplus      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43             d3softplus      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44             d4softplus      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45                   SELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46                  dSELU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47                  lReLU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48                 dlReLU      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49                  Swish      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50                 dSwish      1      1          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51                  PReLU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52                 dPReLU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53                dPReLUa      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54               dPReLUa1      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55                    ELU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   dELU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                  d2ELU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58                 d2aELU      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                  dELUa      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60                 d2ELUa      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                    phi     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62                 gammap      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63                 gammaq      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64              gammapInv      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65             gammapInva      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66              gammaqInv      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67             gammaqInva      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68             uppergamma      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69             lowergamma      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70              gammapDer      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                  logit     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72                 probit     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                  expit     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74              probitInv     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75                 simeta     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76                 simeps     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77             rxLlikNorm      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78        rxLlikNormDmean      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79          rxLlikNormDsd      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80             rxLlikPois      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81      rxLlikPoisDlambda      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82            rxLlikBinom      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83       rxLlikBinomDprob      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84           rxLlikNbinom      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85      rxLlikNbinomDprob      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86         rxLlikNbinomMu      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87      rxLlikNbinomMuDmu      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88             rxLlikBeta      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89      rxLlikBetaDshape1      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90      rxLlikBetaDshape2      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                rxLlikT      4      4          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92             rxLlikTDdf      4      4          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93           rxLlikTDmean      4      4          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 94             rxLlikTDsd      4      4          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 95            rxLlikChisq      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 96         rxLlikChisqDdf      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 97              rxLlikExp      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 98         rxLlikExpDrate      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 99                rxLlikF      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 100           rxLlikFDdf1      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 101           rxLlikFDdf2      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 102            rxLlikGeom      2      2          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 103          rxLlikGeomDp     NA     NA          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 104            rxLlikUnif      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 105      rxLlikUnifDalpha      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 106       rxLlikUnifDbeta      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 107         rxLlikWeibull      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 108   rxLlikWeibullDshape      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 109   rxLlikWeibullDscale      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 110           rxLlikGamma      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 111     rxLlikGammaDshape      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 112      rxLlikGammaDrate      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 113          rxLlikCauchy      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 114 rxLlikCauchyDlocation      3      3          1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 115    rxLlikCauchyDscale      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18                rxlnorm     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19                 rinorm     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20                ribinom     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21               rinbinom     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22             rinbinomMu     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23               ricauchy     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24                richisq     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25                  riexp     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26                    rif     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27                 rigeom     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28                rigamma     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29                 ribeta     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30                 ripois     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31                   rit_     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32                 riunif     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33              riweibull     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34                   ReLU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35                  dReLU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36                   GELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37                  dGELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38                 d2GELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39                 d3GELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40                 d4GELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41               softplus      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42              dsoftplus      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43             d2softplus      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44             d3softplus      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45             d4softplus      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                   SELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                  dSELU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                  lReLU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49                 dlReLU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                  Swish      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51                 dSwish      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                  PReLU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53                 dPReLU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54                dPReLUa      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55               dPReLUa1      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                    ELU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   dELU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                  d2ELU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                 d2aELU      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                  dELUa      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                 d2ELUa      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                    phi      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                 gammap      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                 gammaq      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65              gammapInv      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66             gammapInva      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67              gammaqInv      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68             gammaqInva      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69             uppergamma      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70             lowergamma      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71              gammapDer      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   phiU      1      1          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73             gammapDera      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                  ibeta      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75               ibetaDer      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76               ibetaInv      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77              ibetaDera      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78              ibetaDerb      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79            studentTDen      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80            studentTCdf      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81         studentTCdfDnu      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82            studentTInv      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                exprelD      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84              etaBoxCox      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85          etaJohnDraper      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86          etaYeoJohnson      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87              absPowLog      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88           etaHeavyTail      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89               etaLogit      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90           etaSinhAsinh      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91             etaTukeyGH      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                  logit     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93                 probit     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 94                  expit     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 95              probitInv     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 96                 simeta     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 97                 simeps     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 98                simetaI     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 99                simepsI     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 100            rxLlikNorm      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 101       rxLlikNormDmean      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 102         rxLlikNormDsd      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 103            rxLlikPois      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 104     rxLlikPoisDlambda      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 105           rxLlikBinom      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 106      rxLlikBinomDprob      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 107          rxLlikNbinom      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 108     rxLlikNbinomDprob      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 109        rxLlikNbinomMu      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 110     rxLlikNbinomMuDmu      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 111            rxLlikBeta      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 112     rxLlikBetaDshape1      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 113     rxLlikBetaDshape2      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 114               rxLlikT      4      4          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 115            rxLlikTDdf      4      4          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 116          rxLlikTDmean      4      4          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 117            rxLlikTDsd      4      4          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 118           rxLlikChisq      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 119        rxLlikChisqDdf      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 120             rxLlikExp      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 121        rxLlikExpDrate      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 122               rxLlikF      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 123           rxLlikFDdf1      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 124           rxLlikFDdf2      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 125            rxLlikGeom      2      2          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 126          rxLlikGeomDp     NA     NA          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 127            rxLlikUnif      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 128      rxLlikUnifDalpha      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 129       rxLlikUnifDbeta      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 130         rxLlikWeibull      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 131   rxLlikWeibullDshape      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 132   rxLlikWeibullDscale      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 133           rxLlikGamma      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 134     rxLlikGammaDshape      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 135      rxLlikGammaDrate      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 136          rxLlikCauchy      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 137 rxLlikCauchyDlocation      3      3          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 138    rxLlikCauchyDscale      3      3          1</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

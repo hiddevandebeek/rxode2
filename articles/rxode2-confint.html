@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rxode2</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.8.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,100 +35,111 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-begin" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Begin</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-begin">
-<li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">rxode2 mini-language syntax</a></li>
-    <li><a class="dropdown-item" href="../articles/ode-solvers.html">ODE solvers</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix Exponential Solving</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-start" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Start</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-start">
+<li><a class="dropdown-item" href="../articles/rxode2-cookbook.html">How do I...?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">Model syntax</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types: ODEs, linCmt() and mixed</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-tutorials.html">Interactive tutorials</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Coming from another tool?</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">Comparing rxode2 with deSolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">Comparing rxode2 with mrgsolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">Comparing rxode2 with NMsim</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">Comparing rxode2 with NONMEM</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">Comparing rxode2 with Simulx</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">Comparing rxode2 with PKPDsim</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-model" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-code"></span> Model</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-model">
-<li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types (linCmt, ODEs, mixed)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">rxode2 UI object reference</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Model piping with |&gt;</a></li>
+<li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">The rxode2 model object</a></li>
     <li><a class="dropdown-item" href="../articles/Modifying-Models.html">Modifying models</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-cmt.html">Changing compartment numbers</a></li>
-    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">Integrating user-defined functions</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">Package-exported rxode2 functions</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartments</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-partial-differential-equations.html">Partial differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">User-defined functions</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-events" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-stethoscope"></span> Events</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-events">
-<li><a class="dropdown-item" href="../articles/rxode2-datasets.html">Dataset format and event types</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Easy event tables (et())</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic rxode2 events explained</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-dosing" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-syringe"></span> Dosing</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-dosing">
+<li><a class="dropdown-item" href="../articles/rxode2-dosing-overview.html">Which dosing page do I need?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dataset-columns.html">Dataset columns</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-types.html">Dosing event types</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Building event tables with et()</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table-combine.html">Combining event tables</a></li>
+    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Dosing from inside the model</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Dual absorption with splitBolus()</a></li>
   </ul>
 </li>
 <li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulation" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulation</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-simulation">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Single-subject ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Population simulation (multiple subjects)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulation from observed data</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulate" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulate</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-simulate">
+<li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Solving a single subject</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Simulating populations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Simulating in a pipeline</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulating from observed data</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Nesting levels (IOV and beyond)</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Variability and uncertainty</h6></li>
     <li><a class="dropdown-item" href="../articles/rxode2-parameter-uncertainty.html">Parameter uncertainty</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-confint.html">Summarizing simulations with confint()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA/EPS resampling</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Separating phase 1 and phase 3 residual error</a></li>
-  </ul>
-</li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-examples" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-hospital"></span> Examples</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-examples">
-<li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA and EPS resampling</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-shape-transforms.html">Skewed and heavy-tailed random effects</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Phase 1 vs phase 3 residual error</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-time-to-event.html">Simulating time-to-event endpoints</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Output</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Working with solved data frames</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting results</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Worked examples</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-clinical-trial-sim.html">Clinical trial simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks (VPC)</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-advanced" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-cogs"></span> Advanced</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-advanced">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model features</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates and covariate models</a></li>
-    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Adaptive rxode2 dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Multi-peak models with splitBolus()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Multiple levels of nesting (IOV, between-study)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartment models</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobian specification</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Output and performance</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Adaptive data frames</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting with rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast dense-grid solves</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Developer tools</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Interactive model explorer (Shiny)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Adding compiled models to a package</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Understanding Internal Code</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event Tables after 5.0.2: Architecture and Benchmark</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-solve" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-gauge-high"></span> Solve</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-solve">
+<li><a class="dropdown-item" href="../articles/ode-solvers.html">Choosing an ODE solver</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobians</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix exponential solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-gpu.html">Solving large populations on a GPU</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mirai-parallel.html">Parallel solving with mirai</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-oom-solve.html">Out-of-memory solving</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html"><span class="fa fas fa-file-code"></span> Functions</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-compare" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-balance-scale"></span> Compare</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-compare">
-<li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">rxode2 vs deSolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">rxode2 vs mrgsolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">rxode2 vs NMsim</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">rxode2 vs NONMEM simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">rxode2 vs Simulx</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">rxode2 vs PKPDsim</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-more" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-ellipsis"></span> More</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-more">
+<li><h6 class="dropdown-header" data-toc-skip>For developers</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Compiled models in packages</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">C/C++ functions from a package</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Exploring models with Shiny</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-bus.html">The event bus</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-solve-hooks.html">Solve-time hooks</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event table architecture</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy input styles</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-classic-models.html">Low-level models and other input styles</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic evid codes</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="../news/index.html">News (changelog)</a></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul>
 </li>
-<li class="nav-item"><a class="nav-link" href="https://nlmixr2.github.io/rxode2/reference/index.html"><span class="fa fa-file-code-o"></span> Funs</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><form class="form-inline" role="search">
@@ -158,7 +169,7 @@
     
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://nlmixr2.github.io/rxode2/">rxode2</a></span><span class="op">)</span></span>
-<span><span class="co">#&gt; rxode2 5.1.7 using 2 threads (see ?getRxThreads)</span></span>
+<span><span class="co">#&gt; rxode2 5.1.8.9000 using 2 threads (see ?getRxThreads)</span></span>
 <span><span class="co">#&gt;   no cache: create with `rxCreateCache()`</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> turns a solved <code>rxode2</code> object into
@@ -273,9 +284,9 @@ wanted.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 0.025<span style="text-decoration: underline;">0</span>   0   cp    0     0      0    2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> 0.5      0   cp    0     0      0    50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> 0.975    0   cp    0     0      0    97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 0.025<span style="text-decoration: underline;">0</span>   0.5 cp    0.261 0.564  1.22 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 0.5      0.5 cp    1.02  1.66   2.63 50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 0.975    0.5 cp    2.23  3.65   5.71 97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 0.025<span style="text-decoration: underline;">0</span>   0.5 cp    0.266 0.569  1.14 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 0.5      0.5 cp    0.944 1.63   2.63 50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 0.975    0.5 cp    2.18  3.57   5.90 97.5%</span></span></code></pre></div>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">ciStud</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Warning: `aes_string()` was deprecated in ggplot2 3.0.0.</span></span>
@@ -324,9 +335,9 @@ percentiles to mean something.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 0.025<span style="text-decoration: underline;">0</span>   0   cp    0     0     0     2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> 0.5      0   cp    0     0     0     50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> 0.975    0   cp    0     0     0     97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 0.025<span style="text-decoration: underline;">0</span>   0.5 cp    0.303 0.526 0.790 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 0.5      0.5 cp    1.36  1.66  1.99  50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 0.975    0.5 cp    3.12  3.90  4.60  97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 0.025<span style="text-decoration: underline;">0</span>   0.5 cp    0.290 0.517 0.730 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 0.5      0.5 cp    1.37  1.68  1.90  50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 0.975    0.5 cp    2.85  3.80  4.57  97.5%</span></span></code></pre></div>
 <p>Below 2500 individuals there is nothing to build a band from, so
 <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> says so and returns the percentiles alone:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
@@ -348,9 +359,9 @@ percentiles to mean something.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>   0   cp    0.025<span style="text-decoration: underline;">0</span> 0     2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>   0   cp    0.5    0     50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>   0   cp    0.975  0     97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span> 0.451 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5    1.64  50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975  4.34  97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span> 0.464 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5    1.69  50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975  3.92  97.5%</span></span></code></pre></div>
 <p>This is the one surprising part of the interface: <strong>the same
 <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> call returns different columns for
 <code>nSub = 2400</code> and <code>nSub = 2500</code></strong>. The
@@ -375,9 +386,9 @@ column names – pass <code>ci = FALSE</code>:</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>   0   cp    0.025<span style="text-decoration: underline;">0</span> 0     2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>   0   cp    0.5    0     50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>   0   cp    0.975  0     97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span> 0.459 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5    1.66  50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975  4.11  97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span> 0.453 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5    1.67  50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975  4.06  97.5%</span></span></code></pre></div>
 <p><code>ci = FALSE</code> also pools across studies when there are
 several, so it gives the percentiles of all <code>nStud * nSub</code>
 simulated individuals together.</p>
@@ -431,22 +442,22 @@ uncertainty.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/rxSetSeed.html">rxSetSeed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">simPop</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>, nSub <span class="op">=</span> <span class="fl">10000</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [====|====|====|====|====|====|====|====|====|====</span></span>
+<span><span class="co">#&gt; [====|====|====|====|====|====|====|====|====|====] 0:00:00</span></span>
 <span><span class="va">ciPop</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">simPop</span>, <span class="st">"cp"</span>, level <span class="op">=</span> <span class="fl">0.95</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/rxSetSeed.html">rxSetSeed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">simUnc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rxSolve.html">rxSolve</a></span><span class="op">(</span><span class="va">pkModel</span>, <span class="va">ev</span>, thetaMat <span class="op">=</span> <span class="va">thetaVcov</span>,</span>
 <span>                  nStud <span class="op">=</span> <span class="fl">500</span>, nSub <span class="op">=</span> <span class="fl">20</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [====|====|====|====|====|====|====|====|====|====</span></span>
+<span><span class="co">#&gt; [====|====|====|====|====|====|====|====|====|====] 0:00:00</span></span>
 <span><span class="va">ciUnc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">simUnc</span>, <span class="st">"cp"</span>, level <span class="op">=</span> <span class="fl">0.95</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co">## width of the band on the median at 4 h</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">ciPop</span><span class="op">)</span>, <span class="va">time</span> <span class="op">==</span> <span class="fl">4</span> <span class="op">&amp;</span> <span class="va">p1</span> <span class="op">==</span> <span class="fl">0.5</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"p2.5"</span>, <span class="st">"p50"</span>, <span class="st">"p97.5"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;        p2.5      p50    p97.5</span></span>
-<span><span class="co">#&gt; 26 2.153695 2.283792 2.418434</span></span>
+<span><span class="co">#&gt; 26 2.143228 2.280352 2.447365</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">ciUnc</span><span class="op">)</span>, <span class="va">time</span> <span class="op">==</span> <span class="fl">4</span> <span class="op">&amp;</span> <span class="va">p1</span> <span class="op">==</span> <span class="fl">0.5</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"p2.5"</span>, <span class="st">"p50"</span>, <span class="st">"p97.5"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;        p2.5      p50    p97.5</span></span>
-<span><span class="co">#&gt; 26 1.737957 2.263534 2.903909</span></span></code></pre></div>
+<span><span class="co">#&gt;        p2.5     p50    p97.5</span></span>
+<span><span class="co">#&gt; 26 1.678652 2.24511 2.890132</span></span></code></pre></div>
 <p>The sub-sampled band is much narrower: with the parameters held
 fixed, 10000 individuals pin the population median down tightly. The
 band from the replicate studies is wider because the thetas themselves
@@ -481,9 +492,9 @@ to split the summary:</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     0 cp      100 0.025<span style="text-decoration: underline;">0</span>  0    2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>     0 cp      100 0.5     0    50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>     0 cp      100 0.975   0    97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     2 cp      100 0.025<span style="text-decoration: underline;">0</span>  1.23 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>     2 cp      100 0.5     2.49 50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>     2 cp      100 0.975   4.23 97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     2 cp      100 0.025<span style="text-decoration: underline;">0</span>  1.36 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>     2 cp      100 0.5     2.61 50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>     2 cp      100 0.975   4.51 97.5%</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="means-instead-of-percentiles">Means instead of percentiles<a class="anchor" aria-label="anchor" href="#means-instead-of-percentiles"></a>
@@ -500,9 +511,9 @@ variable such as a target-attainment indicator:</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>   0   cp    0.025<span style="text-decoration: underline;">0</span>  0    2.5%      </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>   0   cp    0.5     0    50%       </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>   0   cp    0.975   0    97.5%     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span>  1.78 2.5%      </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5     1.82 50%       </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975   1.86 97.5%</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>   0.5 cp    0.025<span style="text-decoration: underline;">0</span>  1.77 2.5%      </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span>   0.5 cp    0.5     1.81 50%       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span>   0.5 cp    0.975   1.85 97.5%</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
@@ -543,6 +554,14 @@ uncertainty article</a> for how to build the
 <code>thetaMat</code>/<code>nStud</code> simulation the band is meant
 for, and the <a href="rxode2-vpc.html">VPC article</a> for the
 diagnostic version of the same idea.</p>
+</div>
+<div class="section level2">
+<h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>
+</h2>
+<ul>
+<li><a href="rxode2-plot.html">Plotting results</a></li>
+<li><a href="rxode2-vpc.html">Visual predictive checks</a></li>
+</ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

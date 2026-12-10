@@ -13,7 +13,7 @@ some-times optional params and inits."><meta property="og:image" content="https:
 
     <a class="navbar-brand me-2" href="../index.html">rxode2</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">5.1.8.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,86 +22,99 @@ some-times optional params and inits."><meta property="og:image" content="https:
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-begin" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Begin</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-begin"><li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">rxode2 mini-language syntax</a></li>
-    <li><a class="dropdown-item" href="../articles/ode-solvers.html">ODE solvers</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix Exponential Solving</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-start" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-rocket"></span> Start</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-start"><li><a class="dropdown-item" href="../articles/rxode2-cookbook.html">How do I...?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-intro.html">Introduction to rxode2</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-syntax.html">Model syntax</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types: ODEs, linCmt() and mixed</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-tutorials.html">Interactive tutorials</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Coming from another tool?</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">Comparing rxode2 with deSolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">Comparing rxode2 with mrgsolve</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">Comparing rxode2 with NMsim</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">Comparing rxode2 with NONMEM</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">Comparing rxode2 with Simulx</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">Comparing rxode2 with PKPDsim</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-model" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-code"></span> Model</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-model"><li><a class="dropdown-item" href="../articles/rxode2-model-types.html">Model types (linCmt, ODEs, mixed)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">rxode2 UI object reference</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Model piping with |&gt;</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-model"><li><a class="dropdown-item" href="../articles/rxode2-ui-object.html">The rxode2 model object</a></li>
     <li><a class="dropdown-item" href="../articles/Modifying-Models.html">Modifying models</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-cmt.html">Changing compartment numbers</a></li>
-    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">Integrating user-defined functions</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">Package-exported rxode2 functions</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartments</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-partial-differential-equations.html">Partial differential equations</a></li>
+    <li><a class="dropdown-item" href="../articles/Integrating-User-Defined-Functions-into-rxode2.html">User-defined functions</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-events" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-stethoscope"></span> Events</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-events"><li><a class="dropdown-item" href="../articles/rxode2-datasets.html">Dataset format and event types</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Easy event tables (et())</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic rxode2 events explained</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-dosing" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-syringe"></span> Dosing</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-dosing"><li><a class="dropdown-item" href="../articles/rxode2-dosing-overview.html">Which dosing page do I need?</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dataset-columns.html">Dataset columns</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-types.html">Dosing event types</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table.html">Building event tables with et()</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-table-combine.html">Combining event tables</a></li>
+    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Dosing from inside the model</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Dual absorption with splitBolus()</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulation" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulation</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-simulation"><li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Single-subject ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Population simulation (multiple subjects)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulation from observed data</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-simulate" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-desktop"></span> Simulate</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-simulate"><li><h6 class="dropdown-header" data-toc-skip>Core simulation</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-single-subject.html">Solving a single subject</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-sim-var.html">Simulating populations</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pipeline.html">Simulating in a pipeline</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-prior-data.html">Simulating from observed data</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Nesting levels (IOV and beyond)</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Variability and uncertainty</h6></li>
     <li><a class="dropdown-item" href="../articles/rxode2-parameter-uncertainty.html">Parameter uncertainty</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-confint.html">Summarizing simulations with confint()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA/EPS resampling</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Separating phase 1 and phase 3 residual error</a></li>
-  </ul></li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-examples" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-hospital"></span> Examples</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-examples"><li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-eps-resampling.html">ETA and EPS resampling</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-eta-shape-transforms.html">Skewed and heavy-tailed random effects</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-phase-residual-error.html">Phase 1 vs phase 3 residual error</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-time-to-event.html">Simulating time-to-event endpoints</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Output</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Working with solved data frames</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting results</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Worked examples</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-exposure-response.html">Exposure-response simulation</a></li>
     <li><a class="dropdown-item" href="../articles/rxode2-clinical-trial-sim.html">Clinical trial simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks (VPC)</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-vpc.html">Visual predictive checks</a></li>
   </ul></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-advanced" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-cogs"></span> Advanced</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-advanced"><li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model features</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-covariates.html">Covariates and covariate models</a></li>
-    <li><a class="dropdown-item" href="../articles/adaptive-dosing.html">Adaptive rxode2 dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-split-bolus.html">Multi-peak models with splitBolus()</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nesting.html">Multiple levels of nesting (IOV, between-study)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-sticky.html">Sticky variables</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-wt.html">Weight-based dosing</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-transit-compartments.html">Transit compartment models</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobian specification</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-delay-differential-equations.html">Delay differential equations</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Output and performance</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-data-frame.html">Adaptive data frames</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-plot.html">Plotting with rxode2</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up ODE solving</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast dense-grid solves</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Developer tools</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Interactive model explorer (Shiny)</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Adding compiled models to a package</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Understanding Internal Code</h6></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event Tables after 5.0.2: Architecture and Benchmark</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-solve" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-gauge-high"></span> Solve</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-solve"><li><a class="dropdown-item" href="../articles/ode-solvers.html">Choosing an ODE solver</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-stiff.html">Stiff systems and Jacobians</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-ind-lin.html">Matrix exponential solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-dense-output.html">Dense output for fast solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-gpu.html">Solving large populations on a GPU</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-speed.html">Speeding up solving</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-mirai-parallel.html">Parallel solving with mirai</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-oom-solve.html">Out-of-memory solving</a></li>
   </ul></li>
+<li class="active nav-item"><a class="nav-link" href="../reference/index.html"><span class="fa fas fa-file-code"></span> Functions</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-compare" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-balance-scale"></span> Compare</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-compare"><li><a class="dropdown-item" href="../articles/rxode2-desolve-comparison.html">rxode2 vs deSolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-mrgsolve-comparison.html">rxode2 vs mrgsolve</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nmsim-comparison.html">rxode2 vs NMsim</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-nonmem-sim-comparison.html">rxode2 vs NONMEM simulation</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-simulx-comparison.html">rxode2 vs Simulx</a></li>
-    <li><a class="dropdown-item" href="../articles/rxode2-pkpdsim-comparison.html">rxode2 vs PKPDsim</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-more" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fas fa-ellipsis"></span> More</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-more"><li><h6 class="dropdown-header" data-toc-skip>For developers</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-rxUse.html">Compiled models in packages</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-pkg-exported-funs.html">C/C++ functions from a package</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-shiny.html">Exploring models with Shiny</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-event-bus.html">The event bus</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-solve-hooks.html">Solve-time hooks</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-et-refactor.html">Event table architecture</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy input styles</h6></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-classic-models.html">Low-level models and other input styles</a></li>
+    <li><a class="dropdown-item" href="../articles/rxode2-events-classic.html">Classic evid codes</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="../news/index.html">News (changelog)</a></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul></li>
-<li class="active nav-item"><a class="nav-link" href="https://nlmixr2.github.io/rxode2/reference/index.html"><span class="fa fa-file-code-o"></span> Funs</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/nlmixr2/rxode2/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -135,25 +148,27 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"liblsoda"</span>, <span class="st">"lsoda"</span>, <span class="st">"dop853"</span>, <span class="st">"indLin"</span>, <span class="st">"f78"</span>, <span class="st">"rk4"</span>, <span class="st">"ck54"</span>, <span class="st">"ab"</span>, <span class="st">"abm"</span>,</span>
 <span>    <span class="st">"dop5"</span>, <span class="st">"bs"</span>, <span class="st">"ros4"</span>, <span class="st">"iem"</span>, <span class="st">"sem"</span>, <span class="st">"sb3a"</span>, <span class="st">"sb3am4"</span>, <span class="st">"vv"</span>, <span class="st">"mm"</span>, <span class="st">"em"</span>, <span class="st">"cvode"</span>,</span>
 <span>    <span class="st">"trapz"</span>, <span class="st">"ssp3"</span>, <span class="st">"f32"</span>, <span class="st">"rk43"</span>, <span class="st">"dop54"</span>, <span class="st">"vern65"</span>, <span class="st">"vern76"</span>, <span class="st">"dop87"</span>, <span class="st">"vern98"</span>,</span>
-<span>    <span class="st">"ros43"</span>, <span class="st">"ros6"</span>, <span class="st">"backwardEuler"</span>, <span class="st">"gauss6"</span>, <span class="st">"iiic6"</span>, <span class="st">"radauiia5"</span>, <span class="st">"geng5"</span>, <span class="st">"sdirk43"</span>,</span>
-<span>    <span class="st">"euler"</span>, <span class="st">"midpoint"</span>, <span class="st">"heun"</span>, <span class="st">"ssp22"</span>, <span class="st">"rk3"</span>, <span class="st">"ssp53"</span>, <span class="st">"s4"</span>, <span class="st">"r4"</span>, <span class="st">"ls44"</span>, <span class="st">"ls54"</span>,</span>
-<span>    <span class="st">"ssp54"</span>, <span class="st">"s5"</span>, <span class="st">"rk5"</span>, <span class="st">"c5"</span>, <span class="st">"l5"</span>, <span class="st">"lk5a"</span>, <span class="st">"lk5b"</span>, <span class="st">"b6"</span>, <span class="st">"s7"</span>, <span class="st">"s8_10"</span>, <span class="st">"cv8"</span>,</span>
-<span>    <span class="st">"s8_12"</span>, <span class="st">"s10"</span>, </span>
-<span>     <span class="st">"z10"</span>, <span class="st">"o10"</span>, <span class="st">"h10"</span>, <span class="st">"dp54"</span>, <span class="st">"v65e"</span>, <span class="st">"v76e"</span>, <span class="st">"dp87"</span>, <span class="st">"v98e"</span>,</span>
-<span>    <span class="st">"ssp33"</span>, <span class="st">"bs32"</span>, <span class="st">"ssp43"</span>, <span class="st">"f45"</span>, <span class="st">"t54"</span>, <span class="st">"s54"</span>, <span class="st">"pp54"</span>, <span class="st">"pp54b"</span>, <span class="st">"bs54"</span>, <span class="st">"ss54"</span>,</span>
-<span>    <span class="st">"dp65"</span>, <span class="st">"c65"</span>, <span class="st">"tp64"</span>, <span class="st">"v65r"</span>, <span class="st">"v65"</span>, <span class="st">"dverk65"</span>, <span class="st">"tf65"</span>, <span class="st">"tp75"</span>, <span class="st">"tmy7"</span>, <span class="st">"tmy7s"</span>,</span>
-<span>    <span class="st">"v76r"</span>, <span class="st">"ss76"</span>, <span class="st">"v78"</span>, <span class="st">"dverk78"</span>, <span class="st">"dp85"</span>, <span class="st">"tp86"</span>, <span class="st">"v87e"</span>, <span class="st">"v87r"</span>, <span class="st">"ev87"</span>, <span class="st">"k87"</span>,</span>
-<span>    <span class="st">"f89"</span>, <span class="st">"v89"</span>, <span class="st">"t98a"</span>, <span class="st">"v98r"</span>, <span class="st">"s98"</span>, <span class="st">"f108"</span>, <span class="st">"c108"</span>, <span class="st">"b109"</span>, <span class="st">"s1110a"</span>, <span class="st">"f1210"</span>,</span>
-<span>    <span class="st">"o129"</span>, <span class="st">"f1412"</span>, <span class="st">"lsode"</span>, <span class="st">"bdf"</span>, <span class="st">"rk4s"</span>, <span class="st">"eulers"</span>, <span class="st">"midpoints"</span>, <span class="st">"heuns"</span>, <span class="st">"dop5s"</span>,</span>
-<span>    <span class="st">"dop853s"</span>, <span class="st">"ck54s"</span>, <span class="st">"bs32s"</span>, <span class="st">"vern65s"</span>, </span>
-<span>     <span class="st">"vern76s"</span>, <span class="st">"dop87s"</span>, <span class="st">"f78s"</span>, <span class="st">"ros4s"</span>,</span>
-<span>    <span class="st">"radauiia5s"</span>, <span class="st">"backwardEulers"</span>, <span class="st">"gauss6s"</span>, <span class="st">"sdirk43s"</span>, <span class="st">"iiic6s"</span>, <span class="st">"ros43s"</span>, <span class="st">"ros6s"</span>,</span>
-<span>    <span class="st">"geng5s"</span>, <span class="st">"rk3s"</span>, <span class="st">"rk43s"</span>, <span class="st">"cvodesadj"</span>, <span class="st">"liblsodaadj"</span>, <span class="st">"abs"</span>, <span class="st">"dop54s"</span>, <span class="st">"dp54s"</span>,</span>
-<span>    <span class="st">"vern98s"</span>, <span class="st">"f45s"</span>, <span class="st">"t54s"</span>, <span class="st">"pp54s"</span>, <span class="st">"pp54bs"</span>, <span class="st">"bs54s"</span>, <span class="st">"ss54s"</span>, <span class="st">"dp65s"</span>, <span class="st">"c65s"</span>,</span>
-<span>    <span class="st">"tp64s"</span>, <span class="st">"v65rs"</span>, <span class="st">"dverk65s"</span>, <span class="st">"tf65s"</span>, <span class="st">"tp75s"</span>, <span class="st">"tmy7sadj"</span>, <span class="st">"tmy7adj"</span>, <span class="st">"v76rs"</span>,</span>
-<span>    <span class="st">"ss76s"</span>, <span class="st">"v78s"</span>, <span class="st">"dverk78s"</span>, <span class="st">"dp85s"</span>, <span class="st">"tp86s"</span>, <span class="st">"v87es"</span>, <span class="st">"v87rs"</span>, <span class="st">"ev87s"</span>, <span class="st">"k87s"</span>,</span>
-<span>    <span class="st">"v89s"</span>, <span class="st">"t98as"</span>, <span class="st">"v98rs"</span>, <span class="st">"s98s"</span>, <span class="st">"c108s"</span>, <span class="st">"b109s"</span>, </span>
-<span>     <span class="st">"s1110as"</span>, <span class="st">"o129s"</span><span class="op">)</span>,</span>
+<span>    <span class="st">"ros43"</span>, <span class="st">"ros6"</span>, <span class="st">"ros54p"</span>, <span class="st">"gpuT54"</span>, <span class="st">"gpuVern76"</span>, <span class="st">"gpuRos54p"</span>,</span>
+<span>    <span class="st">"gpuT54+gpuRos54p"</span>, <span class="st">"gpuVern76+gpuRos54p"</span>, <span class="st">"backwardEuler"</span>, <span class="st">"gauss6"</span>, <span class="st">"iiic6"</span>,</span>
+<span>    <span class="st">"radauiia5"</span>, <span class="st">"geng5"</span>, <span class="st">"sdirk43"</span>, <span class="st">"euler"</span>, <span class="st">"midpoint"</span>, <span class="st">"heun"</span>, <span class="st">"ssp22"</span>, <span class="st">"rk3"</span>,</span>
+<span>    <span class="st">"ssp53"</span>, <span class="st">"s4"</span>, <span class="st">"r4"</span>, <span class="st">"ls44"</span>, <span class="st">"ls54"</span>, <span class="st">"ssp54"</span>, </span>
+<span>     <span class="st">"s5"</span>, <span class="st">"rk5"</span>, <span class="st">"c5"</span>, <span class="st">"l5"</span>, <span class="st">"lk5a"</span>,</span>
+<span>    <span class="st">"lk5b"</span>, <span class="st">"b6"</span>, <span class="st">"s7"</span>, <span class="st">"s8_10"</span>, <span class="st">"cv8"</span>, <span class="st">"s8_12"</span>, <span class="st">"s10"</span>, <span class="st">"z10"</span>, <span class="st">"o10"</span>, <span class="st">"h10"</span>, <span class="st">"dp54"</span>,</span>
+<span>    <span class="st">"v65e"</span>, <span class="st">"v76e"</span>, <span class="st">"dp87"</span>, <span class="st">"v98e"</span>, <span class="st">"ssp33"</span>, <span class="st">"bs32"</span>, <span class="st">"ssp43"</span>, <span class="st">"f45"</span>, <span class="st">"t54"</span>, <span class="st">"s54"</span>,</span>
+<span>    <span class="st">"pp54"</span>, <span class="st">"pp54b"</span>, <span class="st">"bs54"</span>, <span class="st">"ss54"</span>, <span class="st">"dp65"</span>, <span class="st">"c65"</span>, <span class="st">"tp64"</span>, <span class="st">"v65r"</span>, <span class="st">"v65"</span>, <span class="st">"dverk65"</span>,</span>
+<span>    <span class="st">"tf65"</span>, <span class="st">"tp75"</span>, <span class="st">"tmy7"</span>, <span class="st">"tmy7s"</span>, <span class="st">"v76r"</span>, <span class="st">"ss76"</span>, <span class="st">"v78"</span>, <span class="st">"dverk78"</span>, <span class="st">"dp85"</span>, <span class="st">"tp86"</span>,</span>
+<span>    <span class="st">"v87e"</span>, <span class="st">"v87r"</span>, <span class="st">"ev87"</span>, <span class="st">"k87"</span>, <span class="st">"f89"</span>, <span class="st">"v89"</span>, <span class="st">"t98a"</span>, <span class="st">"v98r"</span>, <span class="st">"s98"</span>, <span class="st">"f108"</span>, <span class="st">"c108"</span>,</span>
+<span>    <span class="st">"b109"</span>, <span class="st">"s1110a"</span>, <span class="st">"f1210"</span>, <span class="st">"o129"</span>, <span class="st">"f1412"</span>, <span class="st">"lsode"</span>, <span class="st">"bdf"</span>, </span>
+<span>     <span class="st">"rk4s"</span>, <span class="st">"eulers"</span>,</span>
+<span>    <span class="st">"midpoints"</span>, <span class="st">"heuns"</span>, <span class="st">"dop5s"</span>, <span class="st">"dop853s"</span>, <span class="st">"ck54s"</span>, <span class="st">"bs32s"</span>, <span class="st">"vern65s"</span>, <span class="st">"vern76s"</span>,</span>
+<span>    <span class="st">"dop87s"</span>, <span class="st">"f78s"</span>, <span class="st">"ros4s"</span>, <span class="st">"radauiia5s"</span>, <span class="st">"backwardEulers"</span>, <span class="st">"gauss6s"</span>, <span class="st">"sdirk43s"</span>,</span>
+<span>    <span class="st">"iiic6s"</span>, <span class="st">"ros43s"</span>, <span class="st">"ros6s"</span>, <span class="st">"geng5s"</span>, <span class="st">"rk3s"</span>, <span class="st">"rk43s"</span>, <span class="st">"cvodesadj"</span>, <span class="st">"liblsodaadj"</span>,</span>
+<span>    <span class="st">"abs"</span>, <span class="st">"dop54s"</span>, <span class="st">"dp54s"</span>, <span class="st">"vern98s"</span>, <span class="st">"f45s"</span>, <span class="st">"t54s"</span>, <span class="st">"pp54s"</span>, <span class="st">"pp54bs"</span>, <span class="st">"bs54s"</span>,</span>
+<span>    <span class="st">"ss54s"</span>, <span class="st">"dp65s"</span>, <span class="st">"c65s"</span>, <span class="st">"tp64s"</span>, <span class="st">"v65rs"</span>, <span class="st">"dverk65s"</span>, <span class="st">"tf65s"</span>, <span class="st">"tp75s"</span>, <span class="st">"tmy7sadj"</span>,</span>
+<span>    <span class="st">"tmy7adj"</span>, <span class="st">"v76rs"</span>, <span class="st">"ss76s"</span>, <span class="st">"v78s"</span>, <span class="st">"dverk78s"</span>, <span class="st">"dp85s"</span>, <span class="st">"tp86s"</span>, </span>
+<span>     <span class="st">"v87es"</span>,</span>
+<span>    <span class="st">"v87rs"</span>, <span class="st">"ev87s"</span>, <span class="st">"k87s"</span>, <span class="st">"v89s"</span>, <span class="st">"t98as"</span>, <span class="st">"v98rs"</span>, <span class="st">"s98s"</span>, <span class="st">"c108s"</span>, <span class="st">"b109s"</span>,</span>
+<span>    <span class="st">"s1110as"</span>, <span class="st">"o129s"</span><span class="op">)</span>,</span>
 <span>  sigdig <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  atol <span class="op">=</span> <span class="fl">1e-08</span>,</span>
 <span>  rtol <span class="op">=</span> <span class="fl">1e-06</span>,</span>
@@ -167,7 +182,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  order <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  <span class="va">...</span>,</span>
 <span>  <span class="va">cores</span>,</span>
-<span>  covsInterpolation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"locf"</span>, <span class="st">"linear"</span>, <span class="st">"nocb"</span>, <span class="st">"midpoint"</span><span class="op">)</span>,</span>
+<span>  covsInterpolation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"locf"</span>, <span class="st">"linear"</span>, <span class="st">"nocb"</span>, <span class="st">"midpoint"</span>, <span class="st">"spline"</span>, <span class="st">"pchip"</span><span class="op">)</span>,</span>
 <span>  naInterpolation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"locf"</span>, <span class="st">"nocb"</span><span class="op">)</span>,</span>
 <span>  keepInterpolation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"na"</span>, <span class="st">"locf"</span>, <span class="st">"nocb"</span><span class="op">)</span>,</span>
 <span>  addCov <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -177,7 +192,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  sigmaUpper <span class="op">=</span> <span class="cn">Inf</span>,</span>
 <span>  nCoresRV <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  sigmaIsChol <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  sigmaSeparation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"lkj"</span>, <span class="st">"separation"</span>, <span class="st">"tnpri"</span><span class="op">)</span>,</span>
+<span>  sigmaSeparation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"lkj"</span>, <span class="st">"separation"</span>, <span class="st">"tnpri"</span>, <span class="st">"invchol"</span><span class="op">)</span>,</span>
 <span>  sigmaXform <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"identity"</span>, <span class="st">"variance"</span>, <span class="st">"log"</span>, <span class="st">"nlmixrSqrt"</span>, <span class="st">"nlmixrLog"</span>,</span>
 <span>    <span class="st">"nlmixrIdentity"</span><span class="op">)</span>,</span>
 <span>  nDisplayProgress <span class="op">=</span> <span class="fl">10000L</span>,</span>
@@ -193,7 +208,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  omega <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  omegaDf <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  omegaIsChol <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  omegaSeparation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"lkj"</span>, <span class="st">"separation"</span>, <span class="st">"tnpri"</span><span class="op">)</span>,</span>
+<span>  omegaSeparation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"lkj"</span>, <span class="st">"separation"</span>, <span class="st">"tnpri"</span>, <span class="st">"invchol"</span><span class="op">)</span>,</span>
 <span>  omegaXform <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"variance"</span>, <span class="st">"identity"</span>, <span class="st">"log"</span>, <span class="st">"nlmixrSqrt"</span>, <span class="st">"nlmixrLog"</span>,</span>
 <span>    <span class="st">"nlmixrIdentity"</span><span class="op">)</span>,</span>
 <span>  omegaLower <span class="op">=</span> <span class="op">-</span><span class="cn">Inf</span>,</span>
@@ -260,6 +275,21 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>    <span class="st">"endpointH5"</span>, <span class="st">"forwardG"</span><span class="op">)</span>,</span>
 <span>  linCmtSensH <span class="op">=</span> <span class="fl">1e-04</span>,</span>
 <span>  linCmtSensPhi <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  nonmem <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  tieOrder <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  rateAtDoseTime <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  durAtDoseTime <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  doseAtRecord <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  addlCovAtTime <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  ssCmt <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  resetCancelsPending <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  checkModeledRateDur <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  addlDropPastObs <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  ssMethod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"anderson"</span>, <span class="st">"iterate"</span><span class="op">)</span>,</span>
+<span>  gpuBackend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"opencl"</span>, <span class="st">"cpu"</span><span class="op">)</span>,</span>
+<span>  gpuDevice <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  gpuPrecision <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"double"</span>, <span class="st">"float"</span><span class="op">)</span>,</span>
+<span>  gpuBatch <span class="op">=</span> <span class="fl">16384L</span>,</span>
 <span>  linCmtGillFtol <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  linCmtGillK <span class="op">=</span> <span class="fl">20L</span>,</span>
 <span>  linCmtGillStep <span class="op">=</span> <span class="fl">4</span>,</span>
@@ -286,7 +316,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  autoSwitchStiffFirst <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  autoSwitchSwitchMax <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  stiff2 <span class="op">=</span> <span class="fl">0L</span>,</span>
-<span>  useLinCmt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"rxode2.useLinCmt"</span>, <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>  useLinCmt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"rxode2.useLinCmt"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  file <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  chunkSize <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  parallel <span class="op">=</span> <span class="fl">0L</span>,</span>
@@ -302,6 +332,8 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  priorOmega <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  priorOmegaEl <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  priorSigmaEl <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  compileCores <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  lsodaSensBlock <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -324,7 +356,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  events <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  inits <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span>,</span>
-<span>  useLinCmt <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  useLinCmt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"rxode2.useLinCmt"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  theta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  eta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span></span>
@@ -337,7 +369,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  events <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  inits <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span>,</span>
-<span>  useLinCmt <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  useLinCmt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"rxode2.useLinCmt"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  theta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  eta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span></span>
@@ -374,7 +406,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  events <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  inits <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span>,</span>
-<span>  indOwnAlloc <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  indOwnAlloc <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  theta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  eta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span></span>
@@ -462,7 +494,14 @@ model specification.</p></dd>
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
 <dd><p>a numeric named vector with values for every
 parameter in the ODE system; the names must correspond to the
-parameter identifiers used in the ODE specification;</p></dd>
+parameter identifiers used in the ODE specification.  A data
+frame or matrix gives one row per subject (or per subject and
+simulation), matched to the subjects by position in data order;
+an <code>id</code> column is not used to match them, but one out of data
+order is warned about (see <code>warnIdSort</code>).  A one-row data frame
+or matrix is used for every subject, unless it has an <code>id</code>
+column and the data has more than one subject, which is an
+error;</p></dd>
 
 
 <dt id="arg-events">events<a class="anchor" aria-label="anchor" href="#arg-events"></a></dt>
@@ -516,6 +555,20 @@ Requires an analytical Jacobian (auto-computed from the model when not provided)
 falls back to <code>liblsoda</code> if Jacobian generation fails.</p></li>
 <li><p><code>"ros6"</code> <strong>(implicit)</strong> – Kaps-Wanner 6th-order A-stable Rosenbrock method (ROW6A) from libode.
 Fixed step size (set with <code>hmin</code>). Requires Jacobian; falls back to <code>liblsoda</code> if unavailable.</p></li>
+<li><p><code>"ros54p"</code> <strong>(implicit)</strong> – Steinebach's 8-stage L-stable Rosenbrock 5(4) method (Rodas5P).
+Adaptive step size via its embedded 4th-order solution.  Requires an analytical
+Jacobian (auto-computed from the model when not provided); falls back to
+<code>liblsoda</code> if Jacobian generation fails.  <code>"t54+ros54p"</code> and <code>"vern76+ros54p"</code>
+are its AutoSwitch composites.</p></li>
+<li><p><code>"gpuT54"</code>, <code>"gpuVern76"</code>, <code>"gpuRos54p"</code>, <code>"gpuT54+gpuRos54p"</code>,
+<code>"gpuVern76+gpuRos54p"</code> – the same integrators (Tsitouras 5(4) as
+<code>"t54"</code>, Verner 7(6) as <code>"vern76"</code>, Rodas5P as <code>"ros54p"</code> with the
+analytical Jacobian, and their AutoSwitch composites) as device code: each
+round integrates every waiting subject at once, one subject per OpenCL
+work-item, or on <code>cores</code> threads with the CPU build (<code>gpuBackend</code>).
+Events stay on the host.  The model's <code>d/dt()</code> must be able to run as
+device code; otherwise <code>gpuBackend = "auto"</code> solves with the host method
+named above.  Supports <code><a href="delay.html">delay()</a></code>.</p></li>
 <li><p><code>"backwardEuler"</code> <strong>(implicit)</strong> – Backward Euler (BDF-1), 1st-order L-stable fully implicit method from libode.
 Fixed step size (set with <code>hmin</code>). Requires Jacobian; falls back to <code>liblsoda</code> if unavailable.</p></li>
 <li><p><code>"gauss6"</code> <strong>(implicit)</strong> – Gauss-Legendre 6th-order A-stable fully-implicit method (3 stages) from libode.
@@ -547,9 +600,12 @@ state into coordinate-momentum pairs (and automatically pads
 odd-dimensional systems).  Is a fixed-step method (step size
 controlled by <code>hmin</code>).</p></li>
 <li><p><code>"vv"</code> – Velocity Verlet stepper using Boost's odeint library.
-Requires splitting the state into coordinate-momentum pairs (and
-automatically pads odd-dimensional systems).  Is a fixed-step
-method (step size controlled by <code>hmin</code>).</p></li>
+Requires the ODE states to be coordinate-momentum pairs: with
+<code>N = ceiling(nstates/2)</code>, <code>d/dt(state i)</code> must equal <code>state N+i</code>
+(an odd last coordinate must have a zero derivative).  Other models,
+or an infusion or turning off of a coordinate that breaks this, are
+refused with an error.  Is a fixed-step method (step size controlled
+by <code>hmin</code>).</p></li>
 <li><p><code>"mm"</code> – Modified Midpoint stepper using Boost's odeint library.
 Is a fixed-step method (step size controlled by <code>hmin</code>) and uses
 the <code>order</code> parameter to configure the number of intermediate
@@ -858,7 +914,8 @@ against a default <code>rtol = 1e-6</code>.  Raise <code>sigdig</code>, or set
 <dd><p>a numeric absolute tolerance (1e-8 by default) used
 by the ODE solver to determine if a good solution has been
 achieved;  This is also used in the solved linear model to check
-if prior doses do not add anything to the solution.</p></dd>
+if prior doses do not add anything to the solution.  Must be
+<code>&gt; 0</code>.</p></dd>
 
 
 <dt id="arg-rtol">rtol<a class="anchor" aria-label="anchor" href="#arg-rtol"></a></dt>
@@ -897,7 +954,7 @@ value is 0.</p>
 <span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a></span>
 <span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a>For the adaptive methods <span class="st">`</span><span class="at">"f78"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"ck54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"dop5"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"bs"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"f32"</span><span class="st">`</span>,</span>
 <span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a><span class="st">`</span><span class="at">"rk43"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"dop54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"vern65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"vern76"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"dop87"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"vern98"</span><span class="st">`</span>,</span>
-<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a><span class="st">`</span><span class="at">"ros43"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"sdirk43"</span><span class="st">`</span>, and all libode adaptive <span class="fu">methods</span> (<span class="st">`</span><span class="at">"bs32"</span><span class="st">`</span>,</span>
+<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a><span class="st">`</span><span class="at">"ros43"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"ros54p"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"sdirk43"</span><span class="st">`</span>, the GPU methods, and all libode adaptive <span class="fu">methods</span> (<span class="st">`</span><span class="at">"bs32"</span><span class="st">`</span>,</span>
 <span id="cb1-23"><a href="#cb1-23" tabindex="-1"></a><span class="st">`</span><span class="at">"ssp43"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"f45"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"t54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"s54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"pp54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"pp54b"</span><span class="st">`</span>,</span>
 <span id="cb1-24"><a href="#cb1-24" tabindex="-1"></a><span class="st">`</span><span class="at">"bs54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"ss54"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"dp65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"c65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"tp64"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"v65r"</span><span class="st">`</span>,</span>
 <span id="cb1-25"><a href="#cb1-25" tabindex="-1"></a><span class="st">`</span><span class="at">"v65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"dverk65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"tf65"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"tp75"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"tmy7"</span><span class="st">`</span>, <span class="st">`</span><span class="at">"tmy7s"</span><span class="st">`</span>,</span>
@@ -915,13 +972,14 @@ value is 0.</p>
 <dt id="arg-hmax">hmax<a class="anchor" aria-label="anchor" href="#arg-hmax"></a></dt>
 <dd><p>The maximum absolute step size allowed.  When
 <code>hmax=NA</code> (default), uses the average difference +
-hmaxSd*sd in times and sampling events. The <code>hmaxSd</code> is a user
-specified parameter and which defaults to zero.  When
+hmaxSd*sd in times and sampling events of each subject, so a
+subject's solution does not depend on the other subjects in the data.
+The <code>hmaxSd</code> is a user specified parameter and which defaults to zero.  When
 <code>hmax=NULL</code> rxode2 uses the maximum difference in times in
 your sampling and events.  The value 0 is equivalent to infinite
 maximum absolute step size.</p>
 <p>Note that for dense output methods (<code>"dop853"</code>, <code>"dop5"</code>, <code>"bs"</code>,
-<code>"ros4"</code>), <code>hmax</code> defaults to <code>NULL</code> to allow the solvers to
+<code>"ros4"</code>, <code>"cvode"</code>, <code>"liblsoda"</code>), <code>hmax</code> defaults to <code>NULL</code> to allow the solvers to
 determine the step size when <code>dense=TRUE</code></p>
 <p>For <code>method="indLin"</code>, <code>hmax</code> caps how long an interval is treated
 as having a CONSTANT matrix-exponential term before re-linearizing.
@@ -974,6 +1032,28 @@ like NONMEM.</p></dd>
 is equivalent to calling <code><a href="getRxThreads.html">setRxThreads()</a></code></p></dd>
 
 
+<dt id="arg-compilecores">compileCores<a class="anchor" aria-label="anchor" href="#arg-compilecores"></a></dt>
+<dd><p>Number of cores a caller that compiles models in
+the background (a nlmixr2est fit's setup) gives those compiles; at most
+<code>min(3, compileCores)</code> build at once.  <code>NULL</code> (default) follows <code>cores</code>,
+so the solving and compiling cores can be set separately.</p></dd>
+
+
+<dt id="arg-lsodasensblock">lsodaSensBlock<a class="anchor" aria-label="anchor" href="#arg-lsodasensblock"></a></dt>
+<dd><p>When <code>TRUE</code>, <code>method = "liblsoda"</code> solves a
+forward-sensitivity model (states <code>rx__sens_&lt;state&gt;_BY_&lt;par&gt;__</code>, from
+<code>calcSens</code> or <code>calcSens2</code>) with a block iteration matrix: only the
+<code>n</code> x <code>n</code> Jacobian of the original states is differenced and factored,
+and each sensitivity block is solved with it (the diagonal block of
+every sensitivity block is that matrix; the couplings between blocks
+are dropped from the Newton matrix, not from the right-hand side).  The
+solution is the same within the solver tolerance.  It needs far fewer
+right-hand side calls and a smaller factorization for models with many
+sensitivities, at the price of more corrector work (more steps on small
+stiff systems).  Models that are not in the sensitivity layout, and the
+other methods, ignore it.  Default <code>FALSE</code> (the dense iteration matrix).</p></dd>
+
+
 <dt id="arg-covsinterpolation">covsInterpolation<a class="anchor" aria-label="anchor" href="#arg-covsinterpolation"></a></dt>
 <dd><p>specifies the interpolation method for
 time-varying covariates. When solving ODEs it often samples
@@ -981,12 +1061,24 @@ times outside the sampling time specified in <code>events</code>.
 When this happens, the time varying covariates are
 interpolated.  Currently this can be:</p><ul><li><p><code>"linear"</code> interpolation, which interpolates the covariate
 by solving the line between the observed covariates and extrapolating the new
-covariate value.</p></li>
+covariate value.  A <code>linCmt()</code> model refuses it for a covariate
+that varies within a subject and feeds the <code>linCmt()</code> parameters,
+since its closed form cannot follow the ramp; use another method or
+write the model as ODEs.</p></li>
 <li><p><code>"locf"</code> – Last observation carried forward (the default).</p></li>
 <li><p><code>"nocb"</code> – Next Observation Carried Backward.  This is the same method
 that NONMEM uses.</p></li>
-<li><p><code>"midpoint"</code> Last observation carried forward to midpoint; Next observation
-carried backward to midpoint.</p>
+<li><p><code>"midpoint"</code> – the mean of the two neighboring records over the whole
+interval between them, as <code>stats::approxfun(method = "constant", f = 0.5)</code>
+gives.</p></li>
+<li><p><code>"spline"</code> – a natural cubic spline through the subject's covariate
+values, so the covariate and its first two derivatives are continuous
+in time.  <code>"pchip"</code> – a monotone piecewise cubic Hermite interpolant
+(as Matlab's <code>pchip()</code>), which does not overshoot the data.  Both use
+the records with a value at their data times (the last record's value
+at a tied time), hold the first/last value outside them, and are linear
+with two values.  Like <code>"linear"</code>, a <code>linCmt()</code> model refuses them for a
+covariate that varies within a subject and feeds its parameters.</p>
 <p>For time-varying covariates where a missing value is present, the
 interpolation method will use either "locf" or "nocb" throughout
 if they are the type of covariate interpolation that is selected.</p>
@@ -1079,7 +1171,10 @@ size is greater or equal to 10</p></li>
 matrix is less than 10 and <code>"separation"</code> when greater
 than equal to 10.</p></li>
 <li><p><code>"tnpri"</code> draws the sigma entries jointly from the <code>thetaMat</code>, the
-same way <code>omegaSeparation="tnpri"</code> does for the omega.</p></li>
+same way <code>omegaSeparation="tnpri"</code> does for the omega; <code>dfObs</code> is
+not used.</p></li>
+<li><p><code>"invchol"</code> draws them on the inverse Cholesky scale, the same way
+<code>omegaSeparation="invchol"</code> does for the omega.</p></li>
 </ul></dd>
 
 
@@ -1235,7 +1330,16 @@ the omega entries, which the strategies above redraw or discard.
 <code>thetaMat</code> columns are matched to entries by name – <code>om.eta.cl</code> or
 <code>eta.cl</code> for a diagonal, and <code>cov.eta.cl.eta.v</code> or <code>omega2.1</code> for an
 off diagonal.  A drawn matrix that is not positive definite is
-redrawn, see <code>priorPdRetry</code>.</p></li>
+redrawn, see <code>priorPdRetry</code>.  <code>dfSub</code> is not used: an entry the
+<code>thetaMat</code> gives no variance stays at its estimate.</p></li>
+<li><p><code>"invchol"</code> draws the same entries jointly with the thetas, but on the
+scale of the inverse Cholesky decomposition of the omega (with a log
+diagonal), so every drawn omega is positive definite and none is
+redrawn.  The <code>thetaMat</code> covariance of the entries is moved to that
+scale by the delta method at the <code>omega</code> estimate, which has to be
+positive definite.  Only the blocks of <code>omega</code> holding a drawn entry
+change, and an entry of such a block that the <code>thetaMat</code> gives no
+variance can move with the others.</p></li>
 </ul></dd>
 
 
@@ -1327,7 +1431,12 @@ created by reference (ie <code>setDt()</code>), which should be fast.</p></li>
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>
 <dd><p>an object specifying if and how the random number
-generator should be initialized</p></dd>
+generator should be initialized; when given, it takes precedence
+over an active <code><a href="rxSetSeed.html">rxSetSeed()</a></code> stream for this solve, and the
+caller's <code>.Random.seed</code> is restored afterwards.  <code>rxControl()</code> only
+stores it; the seed is applied when the control is used by a solve.
+Re-solving a result by assignment (eg <code>s$params &lt;- p</code>) reapplies its
+seed, while <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> uses only a <code>seed</code> it is given</p></dd>
 
 
 <dt id="arg-nsim">nsim<a class="anchor" aria-label="anchor" href="#arg-nsim"></a></dt>
@@ -1337,11 +1446,23 @@ you supply single subject event tables (created with
 
 
 <dt id="arg-minss">minSS<a class="anchor" aria-label="anchor" href="#arg-minss"></a></dt>
-<dd><p>Minimum number of iterations for a steady-state dose</p></dd>
+<dd><p>Minimum number of doses given before a steady-state dose,
+counting the extra dose a lag time adds; the steady state stops once
+this many doses are given and <code>ssAtol</code>/<code>ssRtol</code> are met.  It is raised
+to the fewest doses the regimen needs (2 with a lag time, more with
+overlapping infusions or a lag longer than <code>ii</code>).  <code>minSS = maxSS = n</code>
+gives exactly the state after <code>n</code> prior doses (Monolix
+<code>nbdoses = n</code>).  <code>linCmt()</code> models follow both, stopping at <code>minSS</code>
+doses when converged there and otherwise using their exact steady
+state.  A constant infusion (<code>ii = 0</code>), which has no doses, takes at
+least 5 and up to <code>max(maxSS, 10000)</code> convergence steps.</p></dd>
 
 
 <dt id="arg-maxss">maxSS<a class="anchor" aria-label="anchor" href="#arg-maxss"></a></dt>
-<dd><p>Maximum number of iterations for a steady-state dose</p></dd>
+<dd><p>Maximum number of doses given before a steady-state dose (at
+least <code>minSS</code>).  When <code>minSS &lt; maxSS</code> and <code>ssAtol</code>/<code>ssRtol</code> are still
+unmet after <code>maxSS</code> doses, the last iterate is used and <code>rxSolve()</code>
+warns once.</p></dd>
 
 
 <dt id="arg-infssstep">infSSstep<a class="anchor" aria-label="anchor" href="#arg-infssstep"></a></dt>
@@ -1367,9 +1488,10 @@ been achieved.</p></dd>
 
 
 <dt id="arg-istatereset">istateReset<a class="anchor" aria-label="anchor" href="#arg-istatereset"></a></dt>
-<dd><p>When <code>TRUE</code>, reset the <code>ISTATE</code> variable to 1 for
-lsoda and liblsoda with doses, like <code>deSolve</code>; When <code>FALSE</code>, do
-not reset the <code>ISTATE</code> variable with doses.</p></dd>
+<dd><p>Deprecated and ignored.  Solvers always restart
+their integrator after a dose, an infusion start or stop, a reset,
+replace or multiply (<code>evid</code> 3 to 6) and at an <code>mtime()</code> record, like
+<code>deSolve</code>; <code>istateReset = FALSE</code> warns and is treated as <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg-subsetnonmem">subsetNonmem<a class="anchor" aria-label="anchor" href="#arg-subsetnonmem"></a></dt>
@@ -1474,9 +1596,10 @@ hmxi = 0.0 is allowed and corresponds to an infinite <code>hmax1 (default).  </c
 
 
 <dt id="arg-warnidsort">warnIdSort<a class="anchor" aria-label="anchor" href="#arg-warnidsort"></a></dt>
-<dd><p>Warn if the ID is not present and rxode2 assumes
-the order of the parameters/iCov are the same as the order of
-the parameters in the input dataset.</p></dd>
+<dd><p>Warn when a multi-row <code>params</code> data frame or
+matrix has an <code>id</code> column that does not list the data's
+subjects in data order (rows are used by position, not by
+<code>id</code>).  Data with one subject is exempt.</p></dd>
 
 
 <dt id="arg-warndrop">warnDrop<a class="anchor" aria-label="anchor" href="#arg-warndrop"></a></dt>
@@ -1486,7 +1609,7 @@ were not present.</p></dd>
 
 <dt id="arg-ssatol">ssAtol<a class="anchor" aria-label="anchor" href="#arg-ssatol"></a></dt>
 <dd><p>Steady state atol convergence factor.  Can be
-a vector based on each state.</p></dd>
+a vector based on each state.  Must be <code>&gt; 0</code>.</p></dd>
 
 
 <dt id="arg-ssrtol">ssRtol<a class="anchor" aria-label="anchor" href="#arg-ssrtol"></a></dt>
@@ -1500,7 +1623,11 @@ this is turned on but you may turn it off if you wish.</p></dd>
 
 
 <dt id="arg-safelog">safeLog<a class="anchor" aria-label="anchor" href="#arg-safelog"></a></dt>
-<dd><p>Use safe log.  When enabled (<code>TRUE</code>, the default) if your value that you are taking log() of is negative or zero, this will return <code>log(machine epsilon)</code>.  With <code>FALSE</code> both return the usual <code>NaN</code>/<code>-Inf</code>.  With <code>2</code> only zero is floored to <code>log(machine epsilon)</code>; a <em>negative</em> argument is treated as a domain error and returns <code>NaN</code>.  Use <code>2</code> when a hand-written likelihood takes <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">log()</a></code> of a parameter that must stay positive, so an invalid value propagates as <code>NaN</code> instead of a large finite number the optimizer could mistake for a good fit.</p></dd>
+<dd><p>Use safe log.  When enabled (<code>TRUE</code>, the default) if your value that you are taking log() of is
+negative or zero, this will return <code>log(machine epsilon)</code>.  With <code>FALSE</code> both return the usual <code>NaN</code>/<code>-Inf</code>.  With
+<code>2</code> only zero is floored to <code>log(machine epsilon)</code>; a <em>negative</em> argument is treated as a domain error and returns
+<code>NaN</code>.  Use <code>2</code> when a hand-written likelihood takes <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">log()</a></code> of a parameter that must stay positive, so an invalid
+value propagates as <code>NaN</code> instead of a large finite number the optimizer could mistake for a good fit.</p></dd>
 
 
 <dt id="arg-safepow">safePow<a class="anchor" aria-label="anchor" href="#arg-safepow"></a></dt>
@@ -1550,7 +1677,8 @@ evaluated before exiting.  By default this is 100000</p></dd>
 
 <dt id="arg-atolsens">atolSens<a class="anchor" aria-label="anchor" href="#arg-atolsens"></a></dt>
 <dd><p>Sensitivity atol, can be different than atol with
-liblsoda.  This allows a less accurate solve for gradients (if desired)</p></dd>
+liblsoda.  This allows a less accurate solve for gradients (if
+desired).  Must be <code>&gt; 0</code>.</p></dd>
 
 
 <dt id="arg-rtolsens">rtolSens<a class="anchor" aria-label="anchor" href="#arg-rtolsens"></a></dt>
@@ -1560,7 +1688,8 @@ liblsoda.  This allows a less accurate solve for gradients (if desired)</p></dd>
 
 <dt id="arg-ssatolsens">ssAtolSens<a class="anchor" aria-label="anchor" href="#arg-ssatolsens"></a></dt>
 <dd><p>Sensitivity absolute tolerance (atol) for
-calculating if steady state has been achieved for sensitivity compartments.</p></dd>
+calculating if steady state has been achieved for sensitivity
+compartments.  Must be <code>&gt; 0</code>.</p></dd>
 
 
 <dt id="arg-ssrtolsens">ssRtolSens<a class="anchor" aria-label="anchor" href="#arg-ssrtolsens"></a></dt>
@@ -1597,9 +1726,12 @@ solved ODE (otherwise stopping can crash R)</p></li>
 
 
 <dt id="arg-addlkeepscov">addlKeepsCov<a class="anchor" aria-label="anchor" href="#arg-addlkeepscov"></a></dt>
-<dd><p>This determines if the additional dosing items
-repeats the dose only (<code>FALSE</code>) or keeps the covariates at the
-record of the dose (<code>TRUE</code>)</p></dd>
+<dd><p>This determines if a dose given at a time other
+than its record's (an additional dosing item or a dose moved by
+<code>alag()</code>) takes the time-varying covariates imputed at its actual
+dosing time (<code>FALSE</code>) or keeps the covariates at the record of the
+dose (<code>TRUE</code>, as NONMEM does).  By default <code>FALSE</code>, or <code>TRUE</code> with
+<code>nonmem = TRUE</code>.</p></dd>
 
 
 <dt id="arg-addldropss">addlDropSs<a class="anchor" aria-label="anchor" href="#arg-addldropss"></a></dt>
@@ -1693,6 +1825,177 @@ form row by row in the order earlier versions used.  All three are the
 same exact closed-form solution evaluated in a different order, so they
 can differ in the last few digits; use <code>FALSE</code> to reproduce earlier
 results digit for digit.</p></dd>
+
+
+<dt id="arg-nonmem">nonmem<a class="anchor" aria-label="anchor" href="#arg-nonmem"></a></dt>
+<dd><p>Boolean that when <code>TRUE</code> evaluates statements that do not
+depend on a state (like NONMEM's <code>$PK</code>) with <code>time</code> set to the time of
+the data record that ends the interval being integrated, the way NONMEM
+calls <code>$PK</code> at its records.  <code>d/dt()</code> and state-dependent statements keep
+the continuous time (like <code>$DES</code>).  <code>addl</code> repeats, infusion ends,
+lagged doses and doses added while solving do not end an interval;
+<code>mtime()</code> times do.  <code>f()</code>, <code>rate()</code> and <code>dur()</code> of an <code>addl</code> repeat
+read the time of the first data record at or after it (NONMEM's <code>F1</code>,
+<code>R1</code> and <code>D1</code>), and <code>alag()</code> the time of the dose record it repeats
+(<code>ALAG1</code>).  A modeled rate (<code>rate()</code>, <code>RATE = -1</code>) is re-read on
+each interval from the record that ends it, like NONMEM's <code>R1</code> (see
+<code>rateAtDoseTime</code>).  Covariate interpolation is still set by
+<code>covsInterpolation</code>.  It also sets the default <code>tieOrder</code> to <code>"data"</code>
+and turns on <code>addlKeepsCov</code>, <code>durAtDoseTime</code> and <code>doseAtRecord</code>, and
+turns off <code>addlCovAtTime</code>, unless
+they are given.
+By default <code>FALSE</code>, when <code>f()</code>, <code>rate()</code> and <code>dur()</code> of an <code>addl</code> repeat
+read the actual time of the <code>addl</code> dose.</p></dd>
+
+
+<dt id="arg-tieorder">tieOrder<a class="anchor" aria-label="anchor" href="#arg-tieorder"></a></dt>
+<dd><p>How records of a subject that share a time are processed:
+<code>"evid"</code> processes resets first, then doses, then observations, so the
+result does not depend on the row order of the data; <code>"data"</code> processes
+them in the order of the rows in the data, the way NONMEM does (records
+a row expands to, like the reset of an <code>evid=4</code> dose or <code>addl</code> repeats,
+follow that row).  Doses added while solving follow the records at the
+same time.  An event table already translated by <code><a href="etTrans.html">etTrans()</a></code> keeps the
+order it was translated with.  By default (<code>NULL</code>) this is <code>"data"</code>
+when <code>nonmem = TRUE</code> and <code>"evid"</code> otherwise.</p></dd>
+
+
+<dt id="arg-rateatdosetime">rateAtDoseTime<a class="anchor" aria-label="anchor" href="#arg-rateatdosetime"></a></dt>
+<dd><p>Boolean that when <code>TRUE</code> keeps a modeled rate
+(<code>rate()</code>, <code>RATE = -1</code>) at the value read at its dose.  When <code>FALSE</code> (the
+default) the rate is re-read at each data record until the dose is
+delivered: the rate read at a record holds until the next one, or with
+<code>nonmem = TRUE</code> the rate read with a record applies to the interval it
+ends.  A re-read rate changes the rate and moves the end of the infusion
+so the dose amount is kept.  Steady-state doses, doses added while
+solving and event sensitivities always keep the rate of the dose.  The
+adjoint reads a modeled rate at the dose, so an adjoint solve stops when the
+rate can change (it reads time, a state, <code>newind</code>, a covariate or a statement
+that does) and the data request a modeled rate, unless <code>rateAtDoseTime = TRUE</code>.</p></dd>
+
+
+<dt id="arg-duratdosetime">durAtDoseTime<a class="anchor" aria-label="anchor" href="#arg-duratdosetime"></a></dt>
+<dd><p>Boolean that when <code>TRUE</code> keeps a modeled duration
+(<code>dur()</code>, <code>RATE = -2</code>) at the value read at its dose.  When <code>FALSE</code> it is
+re-read at each data record like a modeled rate (see <code>rateAtDoseTime</code>):
+the infusion then ends at its start plus the new duration, delivering
+what is left evenly, or stops delivering when that end has passed.  By
+default (<code>NULL</code>) this is <code>TRUE</code> with <code>nonmem = TRUE</code>, as NONMEM fixes
+<code>D1</code> at the dose, and <code>FALSE</code> otherwise.</p></dd>
+
+
+<dt id="arg-doseatrecord">doseAtRecord<a class="anchor" aria-label="anchor" href="#arg-doseatrecord"></a></dt>
+<dd><p>Boolean that when <code>TRUE</code> reads a dose's <code>f()</code>,
+<code>alag()</code>, <code>rate()</code> and <code>dur()</code> at the dose's own data record, the way
+NONMEM reads <code>F</code>, <code>ALAG</code>, <code>R</code> and <code>D</code> from the one record a dose has: an
+infusion's stop removes the rate its start added and ends at the start's
+lagged time plus the duration, and the records a dose expands to (an
+infusion's stop, a steady-state dose's companions) read the dose
+record's covariates, also when <code>alag()</code> moves the records.  When <code>FALSE</code>
+rxode2 reads each of these records at its own time, so a covariate or
+<code>t</code> that changes during an infusion changes what its stop reads.  By
+default (<code>NULL</code>) this is <code>TRUE</code> with <code>nonmem = TRUE</code> and <code>FALSE</code>
+otherwise.</p></dd>
+
+
+<dt id="arg-addlcovattime">addlCovAtTime<a class="anchor" aria-label="anchor" href="#arg-addlcovattime"></a></dt>
+<dd><p>Boolean that sets what an <code>addl</code> repeat that does
+not keep its covariates (<code>addlKeepsCov = FALSE</code>) reads for <code>alag()</code> and
+<code>f()</code> when a data record falls at exactly its time and the covariate is
+filled from earlier records (<code>locf</code>, or <code>midpoint</code>/<code>linear</code> with
+<code>naInterpolation = "locf"</code>).  When <code>TRUE</code> that record counts, so the
+repeat reads the covariate value in effect at its time, as
+<code>addlKeepsCov = FALSE</code> imputes it.  When <code>FALSE</code> only the records before
+the repeat count, as NONMEM does.  By default (<code>NULL</code>) this is <code>TRUE</code>,
+or <code>FALSE</code> with <code>nonmem = TRUE</code>.</p></dd>
+
+
+<dt id="arg-sscmt">ssCmt<a class="anchor" aria-label="anchor" href="#arg-sscmt"></a></dt>
+<dd><p>Character vector naming the compartments the steady-state
+advance solves; names starting with <code>-</code> instead name the compartments
+it leaves out (eg <code>ssCmt = "-auc"</code> for an accumulating AUC).  A
+compartment left out (with its sensitivities) is not tested for
+convergence and keeps the value it had just before the steady-state
+dose.  The other compartments still see it change during the advance;
+to hold it there too, use the model variable <code>rxSsAdvance</code>.  By
+default (<code>NULL</code>) every compartment is advanced.</p></dd>
+
+
+<dt id="arg-resetcancelspending">resetCancelsPending<a class="anchor" aria-label="anchor" href="#arg-resetcancelspending"></a></dt>
+<dd><p>When <code>TRUE</code> (default), a reset (<code>evid</code> 3 or
+4) cancels the doses of the records processed before it that have not
+yet entered: the remaining <code>addl</code> repeats and lagged (<code>alag()</code>) doses,
+as NONMEM does.  When <code>FALSE</code> they are given after the reset.  A dose
+added while solving is cancelled only when it is lagged past the reset,
+a reset added while solving cancels lagged doses but not <code>addl</code>
+repeats, and an event table already translated by <code><a href="etTrans.html">etTrans()</a></code> keeps the
+<code>addl</code> repeats it was translated with.</p></dd>
+
+
+<dt id="arg-checkmodeledratedur">checkModeledRateDur<a class="anchor" aria-label="anchor" href="#arg-checkmodeledratedur"></a></dt>
+<dd><p>When <code>TRUE</code> (default), translating the data
+warns when a bolus dose goes into a compartment with a modeled
+<code>rate()</code>/<code>dur()</code> (data <code>rate</code> is not <code>-1</code>/<code>-2</code>, so the model value is
+ignored), and when a dose requests a modeled rate (<code>-1</code>) or duration
+(<code>-2</code>) the model does not define.  <code>FALSE</code> turns the check off.</p></dd>
+
+
+<dt id="arg-addldroppastobs">addlDropPastObs<a class="anchor" aria-label="anchor" href="#arg-addldroppastobs"></a></dt>
+<dd><p>When <code>TRUE</code> (default) and only observations are
+returned (<code>addDosing</code> is <code>FALSE</code> or <code>NULL</code>), an <code>addl</code> series of a
+subject with observations stops after its first repeat past the
+subject's last record, as later repeats cannot change the output.  It is off with <code>resample</code>, and doses
+into an <code>alag()</code> compartment, subjects whose time moves back, models
+with model times, <code><a href="evid_.html">evid_()</a></code> pushes, <code>lead()</code>, <code>last()</code> or a negative
+<code><a href="https://rdrr.io/r/stats/lag.html" class="external-link">lag()</a></code>, and an event table already translated by <code><a href="etTrans.html">etTrans()</a></code> keep every
+repeat.</p></dd>
+
+
+<dt id="arg-ssmethod">ssMethod<a class="anchor" aria-label="anchor" href="#arg-ssmethod"></a></dt>
+<dd><p>How an iterated steady state is found: <code>"anderson"</code> (the
+default) finds the fixed point of the one-cycle map with Anderson
+acceleration (Anderson 1965, <a href="https://doi.org/10.1145/321296.321305" class="external-link">doi:10.1145/321296.321305</a>
+; in the form of
+Walker and Ni 2011, <a href="https://doi.org/10.1137/10078356X" class="external-link">doi:10.1137/10078356X</a>
+); <code>"iterate"</code> repeats the
+dosing cycle until its trough converges, as rxode2 did before.
+It applies to steady-state boluses and infusions once <code>minSS</code> doses are
+given and stops only when both the cycle residual and the change of the
+cycle's starting state meet <code>ssAtol</code>/<code>ssRtol</code>, so a slowly accumulating
+state (a long half-life against the dosing interval, a slow peripheral
+compartment or saturable elimination) converges in far fewer cycles and
+closer to the true steady state.  When the accelerated iteration stalls,
+diverges or reaches <code>maxSS</code> (eg. dosing above the elimination capacity,
+with no steady state) it restarts plain iteration from where acceleration
+began, so the result is that of <code>"iterate"</code>.  A fixed dose count
+(<code>minSS = maxSS</code>) and a <code><a href="delay.html">delay()</a></code> model always iterate.  See
+<code>bench/ss_anderson_1762.R</code> in the package sources for the benchmark
+behind the default.</p></dd>
+
+
+<dt id="arg-gpubackend">gpuBackend<a class="anchor" aria-label="anchor" href="#arg-gpubackend"></a></dt>
+<dd><p>Where the GPU methods (<code>"gpuT54"</code>, <code>"gpuVern76"</code>,
+<code>"gpuRos54p"</code>, <code>"gpuT54+gpuRos54p"</code>, <code>"gpuVern76+gpuRos54p"</code>)
+integrate: <code>"opencl"</code> on an OpenCL device through the suggested
+<code>OpenCL</code> package, <code>"cpu"</code> with the same integrators built as host C on
+<code>cores</code> threads (at most <code><a href="getRxThreads.html">getRxThreads()</a></code>), or <code>"auto"</code> (the default) for OpenCL when a device with
+the requested precision is available and the CPU otherwise
+(<code>options(rxode2.gpuBackend=)</code> pins what <code>"auto"</code> picks).  See
+<code><a href="rxGpuInfo.html">rxGpuInfo()</a></code>.</p></dd>
+
+
+<dt id="arg-gpudevice">gpuDevice<a class="anchor" aria-label="anchor" href="#arg-gpudevice"></a></dt>
+<dd><p>OpenCL device (its <code>index</code> in <code>rxGpuInfo()$devices</code>);
+<code>NULL</code> (the default) prefers a GPU with the requested precision.</p></dd>
+
+
+<dt id="arg-gpuprecision">gpuPrecision<a class="anchor" aria-label="anchor" href="#arg-gpuprecision"></a></dt>
+<dd><p><code>"double"</code> (the default) or <code>"float"</code> (OpenCL only).</p></dd>
+
+
+<dt id="arg-gpubatch">gpuBatch<a class="anchor" aria-label="anchor" href="#arg-gpubatch"></a></dt>
+<dd><p>The most subjects the GPU methods integrate in one round
+(default 16384).  Each needs its own scratch while it waits.</p></dd>
 
 
 <dt id="arg-lincmtgillftol">linCmtGillFtol<a class="anchor" aria-label="anchor" href="#arg-lincmtgillftol"></a></dt>
@@ -1847,8 +2150,9 @@ controls.</p></dd>
 <dd><p>Logical; when <code>TRUE</code> and the method supports dense output,
 enables continuous interpolation so the solver can take large internal
 steps and reconstruct the solution cheaply at each observation time.
-Dense-capable single methods are <code>"dop853"</code>, <code>"dop5"</code>, <code>"bs"</code>, and
-<code>"ros4"</code>.  <code>"dop853+ros4"</code> is the only dense AutoSwitch composite: the
+Dense-capable single methods are <code>"dop853"</code>, <code>"dop5"</code>, <code>"bs"</code>, <code>"ros4"</code>,
+<code>"cvode"</code> and <code>"liblsoda"</code> (which interpolates between its own steps
+either way; <code>dense = TRUE</code> lifts the <code>hmax</code> default).  <code>"dop853+ros4"</code> is the only dense AutoSwitch composite: the
 secondary must be dense too (<code>"ros4"</code> is the only stiff method that is),
 and handing a dense segment from the primary to the secondary mid-segment
 is implemented for a <code>"dop853"</code> primary.  Other composites solve densely
@@ -1865,8 +2169,11 @@ integrator when <code>method = "cvode"</code>.  Ignored for all other methods.
 Available choices and when to use them:</p><ul><li><p><code>"dense"</code> (default) – Direct LU factorization of the full Jacobian.
 Best for small to medium systems (typically fewer than ~50 compartments).
 Requires <code>O(n^2)</code> storage and <code>O(n^3)</code> work per Newton iteration.</p></li>
-<li><p><code>"band"</code> – Currently aliases to <code>"dense"</code>.  Kept for compatibility
-until rxode2 can determine model bandwidth safely during solve setup.</p></li>
+<li><p><code>"band"</code> – Banded LU factorization, with the bandwidth taken from
+which states each <code>d/dt()</code> depends on (through the model's
+assignments).  Suited to method-of-lines PDE models (see <code><a href="rxPde.html">rxPde()</a></code>),
+whose Jacobian is banded; falls back to <code>"dense"</code> when the band is as
+wide as the system.</p></li>
 <li><p><code>"gmres"</code> – Generalized Minimal Residual iterative Krylov solver.
 Avoids explicit Jacobian formation, making it practical for large stiff
 systems (tens to hundreds of compartments) where LU factorization would
@@ -1951,16 +2258,22 @@ stiff secondary that does support it.</p></dd>
 
 
 <dt id="arg-uselincmt">useLinCmt<a class="anchor" aria-label="anchor" href="#arg-uselincmt"></a></dt>
-<dd><p>Logical; when <code>TRUE</code> and the model contains
-linear-compartment ODEs that can be solved analytically,
+<dd><p>Logical; when <code>TRUE</code> and a function-style
+(<code><a href="ini.html">ini()</a></code>/<code><a href="model.html">model()</a></code>) model contains linear-compartment ODEs that can be solved analytically,
 automatically convert them to a <code>linCmt()</code> call before solving.
 The detection and conversion use <code><a href="odeToLin.html">odeToLin()</a></code>; the converted
-model is cached so the compilation cost is paid only once.  Set
-to <code>FALSE</code> to keep the original ODE solver.  This flag is also
+model is cached so the compilation cost is paid only once.  A
+model whose ODEs carry a term <code>linCmt()</code> cannot represent (an
+exogenous input such as <code>transit()</code> absorption, a zero-order or
+endogenous production rate, or a dose carried in a covariate
+column), or whose rates <code>linCmt()</code> would not rebuild exactly from
+the parameter names, or whose compartments it would renumber
+under event data addressing them by index, is solved with its
+original ODEs.  Set to <code>FALSE</code> to keep the original ODE solver.  This flag is also
 stored in the returned <code>rxControl()</code> object so that downstream
-hooks (e.g. in nlmixr2) can read and apply it.  The default is to
-use the value of <code>rxode2.useLinCmt</code> option (which when specified
-is <code>TRUE</code> by default).</p></dd>
+hooks (e.g. in nlmixr2) can read and apply it.  The default is a
+<code>useLinCmt</code> set in the model's meta block, else the
+<code>rxode2.useLinCmt</code> option, or <code>FALSE</code> when it is unset.</p></dd>
 
 
 <dt id="arg-file">file<a class="anchor" aria-label="anchor" href="#arg-file"></a></dt>
@@ -1983,13 +2296,15 @@ event table has.</p></dd>
 <dt id="arg-chunksize">chunkSize<a class="anchor" aria-label="anchor" href="#arg-chunksize"></a></dt>
 <dd><p>Integer; number of subjects per chunk when <code>file</code> is
 set. If <code>NULL</code> (default), the chunk size is auto-computed from available
-free RAM using <code><a href="rxMemoryEstimate.html">rxMemoryEstimate()</a></code>.</p></dd>
+free RAM using <code><a href="rxMemoryEstimate.html">rxMemoryEstimate()</a></code>; with <code>parallel = n</code> that RAM is
+shared among the <code>n</code> daemons, less a per-daemon session overhead.</p></dd>
 
 
 <dt id="arg-parallel">parallel<a class="anchor" aria-label="anchor" href="#arg-parallel"></a></dt>
 <dd><p>Integer; number of <code>mirai</code> daemons to use for parallel
 chunk solving when <code>file</code> is set. <code>0L</code> (default) uses serial solving.
-Requires the <code>mirai</code> package.</p></dd>
+Requires the <code>mirai</code> package.  Each daemon holds a chunk at once, so an
+automatic <code>chunkSize</code> is sized for <code>1/n</code> of the free RAM.</p></dd>
 
 
 <dt id="arg-zerovarparamhandle">zeroVarParamHandle<a class="anchor" aria-label="anchor" href="#arg-zerovarparamhandle"></a></dt>
@@ -2092,9 +2407,14 @@ the default) uses them whenever the model has them and variability is
 being simulated (<code>nStud &gt; 1</code>, or whatever <code>simVariability</code> forces);
 <code>TRUE</code> requires them, and is an error when the model has none or when
 no variability would be simulated; <code>FALSE</code> ignores them and falls back
-to a supplied <code>thetaMat</code>/<code>dfSub</code>.  The priors take precedence over a
-<code>thetaMat</code>/<code>dfSub</code> carried in the model's <code>meta</code> block, with a warning;
-one given at the call site wins over the priors instead.</p></dd>
+to a supplied <code>thetaMat</code>/<code>dfSub</code>.  In auto mode a <code>thetaMat</code> given at
+the call site, carried in the model's <code>meta</code> block, or from an nlmixr2
+fit's covariance takes precedence over the priors on the population
+parameters, which are then not read, so an estimate that is not its
+prior mean (a MAP estimate) still simulates; a prior entry it does not
+draw is named in a warning.  <code>TRUE</code> makes the priors replace it.  The prior degrees of
+freedom take precedence over a <code>dfSub</code> carried in <code>meta</code>, with a
+warning; one given at the call site wins over them instead.</p></dd>
 
 
 <dt id="arg-priorpdretry">priorPdRetry<a class="anchor" aria-label="anchor" href="#arg-priorpdretry"></a></dt>
@@ -2164,6 +2484,31 @@ output options, and finally internal rxode2 options or compatibility
 options.</p>
     </div>
     <div class="section level2">
+    <h2 id="failed-subjects">Failed subjects<a class="anchor" aria-label="anchor" href="#failed-subjects"></a></h2>
+
+
+
+<p>A subject the solver cannot finish (for example a step it cannot take,
+<code>maxsteps</code> exceeded, or a state that becomes non-finite) has <code>NA</code> for its
+states, and anything computed from them, in every row, and <code>rxSolve()</code> warns
+"some ID(s) could not solve the ODEs correctly" ("some ID(s) did not
+converge the inductive linearization" for <code>method = "indLin"</code>). This needs
+an <code>id</code>, <code>sim.id</code> or <code>resetno</code> column in the output to say which subject
+failed; even when every subject fails it is a warning. When the output has
+no such column (one subject, one simulation and no reset that restarts
+time) the failure is an error, "could not solve the system" ("inductive
+linearization did not converge" for <code>method = "indLin"</code>). Some failures are
+errors with or without these columns: a modeled <code>alag()</code>, <code>rate()</code>, <code>dur()</code>
+or <code>f()</code> that gives <code>NA</code>, a model <code>method = "vv"</code> cannot integrate, more
+than <code>maxExtra</code> <code><a href="evid_.html">evid_()</a></code> pushes, and a duration given with a steady-state
+infusion. The per-subject reasons are printed before the warning or error,
+unless the most recent <code><a href="rxode2.html">rxode2()</a></code> compile ran under <code><a href="https://rdrr.io/r/base/message.html" class="external-link">suppressMessages()</a></code>.
+There is no option to return <code>NA</code> rows for a lone subject; solve it together
+with a second subject (for example two rows of <code>params</code>) and keep its rows,
+or catch the error with <code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch()</a></code>. A package solving through rxode2's C
+interface gets the same answer from <code>rxDfSolveRefused()</code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>"New Scaling and Squaring Algorithm for the Matrix Exponential", by
 Awad H. Al-Mohy and Nicholas J. Higham, August 2009</p>
@@ -2185,13 +2530,77 @@ Springer-Verlag (1993).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="rxode2.html">rxode2()</a></code></p></div>
+    <div class="dont-index"><p><code><a href="rxode2.html">rxode2()</a></code></p>
+<p>Other Solving:
+<code><a href="as.arrow.html">as.arrow()</a></code>,
+<code><a href="rxCbindStudyIndividual.html">rxCbindStudyIndividual()</a></code>,
+<code><a href="rxForcedPars.html">rxForcedPars()</a></code>,
+<code><a href="rxInjectedPars.html">rxInjectedPars()</a></code>,
+<code><a href="rxParLoader.html">rxParLoader()</a></code>,
+<code><a href="rxRegisterUiAssembled.html">rxRegisterUiAssembled()</a></code>,
+<code><a href="rxRegisterUiPrep.html">rxRegisterUiPrep()</a></code>,
+<code><a href="rxSetActiveParLoader.html">rxSetActiveParLoader()</a></code>,
+<code><a href="rxSetIni0.html">rxSetIni0()</a></code>,
+<code><a href="rxSolveChunked.html">rxSolveChunked()</a></code></p></div>
     </div>
     <div class="section level2">
     <h2 id="author">Author<a class="anchor" aria-label="anchor" href="#author"></a></h2>
     <p>Matthew Fidler, Melissa Hallow and  Wenping Wang</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="va">mod</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="ini.html">ini</a></span><span class="op">(</span><span class="op">{</span></span></span>
+<span class="r-in"><span>    <span class="va">tka</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>; <span class="va">tcl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">0.1</span><span class="op">)</span>; <span class="va">tv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span></span></span>
+<span class="r-in"><span>    <span class="va">eta.cl</span> <span class="op">~</span> <span class="fl">0.1</span></span></span>
+<span class="r-in"><span>  <span class="op">}</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="model.html">model</a></span><span class="op">(</span><span class="op">{</span></span></span>
+<span class="r-in"><span>    <span class="va">ka</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">tka</span><span class="op">)</span>; <span class="va">cl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">tcl</span> <span class="op">+</span> <span class="va">eta.cl</span><span class="op">)</span>; <span class="va">v</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">tv</span><span class="op">)</span></span></span>
+<span class="r-in"><span>    <span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">depot</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="op">-</span><span class="va">ka</span> <span class="op">*</span> <span class="va">depot</span></span></span>
+<span class="r-in"><span>    <span class="va">d</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/stats/TDist.html" class="external-link">dt</a></span><span class="op">(</span><span class="va">center</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">ka</span> <span class="op">*</span> <span class="va">depot</span> <span class="op">-</span> <span class="va">cl</span> <span class="op">/</span> <span class="va">v</span> <span class="op">*</span> <span class="va">center</span></span></span>
+<span class="r-in"><span>    <span class="va">cp</span> <span class="op">&lt;-</span> <span class="va">center</span> <span class="op">/</span> <span class="va">v</span></span></span>
+<span class="r-in"><span>  <span class="op">}</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-in"><span><span class="va">ev</span> <span class="op">&lt;-</span> <span class="fu"><a href="et.html">et</a></span><span class="op">(</span>amt <span class="op">=</span> <span class="fl">100</span>, ii <span class="op">=</span> <span class="fl">24</span>, addl <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="et.html">et</a></span><span class="op">(</span><span class="fl">0</span><span class="op">:</span><span class="fl">72</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># typical subject (between-subject variability removed)</span></span></span>
+<span class="r-in"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">rxSolve</span><span class="op">(</span><span class="va">mod</span>, <span class="va">ev</span>, omega <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> parameter labels from comments are typically ignored in non-interactive mode</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Need to run with the source intact to parse comments</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">s</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   time ka  cl  v       cp       depot   center</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0  1 0.1 10 0.000000 100.0000000  0.00000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    1  1 0.1 10 6.284548  36.7879551 62.84548</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3    2  1 0.1 10 8.533972  13.5335462 85.33972</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4    3  1 0.1 10 9.299580   4.9787127 92.99580</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    4  1 0.1 10 9.519937   1.8315643 95.19937</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6    5  1 0.1 10 9.540318   0.6737941 95.40318</span>
+<span class="r-in"><span><span class="co"># change a parameter on the solved object; it re-solves</span></span></span>
+<span class="r-in"><span><span class="va">s</span><span class="op">$</span><span class="va">tka</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">s</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   time ka  cl  v       cp        depot   center</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0  2 0.1 10 0.000000 1.000000e+02  0.00000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    1  2 0.1 10 8.590094 1.353355e+01 85.90094</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3    2  2 0.1 10 9.667166 1.831564e+00 96.67166</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4    3  2 0.1 10 9.728309 2.478747e-01 97.28309</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    4  2 0.1 10 9.652804 3.354613e-02 96.52804</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6    5  2 0.1 10 9.559638 4.539965e-03 95.59638</span>
+<span class="r-in"><span><span class="co"># 10 subjects with between-subject variability</span></span></span>
+<span class="r-in"><span><span class="va">s2</span> <span class="op">&lt;-</span> <span class="fu">rxSolve</span><span class="op">(</span><span class="va">mod</span>, <span class="va">ev</span>, nSub <span class="op">=</span> <span class="fl">10</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> parameter labels from comments are typically ignored in non-interactive mode</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Need to run with the source intact to parse comments</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>  </span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 
