@@ -10011,8 +10011,8 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         // continuous, flagged _adjSSinfModeled < 0) -- error rather than return
         // silently-wrong sensitivities.  Only periodic modeled (dur<ii) is covered.
         // The one-step methods' overlapping windows of a modeled ss infusion longer than ii are exact without etas in
-        // the dose parameters; with the tangent copies of an eta in f() / rate() / dur() they are not (wrong by percents
-        // against central differences): such a subject is declined here, liblsodaadj's reversal covers it.
+        // the dose parameters; with the tangent copies of an eta in f() / rate() / dur() they are not (wrong by
+        // percents against central differences): such a subject is declined here, liblsodaadj's reversal covers it.
         if (_adjSSinfModeled < 0 ||
             (_adjSSinfModeled > 0 && _adjSSinfKind == 1 && _adjSSinfRate2 != 0.0 &&
              (!_adjSSinfMembers.empty() || _ssInfLeadNetZero || _ssInfLeadWin))) {

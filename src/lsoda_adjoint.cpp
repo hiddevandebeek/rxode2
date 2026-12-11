@@ -1398,7 +1398,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         double durMult = (_whI == EVIDF_MODEL_DUR_ON) ? getDose(ind, ind->ix[i]) : 1.0;
         for (size_t sg = 0; sg < LSg.size(); ++sg)
           if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - 1e-8) lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
-        // (a steady state of an infusion longer than ii: the copy infuses over every earlier window too, each ending ii sooner)
+        // (an ss infusion longer than ii: the copy infuses over every earlier window, each ending ii sooner)
         const double iiOn = getIi(ind, ind->ix[i]);
         if (iiOn > 0.0 && tOff - tOn > iiOn && lsAdjIsSsRec(_wh0))
           for (int jw = 1; jw <= (int)((tOff - tOn) / iiOn); ++jw)
@@ -1471,7 +1471,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
       if (!cutOff && lsAdjIsSsRec(_wh0) && lsAdjSsNearMultiple(dur0, getIi(ind, ind->ix[i]))) {
         rk4sRefuse(op, ind, nBase, np, sensOff,
-                   "a modeled steady-state infusion lasting within 1e-3 interval of a multiple of the interval is not supported");
+                   "a modeled ss infusion lasting within 1e-3 interval of a multiple of it is not supported");
         return;
       }
       if (!cutOff && lsAdjIsSsRec(_wh0))
