@@ -8444,7 +8444,7 @@ static size_t rk4sRecordGroupPeriod(rx_solving_options_ind *ind, rx_solving_opti
     t += dur;
   }
   size_t on = rec->nStep();
-  for (size_t q = 0; q < M.size(); ++q) if (M[q].netZero) y[M[q].cmt] -= M[q].amt;
+  for (size_t q = 0; q < M.size(); ++q) y[M[q].cmt] += M[q].jump;
   if (dur2 > 0.0) {
     ind->InfusionRate[cmt0] = rate2;
     for (size_t q = 0; q < M.size(); ++q) ind->InfusionRate[M[q].cmt] = 0.0;
@@ -8526,8 +8526,15 @@ struct rk4sSsIc {
   // A grouped ss infusion (the source's and its tangent copies', one period): `more` holds the weights of every infusion (the
   // single-infusion fields stay zero); a net-zero copy's stop is a state jump -F*amt into its compartment at the ON->OFF boundary, with
   // nzJcol = J[:, cmt] there, whose amount moves with F and whose time moves with the stop.
+  // A copy over the source's window (win) infuses its own rate r over the window D (the source's, whose end moves by
+  // dDdp) and adds the
+  // bolus b = amt - r D at the stop: dr/dp is its dRate row, d b/dp = raw dF - D dr/dp - r dD/dp, and the stop's move
+  // carries
+  // dD/dp (r e_c - b J[:, c]); the r dD parts cancel.  nzJcol = J[:, cmt] there.
   struct SsMember { int cmt = -1; double durMult = 0.0, offFac = 0.0, dfFMult = 0.0, dfOFac = 0.0, nzAmt = 0.0, nzRaw = 0.0, offR = 0.0;
-                    std::vector<double> nzJcol; };
+                    std::vector<double> nzJcol;
+                    bool win = false; double wRaw = 0.0, wBolus = 0.0, wD = 0.0, dDsc = 0.0, wRate = 0.0;
+                    std::vector<double> dDdp; };
   struct SsForce { int cmt = -1; size_t onSteps = 0; double durMult = 0.0, offFac = 0.0,
                    dfFMult = 0.0, dfOFac = 0.0, dfFMult2 = 0.0; rxAdjVec dRate, dF;
                    int lagCmt = -1; rxAdjVec dLag; std::vector<size_t> hookStep; std::vector<double> hookFd;
@@ -8689,8 +8696,20 @@ struct rk4sSsIc {
       muAcc[p] -= sc*m.nzAmt*dt/m.offR;
     }
   }
+  // the stop of a copy over the source's window: its bolus b = amt - r D (amount moves with F and r, r dD cancels)
+  // and the stop's move
+  void forceOffWin(const SsForce &F, const SsMember &m, const std::vector<double> &nu, std::vector<double> &muAcc) {
+    int c = m.cmt;
+    double sc = 0.0; for (int j = 0; j < nBase; ++j) sc += nu[j]*m.nzJcol[j];
+    for (int p = 0; p < np; ++p) {
+      double v = -m.wBolus*sc*m.dDdp[p] - m.durMult*m.wD*F.dRate[c*np+p]*nu[c];
+      if (!F.dF.empty()) v += m.wRaw*F.dF[c*np+p]*nu[c];
+      muAcc[p] += v;
+    }
+  }
   void forceOffMember(const SsForce &F, const SsMember &m, const std::vector<double> &nu, std::vector<double> &muAcc) {
     int c = m.cmt;
+    if (m.win) { forceOffWin(F, m, nu, muAcc); return; }
     if (m.offFac != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += m.offFac*F.dRate[c*np+p]*nu[c];
     if (m.dfOFac != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += m.dfOFac*F.dF[c*np+p]*nu[c];
     if (m.nzAmt != 0.0) forceOffNetZero(F, m, nu, muAcc);
@@ -8824,6 +8843,55 @@ struct rk4sSsIc {
     forceWeights(op, E, mdl, F);
     return true;
   }
+  // The source's window end (the group's plain infusion, not a copy): dD/dp = (offFac dR/dp + dfOFac dF/dp) / R;
+  // returns D
+  double groupWinEnd(rx_solving_options *op, const std::vector<ssInfMember> &Ms, const SsForce &F,
+      std::vector<double> &dDdp) {
+    for (size_t q = 0; q < Ms.size(); ++q) {
+      const ssInfMember &m = Ms[q];
+      if (m.win || m.netZero || m.rate == 0.0 || m.cmt < 0 || m.cmt >= nBase) continue;
+      rk4s_ss1Ev E0; E0.inf = true; E0.infCmt = m.cmt; E0.mdl = m.mdl; E0.mdlAmt = m.amt; E0.mdlAmtRaw = m.amtRaw;
+      E0.rate = m.rate;
+      SsForce w0; forceWeights(op, E0, true, w0);
+      for (int p = 0; p < np; ++p) {
+        dDdp[p] = w0.offFac * F.dRate[m.cmt*np+p] + (F.dF.empty() ? 0.0 : w0.dfOFac * F.dF[m.cmt*np+p]);
+        dDdp[p] /= m.rate;
+      }
+      return m.amt / m.rate;
+    }
+    return 0.0;
+  }
+  // The weights of one member. A copy over the source's window (win) has its own rate() (per unit raw amount for a
+  // modeled duration)
+  // and a stop jump b: nzAmt, with the amount's dF weight nzRaw and the move of the stop dDsc dD/dp; wRate is the
+  // weight of dr/dp in b
+  SsMember groupMember(rx_solving_options *op, const ssInfMember &m, double winD, const std::vector<double> &dDdp) {
+    rk4s_ss1Ev E; E.inf = true; E.infCmt = m.cmt; E.mdl = m.mdl; E.mdlAmt = m.amt; E.mdlAmtRaw = m.amtRaw;
+    E.rate = m.rate;
+    SsForce w; if (m.rate != 0.0) forceWeights(op, E, true, w);
+    SsMember sm; sm.cmt = m.cmt; sm.durMult = w.durMult; sm.offFac = w.offFac; sm.dfFMult = w.dfFMult;
+    sm.dfOFac = w.dfOFac;
+    if (m.win) {
+      sm.durMult = (m.rate != 0.0) ? (m.mdl == 2 ? m.amtRaw : 1.0) : 0.0; sm.offFac = 0.0; sm.dfFMult = 0.0;
+      sm.dfOFac = 0.0;
+      sm.win = true; sm.wRaw = m.amtRaw; sm.wBolus = m.jump; sm.wD = winD; sm.dDdp = dDdp;
+      sm.nzAmt = m.jump; sm.offR = 1.0; sm.dDsc = -m.jump; sm.wRate = -sm.durMult * winD;
+    } else if (m.netZero) {
+      sm.nzAmt = -m.amt; sm.nzRaw = -m.amtRaw; sm.offR = m.rate;
+    }
+    return sm;
+  }
+  // J[:, cmt] at the stop (the jump's effect on the right-hand side)
+  void groupJcol(int cSub, rx_solving_options_ind *ind, const rk4s_rec &R, size_t onSteps,
+      std::vector<double> &Ascratch,
+                 SsMember &sm) {
+    if (!sm.win && sm.nzAmt == 0.0) return;
+    std::vector<double> FX(nfx), FP(nfp);
+    rk4s_eval_jac(cSub, R.t0[onSteps], &R.a[(onSteps*sN)*nBase], nBase, np, fxOffM, fpOffM, Ascratch.data(), effM,
+        ind, FX.data(), FP.data());
+    rxMemResize(adjointSweep, sm.nzJcol, nBase);
+    for (int j = 0; j < nBase; ++j) sm.nzJcol[j] = FX[j*nBase + sm.cmt];
+  }
   // Forcing of a grouped ss infusion period (the source's and its tangent copies' infusions, recorded in R from its period boundary:
   // ON phase onSteps steps, then the stop): one weight set per member
   bool makeGroupForce(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, const rk4s_rec &R, const std::vector<ssInfMember> &Ms,
@@ -8835,19 +8903,13 @@ struct rk4sSsIc {
     F = SsForce(); F.cmt = Ms[0].cmt; F.onSteps = onSteps;
     rxAdjAssign(F.dRate, ind->lhs + op->adjDrateOff, ind->lhs + op->adjDrateOff + nBase*np);
     if (op->adjDfOff >= 0) rxAdjAssign(F.dF, ind->lhs + op->adjDfOff, ind->lhs + op->adjDfOff + nBase*np);
+    std::vector<double> dDdp(np, 0.0);
+    const double winD = groupWinEnd(op, Ms, F, dDdp);
     for (size_t q = 0; q < Ms.size(); ++q) {
       const ssInfMember &m = Ms[q];
-      if (m.cmt < 0 || m.cmt >= nBase || m.rate == 0.0) continue;
-      rk4s_ss1Ev E; E.inf = true; E.infCmt = m.cmt; E.mdl = m.mdl; E.mdlAmt = m.amt; E.mdlAmtRaw = m.amtRaw; E.rate = m.rate;
-      SsForce w; forceWeights(op, E, true, w);
-      SsMember sm; sm.cmt = m.cmt; sm.durMult = w.durMult; sm.offFac = w.offFac; sm.dfFMult = w.dfFMult; sm.dfOFac = w.dfOFac;
-      if (m.netZero) {
-        sm.nzAmt = -m.amt; sm.nzRaw = -m.amtRaw; sm.offR = m.rate;
-        std::vector<double> FX(nfx), FP(nfp);
-        rk4s_eval_jac(cSub, R.t0[onSteps], &R.a[(onSteps*sN)*nBase], nBase, np, fxOffM, fpOffM, Ascratch.data(), effM, ind, FX.data(), FP.data());
-        rxMemResize(adjointSweep, sm.nzJcol, nBase);
-        for (int j = 0; j < nBase; ++j) sm.nzJcol[j] = FX[j*nBase + m.cmt];
-      }
+      if (m.cmt < 0 || m.cmt >= nBase || (m.rate == 0.0 && !m.win)) continue;
+      SsMember sm = groupMember(op, m, winD, dDdp);
+      groupJcol(cSub, ind, R, onSteps, Ascratch, sm);
       F.more.push_back(sm);
     }
     return !F.more.empty();
@@ -9587,6 +9649,24 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
 }
 
 
+// A steady-state modeled duration with copies over its window: the first window's terms are liblsodaadj's only (a
+// modeled rate is
+// served by the one-step methods): refused, 1 when so
+static int rk4sWinDurRefuse(bool adj, int badSolve, rx_solving_options *op, rx_solving_options_ind *ind,
+                            const std::vector<rk4s_ss1Ev> &evs) {
+  const bool on = adj && !badSolve && ind->err == 0;
+  bool bad = false;
+  for (size_t z = 0; on && z < evs.size(); ++z)
+    for (size_t q = 0; q < evs[z].members.size(); ++q) bad = bad || (evs[z].members[q].win
+        && evs[z].members[q].mdl == 2);
+  if (!bad) return 0;
+  rk4sRefuse(op, ind, op->adjNbase, op->adjNp, op->adjSensOff,
+             "the copies over the window of a steady-state modeled duration are served by liblsodaadj only");
+  rxSolverFail(ind);
+  if (ind->rc[0] == 0) ind->rc[0] = -2020;
+  return 1;
+}
+
 extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
                            t_dydt c_dydt, t_update_inis u_inis) {
   rxAdjArenaScope _adjArena(op->cores);   // this subject's backward work (src/rxAdjArena.h)
@@ -9850,7 +9930,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
               _f.ni = ind->_newind;
               _f.isDur = (_whI == EVIDF_MODEL_DUR_ON);
               _f.key = rk4sInfusionStartKey(ind, ind->ix[i]);
-              _f.tOn = xout; _f.win = rxIiFOnly(getIi(ind, ind->ix[i]));
+              _f.tOn = xout; _f.win = rxIiFOnly(modeledWinIi(ind, ind->ix[i]));
               infusRec.push_back(_f);
               _infusOnCmt = _cmtD; _infusOnRaw = ind->ix[i];
               _infusOnPre = ind->InfusionRate[_cmtD];
@@ -10152,6 +10232,8 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         // a lagged bolus whose period does not close on itself has no periodic state to differentiate: refused
         if (!ss2Evs[_z].closed) { rxSolverFail(ind); if (ind->rc[0] == 0) ind->rc[0] = -2020; localBadSolve = 1; }
       }
+
+  localBadSolve |= rk4sWinDurRefuse(adj, localBadSolve, op, ind, ss1Evs);
 
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   if (adj && !localBadSolve && ind->err == 0) {

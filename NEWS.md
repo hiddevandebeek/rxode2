@@ -596,7 +596,13 @@
   bioavailability `f()` moves with an eta was wrong by its full size (a negative tangent rate even stopped the
   solve): the copy over the source's window is now solved with the source's steady state and its stop after the
   steady state carries the bolus `f(T) A` less what its rate infused.  Infusions shorter than the interval; a
-  longer infusion and the seeded adjoint gradient of such a steady state are not served yet.
+  longer infusion is not served yet.
+- The seeded adjoint gradient (`liblsodaadj`) of a steady-state (`ss = 1`, `ss = 2`) modeled-rate or modeled-duration
+  infusion shorter than the interval with an eta in `f()` and / or in `rate()` / `dur()` differed from central
+  differences: the transpose of the steady-state period knew only the net-zero copies.  It now carries the copies over
+  the source's window (their rate over the window, their bolus `f(T) A - r D` at the stop, which moves with the
+  source's end) and reads such a copy at a steady-state start like any other window copy.  Reported as
+  `etaSsInfWindow` by `.rxAdjointDoseFixes()`.
 - A steady-state infusion (`ss = 1`) whose modeled `rate()` or `dur()` reads an
   eta, solved with its sensitivities on more than one thread, could give wrong
   sensitivities that changed from run to run: subjects on different threads

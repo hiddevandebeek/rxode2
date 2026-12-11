@@ -2003,6 +2003,10 @@
 #'   the added part is transposed as the `ss = 1` window; first-order gradients
 #'   only, the pair rows stay NA as for any `ss = 2` dose with a direction in a
 #'   dosing modifier); `etaRateDurSs` is for `ss = 1`,
+#'   `etaSsInfWindow` (an eta in `f()` and / or in the modeled `rate()` / `dur()`
+#'   of an `ss = 1` or `ss = 2` infusion shorter than ii: the seeded liblsodaadj
+#'   gradient transposes the period of the copies over the source's window, their
+#'   rate over the window and their bolus at the moving stop),
 #'   `ssInfusionThreads` (the sensitivities of a steady-state infusion with an eta
 #'   in its rate or duration do not depend on the number of threads), `cmtOff`
 #'   (compartment-off / on and EVID 7 records have first-order and pair rows)
@@ -2025,6 +2029,7 @@
     etaLagInfRetrans = TRUE,
     etaFRateDurTied = TRUE,
     etaRateDurSs2 = TRUE,
+    etaSsInfWindow = TRUE,
     ssInfusionThreads = TRUE,
     cmtOff = TRUE
   )

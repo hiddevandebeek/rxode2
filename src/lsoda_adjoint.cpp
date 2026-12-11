@@ -1339,10 +1339,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         _whI == EVIDF_MODEL_RATE_ON || _whI == EVIDF_MODEL_DUR_ON ||
         _whI == EVIDF_MODEL_RATE_OFF || _whI == EVIDF_MODEL_DUR_OFF) hasInfusion = true;
     if ((_whI == EVIDF_MODEL_RATE_ON || _whI == EVIDF_MODEL_DUR_ON) && _cmt >= 0 && _cmt < nBase && op->adjDrateOff >= 0 &&
-        rxIiFOnly(getIi(ind, ind->ix[i]))) {
+        rxIiFOnly(modeledWinIi(ind, ind->ix[i]))) {
       // the copy over the source's window with an infusion of its own (rate(T)): the forcing dr_T/dp over the window (a modeled duration's
       // rate is per unit raw amount); the window's end and the stop terms come from the move records below
-      if (rxIiHasRate(getIi(ind, ind->ix[i])) && ind->ix[i] + 1 < ind->n_all_times) {
+      if (rxIiHasRate(modeledWinIi(ind, ind->ix[i])) && ind->ix[i] + 1 < ind->n_all_times) {
         double tOn = ind->timeThread[ind->ix[i]], tOff = ind->timeThread[ind->ix[i] + 1];
         double durMult = (_whI == EVIDF_MODEL_DUR_ON) ? getDose(ind, ind->ix[i]) : 1.0;
         for (size_t sg = 0; sg < LSg.size(); ++sg)
@@ -1983,7 +1983,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = _lsSsMembers[q].rate;
         rks_step_interval(ind, op, c_dydt, neq2, Tss, neqOde, nBase, y0.data(), t, t + _lsSsDur, &lsSsRec, ssScr); t += _lsSsDur; }
       lsSsOnSteps = lsSsRec.nStep();
-      for (size_t q = 0; q < _lsSsMembers.size(); ++q) if (_lsSsMembers[q].netZero) y0[_lsSsMembers[q].cmt] -= _lsSsMembers[q].amt;
+      for (size_t q = 0; q < _lsSsMembers.size(); ++q) y0[_lsSsMembers[q].cmt] += _lsSsMembers[q].jump;
       if (_lsSsDur2 > 0.0) { ind->InfusionRate[_lsSsCmt] = _lsSsRate2;
         for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = 0.0;
         rks_step_interval(ind, op, c_dydt, neq2, Tss, neqOde, nBase, y0.data(), t, t + _lsSsDur2, &lsSsRec, ssScr); }
@@ -2713,9 +2713,13 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (ns == FC->onSteps) {   // the ON->OFF boundary: the ends' times, a net-zero copy's jump, the doses there
             for (const Mb &m : FC->more) {
               addC(P, nu, m.cmt, FC->dRate.data(), m.offFac, *mq); addC(P, nu, m.cmt, FC->dF.data(), m.dfOFac, *mq);
+              // (a copy over the source's window: its rate in the bolus)
+              addC(P, nu, m.cmt, FC->dRate.data(), m.wRate, *mq);
+              if (!FC->dF.empty()) addC(P, nu, m.cmt, FC->dF.data(), m.wRaw, *mq);   // (and its amount's F)
               if (m.nzAmt == 0.0) continue;
               aJ.clear();
               for (int j = 0; j < nBase; ++j) if (m.nzJcol[j] != 0.0) aJ.push_back({j, m.nzJcol[j]});
+              addQ(P, nu, aJ, m.dDdp.data(), m.dDsc, *mq);   // (and its stop's move)
               addQ(P, nu, aJ, &FC->dRate[(size_t)m.cmt * np], -m.nzAmt * m.offFac / m.offR, *mq);
               if (!FC->dF.empty()) { addC(P, nu, m.cmt, FC->dF.data(), m.nzRaw, *mq); addQ(P, nu, aJ, &FC->dF[(size_t)m.cmt * np], -m.nzAmt * m.dfOFac / m.offR, *mq); }
             }
