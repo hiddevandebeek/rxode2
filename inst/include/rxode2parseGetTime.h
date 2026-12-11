@@ -224,7 +224,7 @@ static inline void updateDur(int idx, rx_solving_options_ind *ind, double *yp, i
   ind->idx = getDoseRecordIdx(ind, idx);
   // the F-only / window-of-the-source copy (see updateRate()): f(), dur() and alag() are the source's; its own rate() is per unit raw amount
   int oCmt = ind->cmt;
-  double iiS = getIi(ind, idx);
+  double iiS = modeledWinIi(ind, idx);
   bool win = rxIiFOnly(iiS);
   if (win) ind->cmt = rxIiSrc(iiS);
   amt  = getAmtAtRecord(ind, idx, getDose(ind, idx), yp);
@@ -250,7 +250,7 @@ static inline void updateRate(int idx, rx_solving_options_ind *ind, double *yp, 
   // the F-only copy of a modeled-rate infusion (an adjoint tangent for an eta in f(), ii <= -2, -(source compartment + 1)): its window is the
   // source's, so f(), rate() and alag() are read for the source compartment
   int oCmt = ind->cmt;
-  double iiS = getIi(ind, idx);
+  double iiS = modeledWinIi(ind, idx);
   bool win = rxIiFOnly(iiS);
   if (win) ind->cmt = rxIiSrc(iiS);
   amt  = getAmtAtRecord(ind, idx, getDose(ind,idx), yp);

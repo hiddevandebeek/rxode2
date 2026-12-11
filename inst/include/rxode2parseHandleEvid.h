@@ -2761,7 +2761,7 @@ static inline int handle_evid(int evid, int neq,
         }
         ind->on[cmt] = 1;
         ind->cacheME = 0;
-        if (ind->idx >= 0 && rxIiFOnly(getIi(ind, ind->ix[ind->idx]))) {   // the copy over the source's window: its own infusion (if any) starts
+        if (ind->idx >= 0 && rxIiFOnly(modeledWinIi(ind, ind->ix[ind->idx]))) {   // the copy over the source's window: its own infusion (if any) starts
           InfusionRate[cmt] -= getDoseIndexPlus1(ind, ind->idx);
           break;
         }
@@ -2859,6 +2859,12 @@ static inline int handle_evid(int evid, int neq,
         double _win = xout - ind->timeThread[ind->ix[ind->idx] - 1];
         InfusionRate[cmt] += tmp;
         yp[cmt] += getAmt(ind, id, cmt, _esModeledStopAmt(ind, cmt), xout, yp) + tmp * _win;
+        ind->cacheME = 0;
+        break;
+      }
+      if (ind->idx < 0 && ind->wh0 == EVID0_RATEADJ && ind->whI == EVIDF_MODEL_DUR_OFF) {
+        // the bolus of a window copy's stop pushed by a steady-state solve (ssInfPushStop()): tmp is the amount
+        yp[cmt] += tmp;
         ind->cacheME = 0;
         break;
       }

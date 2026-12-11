@@ -4202,9 +4202,9 @@ static inline void ssCompanionsIgnore(rx_solving_options_ind *ind) {
 // steady-state cycle as the source infusion: the start and the stop of each member are applied in every cycle with the lead's (the
 // first record of the group leads), and after the steady state the members' stops are pushed like the lead's, a net-zero stop also
 // taking the infused amount back.  The group exists only when a member's stop is marked net-zero.
-struct ssInfCompRec { int pos, ixds, offPos, offIxds, cmt; double rateOff; bool netZero; };
+struct ssInfCompRec { int pos, ixds, offPos, offIxds, cmt; double rateOff; bool netZero, win; };
 static thread_local std::vector<ssInfCompRec> _ssInfComp;
-static thread_local bool _ssInfLeadNetZero = false;
+static thread_local bool _ssInfLeadNetZero = false, _ssInfLeadWin = false;
 static inline int ssRawPos(rx_solving_options_ind *ind, int raw) {
   for (int p = 0; p < ind->n_all_times; ++p) if (ind->ix[p] == raw) return p;
   return -1;
@@ -4226,27 +4226,29 @@ static inline bool ssInfCompMember(rx_solving_options_ind *ind, int k, int wI, i
   if (!rxIiFOnly(getIi(ind, offRaw)) && fabs(tOff - tOff0) > 1e-10 * (fabs(tOff0) > 1.0 ? fabs(tOff0) : 1.0)) return false;
   int pos = ssRawPos(ind, raw), offPos = ssRawPos(ind, offRaw);
   if (pos < 0 || offPos < 0) return false;
-  rec = ssInfCompRec{pos, k, offPos, k + 1, c2, getDose(ind, offRaw), rxIiNetZero(getIi(ind, offRaw))};
+  rec = ssInfCompRec{pos, k, offPos, k + 1, c2, getDose(ind, offRaw), rxIiNetZero(getIi(ind, offRaw)), rxIiFOnly(getIi(ind, offRaw))};
   return true;
 }
 static inline void ssInfCompFind(rx_solving_options_ind *ind, int leadIxds, double curIi) {
   _ssInfComp.clear();
   _ssInfLeadNetZero = false;
+  _ssInfLeadWin = false;
   if (leadIxds < 0 || leadIxds + 1 >= ind->ndoses) return;
   int leadRaw = ind->idose[leadIxds];
   int w, c, w100, wI, w0;
   getWh(getEvid(ind, leadRaw), &w, &c, &w100, &wI, &w0);
   if (wI != EVIDF_MODEL_RATE_ON && wI != EVIDF_MODEL_DUR_ON) return;
   _ssInfLeadNetZero = rxIiNetZero(getIi(ind, ind->idose[leadIxds + 1]));
-  bool anyNz = _ssInfLeadNetZero;
+  _ssInfLeadWin = rxIiFOnly(getIi(ind, ind->idose[leadIxds + 1]));
+  bool anyNz = _ssInfLeadNetZero || _ssInfLeadWin;
   double t0 = getAllTimes(ind, leadRaw), amt0 = getDose(ind, leadRaw), tOff0 = getAllTimes(ind, ind->idose[leadIxds + 1]);
   ssInfCompRec rec;
   for (int k = 0; k + 1 < ind->ndoses; ++k) {
     if (k == leadIxds || !ssInfCompMember(ind, k, wI, w0, t0, curIi, amt0, tOff0, rec)) continue;
-    anyNz = anyNz || rec.netZero;
+    anyNz = anyNz || rec.netZero || rec.win;
     _ssInfComp.push_back(rec);
   }
-  if (!anyNz) { _ssInfComp.clear(); _ssInfLeadNetZero = false; }
+  if (!anyNz) { _ssInfComp.clear(); _ssInfLeadNetZero = false; _ssInfLeadWin = false; }
 }
 // apply the members' starts (on) or stops (off) as the record itself is applied
 static inline void ssInfCompApply(bool on, int *neq, int *BadDose, double *InfusionRate, double *dose, double *yp, double xout,
@@ -4261,12 +4263,20 @@ static inline void ssInfCompApply(bool on, int *neq, int *BadDose, double *Infus
   ind->idx = idx0; ind->ixds = ixds0; ind->wh = wh; ind->cmt = cmt; ind->wh100 = wh100; ind->whI = whI; ind->wh0 = wh0;
 }
 // the stop of a member pushed after the steady state: a rate adjustment, and for a net-zero copy the modeled-stop flag (the stop takes
-// the infused amount back, as the translated stop record does)
-static inline void ssInfPushStop(double time, double rateOff, int cmt0, bool netZero, int adjEvid, rx_solving_options_ind *ind) {
-  if (!netZero) { pushDosingEvent(time, rateOff, adjEvid, ind); return; }
+// the infused amount back, as the translated stop record does).  A copy over the source's window (win) stops with the rate adjustment
+// of its own rate() (a negative rate is still a rate adjustment) and a second record that carries its bolus f(T) amt less what its
+// rate() infused over the window: a modeled-duration stop with the RATEADJ flag adds its amount to the state as it is
+static inline void ssInfPushStop(double time, double rateOff, int cmt0, bool netZero, bool win, double bolus, int adjEvid,
+                                 rx_solving_options_ind *ind) {
   int c1 = cmt0 + 1;
-  int ev = (c1 / 100) * 100000 + EVIDF_MODEL_RATE_OFF * 10000 + (c1 % 100) * 100 + EVID0_RATEADJ;
-  pushDosingEvent(time, rateOff, ev, ind);
+  int base = (c1 / 100) * 100000 + (c1 % 100) * 100 + EVID0_RATEADJ;
+  if (win) {
+    if (rateOff != 0.0) pushDosingEvent(time, rateOff, base + EVIDF_INF_RATE * 10000, ind);
+    pushDosingEvent(time, bolus, base + EVIDF_MODEL_DUR_OFF * 10000, ind);
+    return;
+  }
+  if (!netZero) { pushDosingEvent(time, rateOff, adjEvid, ind); return; }
+  pushDosingEvent(time, rateOff, base + EVIDF_MODEL_RATE_OFF * 10000, ind);
 }
 
 static inline void handleSSbolusIterate(int *neq,
@@ -5388,7 +5398,8 @@ void handleSS(int *neq,
   if (isModeled &&
       ind->whI == EVIDF_MODEL_DUR_ON &&
       offIxds < ind->ndoses &&
-      getDoseNumber(ind, offIxds) == 0.0
+      getDoseNumber(ind, offIxds) == 0.0 &&
+      !rxIiFOnly(getIi(ind, ind->idose[offIxds]))   // (a copy over the source's window gives its bolus at the stop, with a rate of 0 too)
       ) {
     // This is a modeled duration dose with duration = 0.
     // Handle like a bolus dose.
@@ -6245,11 +6256,14 @@ void handleSS(int *neq,
           // but the re-expressed fixed-rate OFF below (extraEvid) will not remove
           // it or apply the moving-boundary jump.  Arm the marker so handle_evid
           // runs the MODEL_DUR_OFF sens logic at that off (modeled dur only).
-          ssInfPushStop(startTimeD+dur, rateOff, ind->cmt, _ssInfLeadNetZero, extraEvid, ind);
+          ssInfPushStop(startTimeD+dur, rateOff, ind->cmt, _ssInfLeadNetZero, _ssInfLeadWin,
+                        getAmt(ind, ind->id, ind->cmt, getDose(ind, ind->idose[infBixds]), xout, yp) + rateOff * dur, extraEvid, ind);
           for (size_t kc = 0; kc < _ssInfComp.size(); ++kc) {   // and the other members' stops
             const ssInfCompRec &m = _ssInfComp[kc];
             int ev1 = getEvidClassic(m.cmt+1, -m.rateOff, -m.rateOff, 0.0, 0.0, 1, 0) - EVID0_REGULAR + EVID0_RATEADJ;
-            ssInfPushStop(startTimeD+dur, m.rateOff, m.cmt, m.netZero, ev1, ind);
+            double raw = getDose(ind, ind->idose[m.ixds]);
+            ssInfPushStop(startTimeD+dur, m.rateOff, m.cmt, m.netZero, m.win,
+                          getAmt(ind, ind->id, m.cmt, raw, xout, yp) + m.rateOff * dur, ev1, ind);
           }
           // lag == overIi*ii: the infusion above is the earliest arriving dose;
           // the later ones, the record's own last, start overIi*ii after it
