@@ -8429,6 +8429,14 @@ struct rk4s_ss1Ev {
   bool closed = true;   // the recorded lagged period came back to its start
 };
 
+// the number of infusions still running in the second phase of the period of a modeled ss infusion longer than ii (the rate of the
+// first phase is (n + 1) R, of the second n R)
+static inline int rk4sNOver(const rk4s_ss1Ev &E) {
+  if (!E.members.empty()) return E.members[0].nOver;
+  if (E.mdl != 0 && E.rate2 != 0.0 && E.rate != E.rate2) return (int)std::lround(E.rate2 / (E.rate - E.rate2));
+  return 0;
+}
+
 // The ON / OFF phases of a grouped ss infusion period: every member runs its rate over the ON phase, a net-zero copy's stop takes its infused amount
 // back at the boundary; returns the ON-phase step count.
 static size_t rk4sRecordGroupPeriod(rx_solving_options_ind *ind, rx_solving_options *op, t_dydt dydt, int *neq, const rksTableau &T, int nAll,
@@ -8439,7 +8447,7 @@ static size_t rk4sRecordGroupPeriod(rx_solving_options_ind *ind, rx_solving_opti
   double savedR = ind->InfusionRate[cmt0], t = 0.0;
   if (dur > 0.0) {
     ind->InfusionRate[cmt0] = rate;
-    for (size_t q = 0; q < M.size(); ++q) ind->InfusionRate[M[q].cmt] = M[q].rate;
+    for (size_t q = 0; q < M.size(); ++q) ind->InfusionRate[M[q].cmt] = M[q].rate * (M[q].nOver + 1.0);
     rks_step_interval(ind, op, dydt, neq, T, nAll, op->adjNbase, y.data(), t, t + dur, rec, scratch);
     t += dur;
   }
@@ -8447,7 +8455,7 @@ static size_t rk4sRecordGroupPeriod(rx_solving_options_ind *ind, rx_solving_opti
   for (size_t q = 0; q < M.size(); ++q) y[M[q].cmt] += M[q].jump;
   if (dur2 > 0.0) {
     ind->InfusionRate[cmt0] = rate2;
-    for (size_t q = 0; q < M.size(); ++q) ind->InfusionRate[M[q].cmt] = 0.0;
+    for (size_t q = 0; q < M.size(); ++q) ind->InfusionRate[M[q].cmt] = (M[q].nOver > 0) ? M[q].rate * M[q].nOver : 0.0;
     rks_step_interval(ind, op, dydt, neq, T, nAll, op->adjNbase, y.data(), t, t + dur2, rec, scratch);
   }
   ind->InfusionRate[cmt0] = savedR;
@@ -8536,7 +8544,9 @@ struct rk4sSsIc {
                     bool win = false; double wRaw = 0.0, wBolus = 0.0, wD = 0.0, dDsc = 0.0, wRate = 0.0;
                     std::vector<double> dDdp; };
   struct SsForce { int cmt = -1; size_t onSteps = 0; double durMult = 0.0, offFac = 0.0,
-                   dfFMult = 0.0, dfOFac = 0.0, dfFMult2 = 0.0; rxAdjVec dRate, dF;
+                   dfFMult = 0.0, dfOFac = 0.0, dfFMult2 = 0.0;
+                   double on1 = 1.0, on2 = 0.0;   // overlapping modeled infusions: how many run in the first / the second phase
+                   rxAdjVec dRate, dF;
                    int lagCmt = -1; rxAdjVec dLag; std::vector<size_t> hookStep; std::vector<double> hookFd;
                    std::vector<std::pair<int, double> > dfExtra;   // dfExtra: more doses at the same boundary (their dF terms)
                    std::vector<SsMember> more; };
@@ -8673,17 +8683,25 @@ struct rk4sSsIc {
   void forceON(const SsForce &F, const double *kb, std::vector<double> &muAcc) {
     for (size_t q = 0; q < F.more.size(); ++q) {
       const SsMember &m = F.more[q]; int c = m.cmt;
-      if (m.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += m.durMult*F.dRate[c*np+p]*kb[c];
-      if (m.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += m.dfFMult*F.dF[c*np+p]*kb[c];
+      if (m.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on1*m.durMult*F.dRate[c*np+p]*kb[c];
+      if (m.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on1*m.dfFMult*F.dF[c*np+p]*kb[c];
     }
     int rc = F.cmt;
-    if (F.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.durMult*F.dRate[rc*np+p]*kb[rc];
-    if (F.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.dfFMult*F.dF[rc*np+p]*kb[rc];
+    if (F.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on1*F.durMult*F.dRate[rc*np+p]*kb[rc];
+    if (F.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on1*F.dfFMult*F.dF[rc*np+p]*kb[rc];
   }
-  // second-phase forcing: the overlapping fixed-dur infusions still running
+  // second-phase forcing: the overlapping fixed-dur infusions still running, and the on2 overlapping modeled infusions
   void forceON2(const SsForce &F, const double *kb, std::vector<double> &muAcc) {
     int rc = F.cmt;
     if (F.dfFMult2 != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.dfFMult2*F.dF[rc*np+p]*kb[rc];
+    if (F.on2 == 0.0) return;
+    for (size_t q = 0; q < F.more.size(); ++q) {
+      const SsMember &m = F.more[q]; int c = m.cmt;
+      if (m.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on2*m.durMult*F.dRate[c*np+p]*kb[c];
+      if (m.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on2*m.dfFMult*F.dF[c*np+p]*kb[c];
+    }
+    if (F.durMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on2*F.durMult*F.dRate[rc*np+p]*kb[rc];
+    if (F.dfFMult != 0.0) for (int p = 0; p < np; ++p) muAcc[p] += F.on2*F.dfFMult*F.dF[rc*np+p]*kb[rc];
   }
   // the stop of a net-zero copy: a jump of -F*amt whose amount moves with F and whose time moves with the stop
   void forceOffNetZero(const SsForce &F, const SsMember &m, const std::vector<double> &nu, std::vector<double> &muAcc) {
@@ -8819,10 +8837,13 @@ struct rk4sSsIc {
       if (E.fixed == 2) { F.dfFMult = E.fixW; F.dfFMult2 = E.fixW2; } else F.dfOFac = E.fixW;
       return;
     }
+    const int nOv = rk4sNOver(E);   // overlapping infusions: E.rate runs nOv + 1 of them, one infusion's rate is R
+    const double R = E.rate / (nOv + 1.0);
+    if (nOv > 0) { F.on1 = nOv + 1.0; F.on2 = (double)nOv; }
     F.durMult = (E.mdl == 2) ? E.mdlAmt : 1.0;
-    F.offFac = -(E.mdlAmt / E.rate) * F.durMult;
+    F.offFac = -(E.mdlAmt / R) * F.durMult;
     if (op->adjDfOff < 0) return;
-    double d = E.mdlAmt / E.rate;
+    double d = E.mdlAmt / R;
     if (E.mdl == 2 && d != 0.0) F.dfFMult = E.mdlAmtRaw / d;
     else if (E.mdl == 1) F.dfOFac = E.mdlAmtRaw;
   }
@@ -8901,6 +8922,7 @@ struct rk4sSsIc {
     for (int i = 0; i < nBase; ++i) Ascratch[i] = R.a[i];
     calc_lhs(cSub, R.t0[0], Ascratch.data(), ind->lhs);
     F = SsForce(); F.cmt = Ms[0].cmt; F.onSteps = onSteps;
+    if (Ms[0].nOver > 0) { F.on1 = Ms[0].nOver + 1.0; F.on2 = (double)Ms[0].nOver; }
     rxAdjAssign(F.dRate, ind->lhs + op->adjDrateOff, ind->lhs + op->adjDrateOff + nBase*np);
     if (op->adjDfOff >= 0) rxAdjAssign(F.dF, ind->lhs + op->adjDfOff, ind->lhs + op->adjDfOff + nBase*np);
     std::vector<double> dDdp(np, 0.0);

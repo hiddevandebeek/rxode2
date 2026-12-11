@@ -2701,10 +2701,15 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             jtX(P, kb, Js, ab);
             if (mq != NULL) quadX(P, 1.0, kb, Js, *mq);
             if (rows) { pr.setW(&R->a[(ns * sN + i) * (size_t)nBase]); pairQ(P, kb, 1.0, 0, pr.e1, 0, Js + nJ); }
-            if (FC != NULL && ns < FC->onSteps) {
-              for (const Mb &m : FC->more) { addC(P, kb, m.cmt, FC->dRate.data(), m.durMult, *mq); addC(P, kb, m.cmt, FC->dF.data(), m.dfFMult, *mq); }
-              addC(P, kb, FC->cmt, FC->dRate.data(), FC->durMult, *mq); addC(P, kb, FC->cmt, FC->dF.data(), FC->dfFMult, *mq);
-            } else if (FC != NULL) addC(P, kb, FC->cmt, FC->dF.data(), FC->dfFMult2, *mq);
+            if (FC != NULL) {
+              // (the first phase runs on1 overlapping modeled infusions, the second on2: 1 and 0 without overlap)
+              const bool on = ns < FC->onSteps; const double w = on ? FC->on1 : FC->on2;
+              if (w != 0.0) {
+                for (const Mb &m : FC->more) { addC(P, kb, m.cmt, FC->dRate.data(), w * m.durMult, *mq); addC(P, kb, m.cmt, FC->dF.data(), w * m.dfFMult, *mq); }
+                addC(P, kb, FC->cmt, FC->dRate.data(), w * FC->durMult, *mq); addC(P, kb, FC->cmt, FC->dF.data(), w * FC->dfFMult, *mq);
+              }
+              if (!on) addC(P, kb, FC->cmt, FC->dF.data(), FC->dfFMult2, *mq);
+            }
             for (int c = 0; c < T; ++c) Yb[c] += ab[c];
             for (int js = 0; js < i; ++js) { const double aij = Tb.A[i * sN + js]; if (aij != 0.0) { double *kbj = &ssKb[(size_t)js * T]; const double ha = h * aij; for (int c = 0; c < T; ++c) kbj[c] += ha * ab[c]; } }
           }

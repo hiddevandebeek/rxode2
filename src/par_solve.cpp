@@ -4489,11 +4489,26 @@ static thread_local double _adjSSinfFixW2 = 0.0;   // a fixed dur's dF weight in
 // of its stop (a net-zero copy takes -amt back, a window copy adds its amount less what its rate infused over the
 // window). Empty: the
 // one infusion above.
-struct ssInfMember { int cmt; double rate, amt, amtRaw; int mdl; bool netZero; bool win; double jump; };
+struct ssInfMember { int cmt; double rate, amt, amtRaw; int mdl; bool netZero; bool win; double jump; int nOver; };
 static inline double ssInfStopJump(bool netZero, bool win, double amt, double rate, double dur) {
   return win ? amt - rate * dur : (netZero ? -amt : 0.0);
 }
 static thread_local std::vector<ssInfMember> _adjSSinfMembers;
+// the handoff of a modeled ss infusion: the members of the group (the source's and its tangent copies' infusions: their own rate,
+// the stop's jump over the infusion's duration dur, and nOver infusions overlapping the period's first stop)
+static inline void ssInfHandoffMembers(rx_solving_options_ind *ind, int cmt, double leadRate, double amt, double amtRaw,
+                                       double xout, double *yp, double dur, int nOver) {
+  if (_ssInfComp.empty()) return;
+  _adjSSinfMembers.push_back(ssInfMember{cmt, leadRate, amt, amtRaw, _adjSSinfModeled, _ssInfLeadNetZero, _ssInfLeadWin,
+                                         ssInfStopJump(_ssInfLeadNetZero, _ssInfLeadWin, amt, leadRate, dur), nOver});
+  for (size_t kc = 0; kc < _ssInfComp.size(); ++kc) {
+    const ssInfCompRec &m = _ssInfComp[kc];
+    double raw = getDose(ind, ind->idose[m.ixds]), amtM = getAmt(ind, ind->id, m.cmt, raw, xout, yp);
+    _adjSSinfMembers.push_back(ssInfMember{m.cmt, -m.rateOff, amtM, raw, _adjSSinfModeled, m.netZero, m.win,
+                                           ssInfStopJump(m.netZero, m.win, amtM, -m.rateOff, dur), nOver});
+  }
+}
+
 // STICKY snapshot of the ss handoff for the liblsodaadj backward fill: the
 // forward loop calls handleSS again for every addl-expanded dose (even under
 // addlDropSs), and each entry RESETS the live handoff -- so the driver snapshots
@@ -6005,9 +6020,22 @@ void handleSS(int *neq,
             _adjSSinfFixW = (_wI == EVIDF_INF_DUR) ? (numDoseInf + 1) * _rawR : ((_f != 0.0) ? _rawR * dur / _f : 0.0);
             _adjSSinfFixW2 = (_wI == EVIDF_INF_DUR) ? numDoseInf * _rawR : 0.0;
           } else if (_wI == EVIDF_MODEL_RATE_ON || _wI == EVIDF_MODEL_DUR_ON) {
-            // modeled large-duration ss (overlapping infusions + moving boundary):
-            // not yet supported -- flag so the driver errors, not silently wrong.
-            _adjSSinfKind = 1; _adjSSinfCmt = _c; _adjSSinfModeled = -1;
+            // modeled large-duration ss (overlapping infusions + moving boundary): the period infuses (numDoseInf + 1) R
+            // for offTime, then numDoseInf R; the stop at offTime moves with the duration.  A lagged one is not served.
+            _adjSSinfKind = 1; _adjSSinfCmt = _c;
+            if (isSsLag) {
+              _adjSSinfModeled = -1;
+            } else {
+              double _amtRaw = getDose(ind, ind->idose[infBixds]);
+              double _amt = getAmt(ind, ind->id, _c, _amtRaw, xout, yp);
+              const double _leadRate = _ssInfLeadWin ? -rateOff : ((dur > 0.0) ? _amt / dur : 0.0);
+              _adjSSinfDur = offTime; _adjSSinfRate = (numDoseInf + 1) * _leadRate;
+              _adjSSinfDur2 = addTime; _adjSSinfRate2 = numDoseInf * _leadRate;
+              _adjSSinfModeled = (_wI == EVIDF_MODEL_DUR_ON) ? 2 : 1;
+              _adjSSinfLag = -1.0; _adjSSOverIi = overIi;
+              _adjSSinfAmt = _amt; _adjSSinfAmtRaw = _amtRaw;
+              ssInfHandoffMembers(ind, _c, _leadRate, _amt, _amtRaw, xout, yp, dur, numDoseInf);
+            }
           }
         }
         skipDosingEvent = true;
@@ -6165,17 +6193,7 @@ void handleSS(int *neq,
             _adjSSinfModeled = (_wI == EVIDF_MODEL_DUR_ON) ? 2 : 1;
             _adjSSinfLag = isSsLag ? curLagExtra : -1.0; _adjSSOverIi = overIi;
             _adjSSinfAmt = _amt; _adjSSinfAmtRaw = _amtRaw;
-            if (!_ssInfComp.empty()) {   // a grouped regimen: the source's and the copies' infusions
-              _adjSSinfMembers.push_back(ssInfMember{_c, _leadRate, _amt, _amtRaw, _adjSSinfModeled, _ssInfLeadNetZero,
-                                                         _ssInfLeadWin, ssInfStopJump(_ssInfLeadNetZero,
-                                                             _ssInfLeadWin, _amt, _leadRate, dur)});
-              for (size_t kc = 0; kc < _ssInfComp.size(); ++kc) {
-                const ssInfCompRec &m = _ssInfComp[kc];
-                double raw = getDose(ind, ind->idose[m.ixds]), amtM = getAmt(ind, ind->id, m.cmt, raw, xout, yp);
-                _adjSSinfMembers.push_back(ssInfMember{m.cmt, -m.rateOff, amtM, raw, _adjSSinfModeled, m.netZero, m.win,
-                                                           ssInfStopJump(m.netZero, m.win, amtM, -m.rateOff, dur)});
-              }
-            }
+            ssInfHandoffMembers(ind, _c, _leadRate, _amt, _amtRaw, xout, yp, dur, 0);   // a grouped regimen
           }
         }
         *istate=1;
