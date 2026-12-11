@@ -299,6 +299,7 @@ static const double lsAdjGrowMax = 1e4;
 // nonzero dF/dy, dF/dp entry, the dose / initial-condition rows and (on request) the outputs' gradients.  The
 // seeded sweep on adjoints of the model states alone (lsAdjX) reads its entries; the dense blocks the event
 // code of the base layout reads are filled from them (fill, dense).
+#include <map>
 #include <deque>
 #include <functional>
 extern "C" int rxAdjJacGet(t_dydt *fn, int *nComp, const int **row, const int **col);
@@ -652,6 +653,145 @@ struct lsAdjPr {
         row[k] += sc * sm;
       }
     }
+  }
+};
+
+// The step entries [0, e1) contracted for the seed sets of one sweep, laid out once per sweep.  A step's D2F[W_a, W_b]
+// is linear in the products W_a,u W_b,r of an entry's variables (a key), which the rows share; and only the pairs of
+// directions that meet in an entry are carried (na of the npr: a residual parameter's are zero).  A block's rows are
+// summed with a set's costate before the pairs are formed where that is less work than contracting every row once and
+// adding it to the sets that carry the block.
+struct lsAdjPairPlan {
+  struct Pr { int q, a, b; };                // Q[q] += W[a] W[b]
+  struct Tm { int x, s; };                   // a summand of an item: weight x[x] times the companion's state s
+  struct It { int g, key, t0, t1; };         // group g += (its summands) Q[key]
+  struct Us { int k, g, x; };                // set k += x[x] times group g
+  struct Xv { int k, c; };                   // a weight: set k's costate of base state c (k < 0: one)
+  typedef std::map<int, std::vector<Tm> > Grp;   // a group's summands by key
+  const void *of = NULL;                     // the vectors' layout the plan is for
+  int nSet = 0, na = 0;
+  std::vector<int> pairOf, at;               // compact pair -> pair, pair -> compact pair
+  std::vector<int> keyOf, qOff, qPair;       // entry variables -> key; a key's products [qOff, qOff + 1), their pairs
+  std::vector<Pr> pd; std::vector<Tm> tm; std::vector<It> it; std::vector<Us> us; std::vector<Xv> xv;
+  std::vector<Grp> grp;                      // group k < nSet: set k's own row (kept over the sweep)
+  std::vector<double> Q, G, x;
+  // the key of entry variables (u, r); its products are listed at the first use
+  int key(const lsAdjPr &pr, int u, int r) {
+    int &k = keyOf[(size_t)u * pr.nVar + r];
+    if (k >= 0) return k;
+    k = (int)qOff.size() - 1;
+    std::map<int, int> qAt;
+    for (int xa = pr.dOff[u]; xa < pr.dOff[u + 1]; ++xa)
+    for (int xb = (u == r ? xa : pr.dOff[r]); xb < pr.dOff[r + 1]; ++xb) {
+      const int da = pr.dList[xa], db = pr.dList[xb];
+      const int p = rk4sPairK(std::min(da, db), std::max(da, db), pr.nDir);
+      if (at[p] < 0) { at[p] = na++; pairOf.push_back(p); }
+      auto q = qAt.insert(std::make_pair(p, (int)qPair.size()));
+      if (q.second) qPair.push_back(at[p]);
+      const Pr t = {q.first->second, da * pr.nVar + u, db * pr.nVar + r};
+      pd.push_back(t);
+      if (u != r && da == db) pd.push_back(t);
+    }
+    qOff.push_back((int)qPair.size());
+    return k;
+  }
+  int weight(int k, int c) { xv.push_back({k, c}); return (int)xv.size() - 1; }
+  // entries [ea, eb) into group g, every one with the weight of its row
+  template <class Wt> void add(const lsAdjPr &pr, int g, int ea, int eb, Wt &&wt) {
+    for (int e = ea; e < eb; ++e) {
+      const int *q = pr.h2 + 4 * e;
+      grp[g][key(pr, q[1], q[2])].push_back({wt(q[0]), q[3]});
+    }
+  }
+  // the sets `ks` carry the block whose rows are the runs `rows` of entries
+  void block(const lsAdjPr &pr, const std::vector<int> &ks, const std::vector<std::pair<int, int> > &rows) {
+    int nE = 0, nP = 0;   // the block's entries; the pairs of all of them, and of its keys
+    std::map<int, int> keys;
+    for (const std::pair<int, int> &r : rows) for (int e = r.first; e < r.second; ++e) {
+      const int k = key(pr, pr.h2[4 * e + 1], pr.h2[4 * e + 2]);
+      ++nE; nP += qOff[k + 1] - qOff[k]; keys[k] = qOff[k + 1] - qOff[k];
+    }
+    int nU = 0;
+    for (const std::pair<const int, int> &k : keys) nU += k.second;
+    const int nS = (int)ks.size(), nR = (int)rows.size();
+    if (nS * (nE + nU) <= nP + nS * nR * na / 2) {
+      for (int k : ks) {
+        std::map<int, int> w;
+        for (const std::pair<int, int> &r : rows) { const int c = pr.h2[4 * r.first]; w[c] = weight(k, c); }
+        for (const std::pair<int, int> &r : rows) add(pr, k, r.first, r.second, [&](int c) { return w[c]; });
+      }
+      return;
+    }
+    for (const std::pair<int, int> &r : rows) {
+      const int g = (int)grp.size(), c = pr.h2[4 * r.first];
+      grp.push_back(Grp());
+      add(pr, g, r.first, r.second, [](int) { return 0; });
+      for (int k : ks) us.push_back({k, g, weight(k, c)});
+    }
+  }
+  // whether the entries whose rows start at row0 are the steps' of this layout
+  bool serves(const void *plan, int row0) const { return row0 == 0 && of == plan; }
+  // the runs of entries of block b's rows
+  std::vector<std::pair<int, int> > runs(const lsAdjPr &pr, const std::vector<int> &blk, int b) const {
+    std::vector<std::pair<int, int> > rows;
+    for (int e = 0, f; e < pr.e1; e = f) {
+      for (f = e; f < pr.e1 && pr.h2[4 * f] == pr.h2[4 * e]; ++f) {}
+      if (blk[pr.h2[4 * e]] == b) rows.push_back(std::make_pair(e, f));
+    }
+    return rows;
+  }
+  // the groups as flat lists, and the work arrays
+  void flatten() {
+    for (size_t g = 0; g < grp.size(); ++g) for (const Grp::value_type &v : grp[g]) {
+      it.push_back({(int)g, v.first, (int)tm.size(), (int)(tm.size() + v.second.size())});
+      tm.insert(tm.end(), v.second.begin(), v.second.end());
+    }
+    rxMemAssign(adjointSweep, Q, qPair.size(), 0.0);
+    rxMemAssign(adjointSweep, G, grp.size() * (size_t)na + 1, 0.0);
+    rxMemAssign(adjointSweep, x, xv.size(), 1.0);
+  }
+  // row: the sets' pair rows (none: no plan); plan: the vectors' layout; aOf[k * nBk + b] >= 0: set k has a costate on
+  // block b (the first vN sets on block 0 as a combination); blk: a base state's block
+  void init(const lsAdjPr &pr, const std::vector<double *> &row, const void *plan, const std::vector<int> &aOf, int vN,
+            int nBk, const std::vector<int> &blk) {
+    nSet = (int)row.size();
+    if (nSet == 0) return;
+    of = plan;
+    rxMemAssign(adjointSweep, at, pr.npr, -1);
+    rxMemAssign(adjointSweep, keyOf, (size_t)pr.nVar * pr.nVar, -1);
+    qOff.push_back(0);
+    for (int e = 0; e < pr.e1; ++e) key(pr, pr.h2[4 * e + 1], pr.h2[4 * e + 2]);
+    for (int k = 0; k < nSet; ++k) grp.push_back(Grp());
+    weight(-1, 0);
+    for (int b = 0; b < nBk; ++b) {
+      std::vector<int> ks;
+      const std::vector<std::pair<int, int> > rows = runs(pr, blk, b);
+      for (int k = 0; k < nSet; ++k) if (aOf[(size_t)k * nBk + b] >= 0 || (b == 0 && k < vN)) ks.push_back(k);
+      if (!ks.empty() && !rows.empty()) block(pr, ks, rows);
+    }
+    flatten();
+  }
+  // every set's row += sc sum_c val(k, c) D2F_c[W_a, W_b] at the tangents of pr.setW; H: the companion's states there
+  template <class Vf> void step(const lsAdjPr &pr, double sc, const double *H, Vf &&val) {
+    for (size_t i = 1; i < xv.size(); ++i) x[i] = sc * val(xv[i].k, xv[i].c);
+    std::fill(Q.begin(), Q.end(), 0.0);
+    const double *W = pr.W.data();
+    for (const Pr &p : pd) Q[p.q] += W[p.a] * W[p.b];
+    std::fill(G.begin() + (size_t)nSet * na, G.end(), 0.0);
+    for (const It &i : it) {
+      double v = 0.0, *g = &G[(size_t)i.g * na];
+      for (int t = i.t0; t < i.t1; ++t) v += x[tm[t].x] * H[tm[t].s];
+      for (int q = qOff[i.key]; q < qOff[i.key + 1]; ++q) g[qPair[q]] += v * Q[q];
+    }
+    for (const Us &u : us) {
+      double *__restrict__ row = &G[(size_t)u.k * na];
+      const double *__restrict__ g = &G[(size_t)u.g * na], v = x[u.x];
+      #pragma omp simd
+      for (int p = 0; p < na; ++p) row[p] += v * g[p];
+    }
+  }
+  void flush(const std::vector<double *> &row) const {
+    for (size_t k = 0; k < row.size(); ++k) for (int p = 0; p < na; ++p) row[k][pairOf[p]] += G[k * (size_t)na + p];
   }
 };
 
@@ -2631,8 +2771,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         sp.eval(LSg[0].t0, LSg[0].y0.data(), true);
       }
       const bool prOn = !prK.empty();
+      lsAdjPairPlan pp;   // the steps' entries, laid out for the vectors of the sweep (P1)
       auto pairQ = [&](const XPlan &P, const double *V, double sc, int ea, int eb, int row0, const double *H) {
-        if (nSet == 1) { pr.quad(prK[0], sc, [&](int c) { return valZ(P, V, 0, c); }, ea, eb, row0, H); return; }
+        if (pp.serves(&P, row0)) { pp.step(pr, sc, H, [&](int k, int c) { return valZ(P, V, k, c); }); return; }
         pr.contract(ea, eb, row0, H);
         for (int k = 0; k < nSet; ++k) {
           double *row = prK[k]; const double *g = pr.G.data();
@@ -3188,6 +3329,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (int a = 0; a < P1.m; ++a) for (size_t u = 0; u < nOb; ++u) std::copy(aSeed[a].begin() + u * n, aSeed[a].begin() + (u + 1) * n, seedA.begin() + u * P1.T + (size_t)perm[a] * n);
       }
       const int m = P1.m, T = P1.T;
+      pp.init(pr, prK, &P1, P1.aOf, P1.vN, nBk, xk.blkOf);
       // 3. the sweep
       const size_t nRow = (size_t)maxRows + 2;
       std::vector<double> cA(nRow * (size_t)T, 0.0), aC(T, 0.0), W(T, 0.0), carry(T, 0.0), exR, exG, exWs, JvP, MiP;
@@ -3362,6 +3504,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           inf[0] = (double)nStep; inf[1] = (double)nCh; inf[2] = (double)(nExec - nExec0); inf[3] = (double)nIt;
           inf[4] = lsXexMin; inf[5] = 0.0; inf[6] = 0.0; inf[7] = 0.0; } }
       if (spBad) for (size_t q = 0; q < (size_t)nSet * np; ++q) g[q] = NA_REAL;
+      pp.flush(prK);
       if (prOn && (prBad || spBad || prEvBad)) for (int k = 0; k < nSet; ++k) for (int q = 0; q < pr.npr; ++q) prK[k][q] = NA_REAL;
       prK.clear();
     };
