@@ -8130,12 +8130,14 @@ static inline void rk4sZeroOffRows(const double *on, double *buf, int nBase, siz
 // off: the on flags of that snapshot (NULL: every compartment on)
 struct rk4sCtxScope {
   rx_solving_options_ind *ind; int nb, nc; const rk4s_rec *rec = NULL; const double *off = NULL; bool act = false;
-  rk4sCtxScope(const rk4s_rec *rec_, size_t n, rx_solving_options_ind *ind_) : ind(ind_), nb(0), nc(0) {
+  // back: the snapshot that many before the one in effect at step n (the record state before a dose)
+  rk4sCtxScope(const rk4s_rec *rec_, size_t n, rx_solving_options_ind *ind_, size_t back = 0) : ind(ind_), nb(0), nc(0) {
     if (rec_ == NULL || rec_->cxStep.empty() || ind->on == NULL || ind->tlastS == NULL) return;
     if (rec_->cxSvOn.size() != (size_t)rec_->cxNb || rec_->cxSvD.size() != rk4sDoseLen(rec_->cxNc)) return;
     size_t k = std::upper_bound(rec_->cxStep.begin(), rec_->cxStep.end(), n) - rec_->cxStep.begin();
     if (k == 0) k = 1;
-    --k;
+    if (k <= back) return;
+    k -= back + 1;
     act = true; rec = rec_; nb = rec->cxNb; nc = rec->cxNc;
     for (int i = 0; i < nb; ++i) rec->cxSvOn[i] = ind->on[i];
     rk4sDoseGet(ind, nc, rec->cxSvD.data());
@@ -8145,6 +8147,46 @@ struct rk4sCtxScope {
   }
   ~rk4sCtxScope() { if (!act) return; for (int i = 0; i < nb; ++i) ind->on[i] = rec->cxSvOn[i]; rk4sDoseSet(ind, nc, rec->cxSvD.data()); }
 };
+
+// The solved model's dydt (set around rk4s_backward_fill) for the lag transversality.
+static thread_local t_dydt _rxAdjLagDydt = NULL;
+// base rows of the model's f at (t, z) (other states 0)
+static void rk4sModelF(rx_solving_options_ind *ind, int cSub, int eff, int nb, double t, const double *z,
+                       double *out, rxAdjVec &y, rxAdjVec &dy) {
+  rxAdjAssign(y, (size_t)eff, 0.0); rxAdjAssign(dy, (size_t)eff, 0.0);
+  for (int c = 0; c < nb; ++c) y[c] = z[c];
+  int evSave = ind->_atEventTime, neqA[2] = {eff, cSub};
+  _rxAdjLagDydt(neqA, t, y.data(), dy.data());
+  ind->_atEventTime = evSave;
+  for (int c = 0; c < nb; ++c) out[c] = dy[c];
+}
+// A modeled lag time moves the dose history that tad(), tlast(), tafd() and podo()'s clock read: a lagged dose lands at
+// t_dose + lag(p), so its tlast / tfirst move by dlag_c/dp.  Adds df/dtlast_c dlag_c/dp to F_p (df/dtlast_c: a central
+// difference of the right-hand side in the dose history of compartment c, as the record of the step has it).
+static void rk4sTlastFp(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np, double t, const double *a,
+                        const double *dlag, double *fp) {
+  if (_rxAdjLagDydt == NULL || ind->tlastS == NULL) return;
+  rxAdjVec fP(nBase), fM(nBase), y, dy;
+  const double d = 1e-6 * std::max(1.0, fabs(t));
+  for (int c = 0; c < nBase; ++c) {
+    bool nz = false;
+    for (int p = 0; p < np; ++p) nz = nz || dlag[c * np + p] != 0.0;
+    if (!nz || !R_FINITE(ind->tlastS[c])) continue;
+    const double tl = ind->tlast, tf = ind->tfirst, tlc = ind->tlastS[c], tfc = ind->tfirstS[c];
+    for (int sg = 0; sg < 2; ++sg) {
+      const double sh = sg == 0 ? d : -d;
+      if (tl == tlc) ind->tlast += sh;
+      if (tf == tfc) ind->tfirst += sh;
+      ind->tlastS[c] += sh; ind->tfirstS[c] += sh;
+      rk4sModelF(ind, cSub, eff, nBase, t, a, sg == 0 ? fP.data() : fM.data(), y, dy);
+      ind->tlast = tl; ind->tfirst = tf; ind->tlastS[c] = tlc; ind->tfirstS[c] = tfc;
+    }
+    for (int i = 0; i < nBase; ++i) {
+      const double g = (fP[i] - fM[i]) / (2.0 * d);
+      if (g != 0.0) for (int p = 0; p < np; ++p) fp[i * np + p] += g * dlag[c * np + p];
+    }
+  }
+}
 
 // Evaluate F_X (nBase x nBase) and F_p (nBase x np) at base-state vector `a` and
 // time `t` via calc_lhs, into fx[nBase*nBase] (row-major i*nBase+j) and
@@ -8159,6 +8201,10 @@ static inline void rk4s_eval_jac(int cSub, double t, const double *a, int nBase,
   calc_lhs(cSub, t, Ascratch, ind->lhs);
   for (int i = 0; i < nBase * nBase; ++i) fx[i] = ind->lhs[fxOff + i];
   for (int i = 0; i < nBase * np; ++i)  fp[i] = ind->lhs[fpOff + i];
+  if (!getenv("RXW_A0") && sc.act && ind->op != NULL && ind->op->adjDlagOff >= 0) {   // a modeled lag moves the dose history
+    rxAdjVec dl(ind->lhs + ind->op->adjDlagOff, ind->lhs + ind->op->adjDlagOff + (size_t)nBase * np);
+    rk4sTlastFp(ind, cSub, eff, nBase, np, t, a, dl.data(), fp);
+  }
   // a switched-off compartment has d/dt = 0 (and is read as 0): its rows are zero
   if (sc.off != NULL) for (int i = 0; i < nBase && i < sc.nb; ++i) if (sc.off[i] == 0.0) {
     for (int j = 0; j < nBase; ++j) fx[i * nBase + j] = 0.0;
@@ -9180,24 +9226,12 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   rk4sObsSweeps(op, ind, cSub, nStep, n, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin);
 }
 
-// The solved model's dydt (set around rk4s_backward_fill) for the lag transversality.
-static thread_local t_dydt _rxAdjLagDydt = NULL;
-// base rows of the model's f at (t, z) (other states 0)
-static void rk4sModelF(rx_solving_options_ind *ind, int cSub, int eff, int nb, double t, const double *z,
-                       double *out, rxAdjVec &y, rxAdjVec &dy) {
-  rxAdjAssign(y, (size_t)eff, 0.0); rxAdjAssign(dy, (size_t)eff, 0.0);
-  for (int c = 0; c < nb; ++c) y[c] = z[c];
-  int evSave = ind->_atEventTime, neqA[2] = {eff, cSub};
-  _rxAdjLagDydt(neqA, t, y.data(), dy.data());
-  ind->_atEventTime = evSave;
-  for (int c = 0; c < nb; ++c) out[c] = dy[c];
-}
 // f(x-) - f(x+) per lagged bolus (doses x nBase, NaN row when unavailable): x+ the
 // stage-0 state of its step (the step's only event), x- = x+ - F*amt e_c
 template <class Stage0>
 static rxAdjVec rk4sLagDf(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np,
                           const std::vector<rk4s_dose> &doses, const double *dlag, size_t nStep,
-                          const std::vector<double> &t0, Stage0 stage0) {
+                          const std::vector<double> &t0, Stage0 stage0, const rk4s_rec *rec = NULL) {
   rxAdjVec r;
   if (dlag == NULL || _rxAdjLagDydt == NULL || doses.empty()) return r;
   rxAdjAssign(r, doses.size() * (size_t)nBase, R_NaN);
@@ -9213,8 +9247,10 @@ static rxAdjVec rk4sLagDf(rx_solving_options_ind *ind, int cSub, int eff, int nB
     const double *zp = stage0(d.step);
     for (int c = 0; c < nBase; ++c) zm[c] = zp[c];
     zm[d.cmt] -= d.amtF;
-    rk4sModelF(ind, cSub, eff, nBase, t0[d.step], zp, fp.data(), y, dy);
-    rk4sModelF(ind, cSub, eff, nBase, t0[d.step], zm.data(), fm.data(), y, dy);
+    { rk4sCtxScope sc(getenv("RXW_B0") ? NULL : rec, d.step, ind);   // the dose history after the dose
+      rk4sModelF(ind, cSub, eff, nBase, t0[d.step], zp, fp.data(), y, dy); }
+    { rk4sCtxScope sc(getenv("RXW_B0") ? NULL : rec, d.step, ind, 1);   // and before it
+      rk4sModelF(ind, cSub, eff, nBase, t0[d.step], zm.data(), fm.data(), y, dy); }
     for (int c = 0; c < nBase; ++c) r[di * nBase + c] = fm[c] - fp[c];
   }
   return r;
@@ -9292,7 +9328,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   rk4s_doseBlocks db;
   db.fill(cSub, ind, op, rec.t0.empty() ? 0.0 : rec.t0[0], Ascratch.data(), doses, dfOff, nBase * np);
   rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, nBase, np, doses, db.lag(), nStep, rec.t0,
-                              [&](size_t n) { return &rec.a[(n * sN) * nBase]; });
+                              [&](size_t n) { return &rec.a[(n * sN) * nBase]; }, &rec);
   const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
   rxAdjVec dx0V;                                          // parameter-dependent initial conditions
   rk4sIniDx0(op, ind, cSub, rec.t0.empty() ? 0.0 : rec.t0[0], eff, nBase, np, dx0V);
