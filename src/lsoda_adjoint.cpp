@@ -108,10 +108,23 @@ static inline void lsAdjAddW(rxAdjHeapVec &v, int nBase, int c, double x) {
   v[c] += x;
 }
 
+// the interval of the modeled ss infusion starting at time t (the ss record with the infusion's start), 0 if none
+static double lsAdjSsIiAt(rx_solving_options_ind *ind, double t) {
+  for (int j = 0; j < ind->n_all_times; ++j) {
+    const int ej = getEvid(ind, ind->ix[j]);
+    if (isObs(ej) || !isDose(ej) || fabs(ind->timeThread[ind->ix[j]] - t) > 1e-8) continue;
+    int w, c, w100, wI, w0; getWh(ej, &w, &c, &w100, &wI, &w0);
+    const double ii = getIi(ind, ind->ix[j]);
+    if ((wI == EVIDF_MODEL_RATE_ON || wI == EVIDF_MODEL_DUR_ON) && (w0 == EVID0_SS || w0 == EVID0_SSINF || w0 == EVID0_SS0) &&
+        ii > 0.0 && !rxIiFOnly(ii) && !rxIiNetZero(ii)) return ii;
+  }
+  return 0.0;
+}
+
 // A modeled ss infusion longer than ii: the n = D / ii infusions of the earlier periods still run after the steady state, each
 // as a window of one infusion's rate from tOn to a pushed stop at tOn + D - j ii (the stops move with D like the record's own).
 static void lsAdjSsOverlapWins(std::vector<lsAdjSeg> &LSg, int nBase, int cmt, double tOn, double dur0, double ii,
-                               double durMult, bool isDur, double amtRaw, double amt, double R) {
+                               double durMult, bool isDur, double amtRaw, double amt, double R, bool netZero) {
   if (!(ii > 0.0) || !(dur0 > ii)) return;
   const int n = (int)(dur0 / ii);
   for (int j = 1; j <= n; ++j) {
@@ -124,6 +137,11 @@ static void lsAdjSsOverlapWins(std::vector<lsAdjSeg> &LSg, int nBase, int cmt, d
       } else if (fabs(S.t0 - tOff) < 1e-8) {
         lsAdjAddW(S.offFac, nBase, cmt, -(amt / R) * durMult);
         if (!isDur) lsAdjAddW(S.offDfFac, nBase, cmt, amtRaw);
+        if (netZero) {   // (a net-zero tangent infusion's stop takes -F*amt back)
+          lsAdjAddW(S.stopAmt, nBase, cmt, -amt);
+          lsAdjAddW(S.stopRaw, nBase, cmt, -amtRaw);
+          lsAdjAddW(S.offR, nBase, cmt, R);
+        }
       }
     }
   }
@@ -1433,7 +1451,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         }
       }
       if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
-        lsAdjSsOverlapWins(LSg, nBase, _cmt, tOn, dur0, getIi(ind, ind->ix[i]), durMult, isDur, amtRaw, amt, R);
+        lsAdjSsOverlapWins(LSg, nBase, _cmt, tOn, dur0, getIi(ind, ind->ix[i]), durMult, isDur, amtRaw, amt, R,
+                           offRow >= 0 && rxIiNetZero(getIi(ind, offRow)));
     }
   }
 
@@ -1470,16 +1489,22 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
     }
     if (src < 0 || src >= nBase || (D0 == 0.0 && CR == 0.0)) continue;
-    for (size_t sg = 0; sg < LSg.size(); ++sg) {
-      if (fabs(LSg[sg].t0 - tS) > 1e-8) continue;
-      std::vector<double> _y(eff, 0.0);
-      for (int b = 0; b < nBase; ++b) _y[b] = LSg[sg].y0[b];
-      double amtF = getAmt(ind, ind->id, _cmt, bolusRaw, tS, _y.data()) - RT * (tS - ((_whI == EVIDF_INF_RATE) ? tS : ind->timeThread[ind->ix[i] - 1]));
-      lsAdjAddW(LSg[sg].moveAmt, nBase, _cmt, amtF);
-      if (moveW != 0.0) lsAdjAddW(LSg[sg].moveW, nBase, _cmt, moveW);
-      lsAdjAddW(LSg[sg].moveD0, nBase, _cmt, D0);
-      lsAdjAddW(LSg[sg].moveCR, nBase, _cmt, CR);
-      lsAdjAddW(LSg[sg].moveSrc, nBase, _cmt, (double)src);
+    // (the stops of a modeled ss infusion longer than ii that the steady state pushed: one more stop of the copy every ii earlier)
+    const double ssIi = (_whI == EVIDF_INF_RATE) ? 0.0 : lsAdjSsIiAt(ind, ind->timeThread[ind->ix[i] - 1]);
+    const int nRep = ssIi > 0.0 && tS - ind->timeThread[ind->ix[i] - 1] > ssIi ? (int)((tS - ind->timeThread[ind->ix[i] - 1]) / ssIi) : 0;
+    for (int jj = 0; jj <= nRep; ++jj) {
+      const double tq = tS - jj * ssIi;
+      for (size_t sg = 0; sg < LSg.size(); ++sg) {
+        if (fabs(LSg[sg].t0 - tq) > 1e-8) continue;
+        std::vector<double> _y(eff, 0.0);
+        for (int b = 0; b < nBase; ++b) _y[b] = LSg[sg].y0[b];
+        double amtF = getAmt(ind, ind->id, _cmt, bolusRaw, tq, _y.data()) - RT * (tS - ((_whI == EVIDF_INF_RATE) ? tS : ind->timeThread[ind->ix[i] - 1]));
+        lsAdjAddW(LSg[sg].moveAmt, nBase, _cmt, amtF);
+        if (moveW != 0.0) lsAdjAddW(LSg[sg].moveW, nBase, _cmt, moveW);
+        lsAdjAddW(LSg[sg].moveD0, nBase, _cmt, D0);
+        lsAdjAddW(LSg[sg].moveCR, nBase, _cmt, CR);
+        lsAdjAddW(LSg[sg].moveSrc, nBase, _cmt, (double)src);
+      }
     }
   }
 
@@ -2003,12 +2028,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       std::vector<double> savedM;
       for (size_t q = 0; q < _lsSsMembers.size(); ++q) savedM.push_back(ind->InfusionRate[_lsSsMembers[q].cmt]);
       if (_lsSsDur > 0.0) { ind->InfusionRate[_lsSsCmt] = _lsSsRate;
-        for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = _lsSsMembers[q].rate;
+        for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = _lsSsMembers[q].rate * (_lsSsMembers[q].nOver + 1.0);
         rks_step_interval(ind, op, c_dydt, neq2, Tss, neqOde, nBase, y0.data(), t, t + _lsSsDur, &lsSsRec, ssScr); t += _lsSsDur; }
       lsSsOnSteps = lsSsRec.nStep();
       for (size_t q = 0; q < _lsSsMembers.size(); ++q) y0[_lsSsMembers[q].cmt] += _lsSsMembers[q].jump;
       if (_lsSsDur2 > 0.0) { ind->InfusionRate[_lsSsCmt] = _lsSsRate2;
-        for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = 0.0;
+        for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = _lsSsMembers[q].rate * _lsSsMembers[q].nOver;
         rks_step_interval(ind, op, c_dydt, neq2, Tss, neqOde, nBase, y0.data(), t, t + _lsSsDur2, &lsSsRec, ssScr); }
       ind->InfusionRate[_lsSsCmt] = savedR;
       for (size_t q = 0; q < _lsSsMembers.size(); ++q) ind->InfusionRate[_lsSsMembers[q].cmt] = savedM[q];
