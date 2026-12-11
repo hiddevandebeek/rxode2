@@ -90,8 +90,8 @@ struct rk4s_doseBlocks {
     haveLag = (op->adjDlagOff >= 0) && !doses.empty();
     if (!haveDf && !haveLag) return;
     len = (size_t)len_;
-    if (haveDf) dF.assign(doses.size() * len, 0.0);
-    if (haveLag) dlag.assign(doses.size() * len, 0.0);
+    if (haveDf) rxMemAssign(fixed, dF, doses.size() * len, 0.0);
+    if (haveLag) rxMemAssign(fixed, dlag, doses.size() * len, 0.0);
     const int ni0 = ind->_newind, idx0 = ind->idx;
     for (size_t di = 0; di < doses.size(); ++di) {
       const int ty = doses[di].type;
