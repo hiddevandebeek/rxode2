@@ -82,3 +82,10 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-peer-eff
+autoswitch-jacobian
+autoswitch-switching
+implicit-time
+lincmt-carry-live
+lincmt-carry-sentinel-guards
+lincmt-carry-solve
