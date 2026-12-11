@@ -125,7 +125,8 @@ static double lsAdjSsIiAt(rx_solving_options_ind *ind, double t) {
   return 0.0;
 }
 
-// a duration of at least ii within 1e-3 ii of a multiple of ii: the stop of an earlier period's infusion lands (almost) on the steady-state
+// a duration of at least ii within 1e-3 ii of a multiple of ii: the stop of an earlier period's infusion lands (almost) on the
+// steady-state start
 // start, a segment of nearly no length whose reversal loses its accuracy (about the solve's tolerance over that length)
 static bool lsAdjSsNearMultiple(double dur0, double ii) {
   if (!(ii > 0.0) || dur0 < ii * (1.0 - 1e-3)) return false;
