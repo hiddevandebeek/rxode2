@@ -590,6 +590,10 @@
   the way it is finally written (truncated), so an append-only (`chattr +a`)
   manifest is refused before any chunk is solved; the manifest's contents
   are left unchanged by the check (#2000).
+- A steady-state infusion (`ss = 1`) whose modeled `rate()` or `dur()` reads an
+  eta, solved with its sensitivities on more than one thread, could give wrong
+  sensitivities that changed from run to run: subjects on different threads
+  overwrote each other's infusion stops.  The markers are now kept per thread.
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
