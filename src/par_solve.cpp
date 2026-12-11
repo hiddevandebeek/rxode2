@@ -563,10 +563,6 @@ static const rxSolveErrReason rxSolveErrExtReasons[] = {
    "second- and third-order forward sensitivities of a steady-state infusion with a duration from the data, "
    "a modeled alag() and an f() that reads t or a covariate interpolated in time are not supported: the lag "
    "moves the time f() is read at; use first-order sensitivities or locf, nocb or midpoint"},
-  {rxExtErrEsRecF,
-   "second- and third-order forward sensitivities of an infusion with a duration from the data, "
-   "rxControl(doseAtRecord = TRUE), a modeled alag() and an f() that reads t or a covariate "
-   "interpolated in time are not supported; use first-order sensitivities or doseAtRecord = FALSE"},
   {rxExtErrMtimeSame, "the sensitivity jump at a moving mtime() is not supported when another switch of the right-hand side falls at the same time and does not move with it (a kink); move one of the two switch times"},
 };
 

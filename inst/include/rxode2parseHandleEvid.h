@@ -2148,32 +2148,14 @@ static inline void esSsLagFTime(rx_solving_options_ind *ind, int id, int cmt, do
   double tF = t + ind->ssFOff;
   double eps = 6e-6 * (fabs(tF) > 1.0 ? fabs(tF) : 1.0);
   if (getAmt(ind, id, cmt, 1.0, tF + eps, yp) != getAmt(ind, id, cmt, 1.0, tF - eps, yp)) {
-    if (getenv("W217_REFUSE")) rxErrSetExt(ind, rxExtErrEsSsLagF);
-  }
-}
-
-// An ordinary data-duration infusion with doseAtRecord reads f() at its record (time
-// tRec), but the lag still moves the infusion window: second and higher orders do not
-// carry that when f() reads t or a covariate that differs at the lagged time tLag, so
-// refuse them.
-static inline void esRecFTime(rx_solving_options_ind *ind, int id, int cmt, double tRec,
-                              double tLag, double *yp) {
-  if (!_rxEsActive || _rxEsNParam2 <= 0 || dLagEs == NULL) return;
-  int save = ind->recCovPos;
-  ind->recCovPos = ind->idx + 1;
-  double fRec = getAmt(ind, id, cmt, 1.0, tRec, yp);
-  ind->recCovPos = save;
-  double eps = 6e-6 * (fabs(tLag) > 1.0 ? fabs(tLag) : 1.0);
-  if (fRec != getAmt(ind, id, cmt, 1.0, tLag, yp) ||
-      getAmt(ind, id, cmt, 1.0, tLag + eps, yp) != getAmt(ind, id, cmt, 1.0, tLag - eps, yp)) {
-    if (getenv("W217_REFUSE")) rxErrSetExt(ind, rxExtErrEsRecF);
+    rxErrSetExt(ind, rxExtErrEsSsLagF);
   }
 }
 
 // dF/dp (ns*np values, dF) of the start of an infusion with a duration from the data.  With
 // doseAtRecord f() is read at the dose's own record, its time and covariates; the lag adds
-// no f'(t) d(lag)/dp part to its time (esSSRecordDF), and second order is refused when f()
-// differs at the lagged time (esRecFTime).
+// no f'(t) d(lag)/dp part to its time (esSSRecordDF); its second-order windows read f()
+// there too (_esInfDurFRaw).
 static inline void esInfDurStartDF(rx_solving_options_ind *ind, int id, int cmt, double xout,
                                    double *yp, double *dFb, int np) {
   rx_solve *rx = ind->rx ? ind->rx : &rx_global;
@@ -2188,7 +2170,6 @@ static inline void esInfDurStartDF(rx_solving_options_ind *ind, int id, int cmt,
   esSsLagFTime(ind, id, cmt, xout, yp);
   esSSRecordDF(ind, id, cmt, tF, yp, dFb + cmt * np, atRec);
   ind->recCovPos = recSave;
-  if (atRec) esRecFTime(ind, id, cmt, tF, xout, yp);
 }
 
 static inline void _esSSForce(rx_solving_options_ind *ind, int id, int cmt, double R,

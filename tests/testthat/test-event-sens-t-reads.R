@@ -405,16 +405,15 @@ d/dt(central) = exp(lka)*depot - exp(lcl-lv)*central"
       }
     }
   })
-  test_that("doseAtRecord: second order of that infusion is refused, never wrong", {
+  test_that("doseAtRecord: second and third order of that infusion, f() reading t or a covariate", {
     for (.f in .fAt) {
       .x <- paste0("\nf(depot) = ", .f, "\nalag(depot) = exp(tl)")
-      .o <- character()
-      .w <- capture_warnings(
-        .o <- capture.output(
-          expect_error(.err(.x, .p, c("tf", "tl"), .evDur(), "linear", 2, doseAtRecord = TRUE), "could not solve")
-        )
-      )
-      expect_true(any(grepl("doseAtRecord = TRUE", c(.w, .o), fixed = TRUE)))
+      for (.e in list(.evDur(), .evDur(2, 7))) {
+        for (.ci in c("linear", "locf", "nocb")) {
+          expect_lt(.err(.x, .p, c("tf", "b", "tl"), .e, .ci, 2, doseAtRecord = TRUE), 1e-7, label = paste(.f, .ci))
+        }
+        expect_lt(.err(.x, .p, c("tf", "b", "tl"), .e, "linear", 3, doseAtRecord = TRUE), 1e-4, label = .f)
+      }
     }
   })
   # the ODE reads a covariate: at the stop of a modeled dur() infusion a nocb
@@ -426,11 +425,57 @@ d/dt(central) = exp(lka + 0.01*(WT-70))*depot - exp(lcl-lv)*central"
     for (.ci in c("nocb", "locf")) {
       for (.o in 1:3) {
         expect_lt(
-          .err("\nf(depot) = exp(tf)\ndur(depot) = exp(td + b*t/10)", .p, c("tf", "b", "td"), .ev(rate = -2), .ci, .o, durAtDoseTime = TRUE),
+          .err(
+            "\nf(depot) = exp(tf)\ndur(depot) = exp(td + b*t/10)",
+            .p,
+            c("tf", "b", "td"),
+            .ev(rate = -2),
+            .ci,
+            .o,
+            durAtDoseTime = TRUE
+          ),
           1e-6,
           label = paste(.ci, "order", .o)
         )
       }
+    }
+  })
+  test_that("a modeled rate() stop with an ODE covariate: nocb and locf, every order", {
+    for (.ci in c("nocb", "locf")) {
+      for (.o in 1:3) {
+        expect_lt(
+          .err(
+            "\nf(depot) = exp(tf)\nrate(depot) = exp(td + b*t/10)",
+            c(.p[names(.p) != "td"], td = log(150)),
+            c("tf", "b", "td"),
+            .ev(rate = -1),
+            .ci,
+            .o,
+            rateAtDoseTime = TRUE
+          ),
+          1e-6,
+          label = paste(.ci, "order", .o)
+        )
+      }
+    }
+  })
+  # a nonlinear ODE (Michaelis-Menten elimination): doseAtRecord, second and third order
+  .base <- "d/dt(depot) = -exp(lka)*depot
+d/dt(central) = exp(lka)*depot - exp(lcl-lv)*central/(1 + central/50)"
+  test_that("doseAtRecord, nonlinear ODE: second and third order of a lagged data-duration infusion", {
+    for (.o in 2:3) {
+      expect_lt(
+        .err(
+          "\nf(depot) = exp(tf + b*t/10)\nalag(depot) = exp(tl)",
+          .p,
+          c("tf", "b", "tl"),
+          .evDur(2, 7),
+          "linear",
+          .o,
+          doseAtRecord = TRUE
+        ),
+        c(1e-7, 1e-4)[.o - 1]
+      )
     }
   })
   .base <- .baseData
