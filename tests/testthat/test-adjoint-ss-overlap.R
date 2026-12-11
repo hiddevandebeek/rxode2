@@ -17,30 +17,64 @@ rxTest({
     .cv <- matrix(stats::rnorm(length(.obs) * .nst), length(.obs), .nst)
     .ev <- as.data.frame(ev)
     .ev$id <- 1L
-    .r <- rxSolveAdjointSeeded(.txt, .ev, .p0, cs, list(.cv), method = method,
-                               atol = 1e-11, rtol = 1e-11, ssAtol = 1e-11, ssRtol = 1e-11, maxSS = 100000L)
+    .r <- rxSolveAdjointSeeded(
+      .txt,
+      .ev,
+      .p0,
+      cs,
+      list(.cv),
+      method = method,
+      atol = 1e-11,
+      rtol = 1e-11,
+      ssAtol = 1e-11,
+      ssRtol = 1e-11,
+      maxSS = 100000L
+    )
     .x <- .rxAdjointExpand(.txt, cs, slots = FALSE)
     .m <- rxode2(.x$text)
     .s0 <- rxModelVars(.m)$state[seq_len(.nst)]
     .f <- function(q) {
-      .s <- as.data.frame(rxSolve(.m, q, .ev, atol = 1e-13, rtol = 1e-13, ssAtol = 1e-13, ssRtol = 1e-13, maxSS = 100000L))
+      .s <- as.data.frame(rxSolve(
+        .m,
+        q,
+        .ev,
+        atol = 1e-13,
+        rtol = 1e-13,
+        ssAtol = 1e-13,
+        ssRtol = 1e-13,
+        maxSS = 100000L
+      ))
       sum(.cv * as.matrix(.s[.s$time %in% .obs, .s0]))
     }
-    .fd <- vapply(cs, function(.n) {
-      .w <- function(d) {
-        .q <- .p0
-        .q[.n] <- .q[.n] + d
-        .f(.q)
-      }
-      (-.w(2e-3) + 8 * .w(1e-3) - 8 * .w(-1e-3) + .w(-2e-3)) / 1.2e-2
-    }, numeric(1))
+    .fd <- vapply(
+      cs,
+      function(.n) {
+        .w <- function(d) {
+          .q <- .p0
+          .q[.n] <- .q[.n] + d
+          .f(.q)
+        }
+        (-.w(2e-3) + 8 * .w(1e-3) - 8 * .w(-1e-3) + .w(-2e-3)) / 1.2e-2
+      },
+      numeric(1)
+    )
     list(ok = .r$ok, adj = unname(.r$grad[[1]][1, ]), fd = unname(.fd))
   }
-  .base <- function(f) paste0("cl <- exp(tcl+eta.cl); v <- exp(tv)\nd/dt(cent) <- -cl/v*cent\nf(cent) <- ", f, "\ndur(cent) <- exp(tdur+eta.R)")
+  .base <- function(f) {
+    paste0(
+      "cl <- exp(tcl+eta.cl); v <- exp(tv)\nd/dt(cent) <- -cl/v*cent\nf(cent) <- ",
+      f,
+      "\ndur(cent) <- exp(tdur+eta.R)"
+    )
+  }
   .ss <- et(amt = 100, cmt = "cent", dur = -2, ii = 12, ss = 1)
   .run <- function(tt, second, f, dirs, cs, method = "liblsodaadj") {
-    .ev <- (if (second == "modeled") .ss |> et(amt = 60, time = tt, cmt = "cent", rate = -2)
-            else .ss |> et(amt = 60, time = tt, cmt = "cent", dur = 8)) |> et(.obs)
+    .ev <- (if (second == "modeled") {
+      .ss |> et(amt = 60, time = tt, cmt = "cent", rate = -2)
+    } else {
+      .ss |> et(amt = 60, time = tt, cmt = "cent", dur = 8)
+    }) |>
+      et(.obs)
     .grad(.base(f), dirs, cs, .ev, method)
   }
   .chk <- function(r) {
