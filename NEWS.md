@@ -615,6 +615,10 @@
   error that points to `linToOde()`; solving such a model crashed R.  The same
   error is given when an ODE reads the `linCmt()` output and a `linCmt()`
   parameter is in `calcSens`, whose sensitivities were wrong.
+- `method = "cvodesadj"` and `method = "abs"` refuse the sensitivities of a model that reads the dose history (`tad()`,
+  `tlast()`, `podo()`, `dosenum()`) when that history changes during the solve (several doses, one dose after the
+  subject's first time, a modeled `alag()`, or doses the model pushes with `bolus()`, `evid_()`, ...): they returned a
+  gradient up to 100 % wrong without a message.
 - A steady-state infusion with a fixed duration into a compartment whose `f()` reads `t` or a changing covariate left an
   infusion rate behind after its stop, so the amounts kept drifting: the stop took `f()` at its own time instead of the
   start's (#2285).
