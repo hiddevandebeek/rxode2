@@ -1129,6 +1129,9 @@
 
 ### Symbolic translation
 
+- `beta()` and `lbeta()` with a number as an argument (eg `lbeta(x, 2.5)`) no
+  longer stop the symbolic derivatives (sensitivities, adjoint, FOCEi) with
+  "non-numeric argument to mathematical function".
 - `rxS()` folded no indicator blend whose terms symengine had merged with like
   terms of another blend; now `2*c*a*b + (1-c)*a*b` becomes `a*b + c*a*b`
   (#2125).
