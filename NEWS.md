@@ -10,6 +10,10 @@
   PDEs: `method = "liblsoda"` (the default), `"lsoda"`, `"bdf"` and `"cvode"`
   then difference the Jacobian in `ml + mu + 1` right-hand side calls and
   factor it as a band matrix (#1860).
+- The `liblsodaadj` adjoint supports `ss = 2` (steady-state superposition)
+  bolus and fixed-rate infusion doses, which used to stop with an unsupported
+  steady-state error.  A subject with `ss = 2` doses of different regimens is
+  declined (`NA` sensitivities and a warning) (#1869).
 - `rxControl(lsodaSensBlock = TRUE)` (default `FALSE`, no change to existing
   solves) lets `method = "liblsoda"` solve a forward-sensitivity model with a
   block iteration matrix: one `n` x `n` finite-difference Jacobian and LU of the
