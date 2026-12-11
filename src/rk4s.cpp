@@ -8131,7 +8131,8 @@ static inline void rk4sZeroOffRows(const double *on, double *buf, int nBase, siz
 struct rk4sCtxScope {
   rx_solving_options_ind *ind; int nb, nc; const rk4s_rec *rec = NULL; const double *off = NULL; bool act = false;
   // back: the snapshot that many before the one in effect at step n (the record state before a dose)
-  rk4sCtxScope(const rk4s_rec *rec_, size_t n, rx_solving_options_ind *ind_, size_t back = 0) : ind(ind_), nb(0), nc(0) {
+  rk4sCtxScope(const rk4s_rec *rec_, size_t n, rx_solving_options_ind *ind_, size_t back = 0)
+      : ind(ind_), nb(0), nc(0) {
     if (rec_ == NULL || rec_->cxStep.empty() || ind->on == NULL || ind->tlastS == NULL) return;
     if (rec_->cxSvOn.size() != (size_t)rec_->cxNb || rec_->cxSvD.size() != rk4sDoseLen(rec_->cxNc)) return;
     size_t k = std::upper_bound(rec_->cxStep.begin(), rec_->cxStep.end(), n) - rec_->cxStep.begin();
@@ -8164,6 +8165,16 @@ static void rk4sModelF(rx_solving_options_ind *ind, int cSub, int eff, int nb, d
 // t_dose + lag(p), so its tlast / tfirst move by dlag_c/dp.  Adds df/dtlast_c dlag_c/dp to F_p (df/dtlast_c: a central
 // difference of the right-hand side in the dose history of compartment c, as the record of the step has it).
 static thread_local bool rk4sTlSkip = false;   // rksFtJac adds the t-derivative of the tlast term itself
+// does the lag of this compartment depend on a parameter (its dlag row has a nonzero)
+static bool rk4sLagMoves(const double *row, int np) {
+  for (int p = 0; p < np; ++p) if (row[p] != 0.0) return true;
+  return false;
+}
+static int rk4sDosesAt(const std::vector<rk4s_dose> &doses, size_t step) {
+  int n = 0;
+  for (const rk4s_dose &e : doses) n += e.step == step;
+  return n;
+}
 // move the dose history of compartment c (and the plain tlast / tfirst when it is that compartment's) by sh
 static void rk4sShiftTlast(rx_solving_options_ind *ind, int c, double sh) {
   if (ind->tlast == ind->tlastS[c]) ind->tlast += sh;
@@ -8181,9 +8192,7 @@ static void rk4sTlastDiff(rx_solving_options_ind *ind, int nBase, int np, double
   std::vector<double> fP(len), fM(len), g(len);
   const double d0 = 2e-3 * std::max(1.0, fabs(t));
   for (int c = 0; c < nBase; ++c) {
-    bool nz = false;
-    for (int p = 0; p < np; ++p) nz = nz || dlag[c * np + p] != 0.0;
-    if (!nz || !R_FINITE(ind->tlastS[c])) continue;
+    if (!rk4sLagMoves(dlag + c * np, np) || !R_FINITE(ind->tlastS[c])) continue;
     const double tl = ind->tlast, tf = ind->tfirst, tlc = ind->tlastS[c], tfc = ind->tfirstS[c];
     std::fill(g.begin(), g.end(), 0.0);
     for (int lv = 0; lv < 2; ++lv) {
@@ -8215,8 +8224,9 @@ static void rk4sTlastFpLhs(rx_solving_options_ind *ind, int cSub, int eff, int n
 }
 // the same for the frozen Jacobian J = F_X(y_start) of a Rosenbrock step: Jp[(i * nBase + j) * np + p]
 static void rk4sTlastJp(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np, double t, const double *a,
-                        int fxOff, double *jp) {
+                        int fxOff, double *jp, const rk4s_rec *cx, size_t cxn) {
   if (ind->tlastS == NULL || ind->op == NULL || ind->op->adjDlagOff < 0 || !ind->op->adjLagHist) return;
+  rk4sCtxScope sc(cx, cxn, ind);   // the dose history of the step
   const size_t nfx = (size_t)nBase * nBase;
   std::vector<double> Ascr(eff, 0.0);
   for (int i = 0; i < nBase; ++i) Ascr[i] = a[i];
@@ -8247,11 +8257,7 @@ static rxAdjVec rk4sLagDf(rx_solving_options_ind *ind, int cSub, int eff, int nB
   for (size_t di = 0; di < doses.size(); ++di) {
     const rk4s_dose &d = doses[di];
     if (d.type != 0 || d.step >= nStep) continue;
-    bool mv = false;
-    for (int p = 0; p < np; ++p) mv = mv || dlag[d.cmt * np + p] != 0.0;
-    int nAt = 0;
-    for (const rk4s_dose &e : doses) nAt += e.step == d.step;
-    if (!mv || nAt > 1) continue;
+    if (!rk4sLagMoves(dlag + d.cmt * np, np) || rk4sDosesAt(doses, d.step) > 1) continue;
     const double *zp = stage0(d.step);
     if (zp == NULL) continue;   // no stored start state (Radau): the F_X form
     for (int c = 0; c < nBase; ++c) zm[c] = zp[c];
@@ -8296,7 +8302,8 @@ static void rksFtTlast(int cSub, double t0, const double *y0, int nBase, int np,
   for (int i = 0; i < eff; ++i) Ascratch[i] = i < nBase ? y0[i] : 0.0;
   calc_lhs(cSub, t0, Ascratch, ind->lhs);
   const size_t len = (size_t)nBase * np;
-  std::vector<double> dl(ind->lhs + ind->op->adjDlagOff, ind->lhs + ind->op->adjDlagOff + len), P(len, 0.0), M(len, 0.0);
+  const double *l0 = ind->lhs + ind->op->adjDlagOff;
+  std::vector<double> dl(l0, l0 + len), P(len, 0.0), M(len, 0.0);
   const double D = 1e-4 * std::max(1.0, fabs(t0));
   rk4sTlastFp(ind, cSub, eff, nBase, np, t0 + D, y0, dl.data(), P.data());
   rk4sTlastFp(ind, cSub, eff, nBase, np, t0 - D, y0, dl.data(), M.data());
@@ -9120,7 +9127,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
                     Ascratch.data(), eff, ind, &FX[(n*s+i)*nfx], &FP[(n*s+i)*nfp], &rec, n);
       if (i == 0 && jpOff >= 0) {
         for (int q = 0; q < njp; ++q) Jp[n*njp+q] = ind->lhs[jpOff+q];
-        { rk4sCtxScope sc(&rec, n, ind); rk4sTlastJp(ind, cSub, eff, nBase, np, rec.t0[n], &rec.a[(n*s)*nBase], fxOff, &Jp[n*njp]); }
+        rk4sTlastJp(ind, cSub, eff, nBase, np, rec.t0[n], &rec.a[(n*s)*nBase], fxOff, &Jp[n*njp], &rec, n);
         rk4sZeroOffRows(rk4sCtxOn(rec, n), &Jp[n*njp], nBase, (size_t)nBase*np);
       }
       if (i == 0 && jyOff >= 0) { for (int q = 0; q < njy; ++q) Jy[n*njy+q] = ind->lhs[jyOff+q]; rk4sZeroOffRows(rk4sCtxOn(rec, n), &Jy[n*njy], nBase, (size_t)nBase*nBase); }
@@ -9287,7 +9294,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
     for (int i = 0; i < s; ++i) {
       rk4s_eval_jac(cSub, rec.t0[nn] + Tm.c[i]*P.h, &rec.a[P.aOff + (size_t)i*n], n, np, fxOff, fpOff, Ascratch.data(), eff, ind, &P.FX[i*nfx], &P.FP[i*nfp], &rec, nn);
       if (i == 0 && Tm.rosenbrock && jpOff >= 0) { P.Jp.assign(&ind->lhs[jpOff], &ind->lhs[jpOff]+njp);
-        { rk4sCtxScope sc(&rec, nn, ind); rk4sTlastJp(ind, cSub, eff, n, np, rec.t0[nn], &rec.a[P.aOff], fxOff, P.Jp.data()); }
+        rk4sTlastJp(ind, cSub, eff, n, np, rec.t0[nn], &rec.a[P.aOff], fxOff, P.Jp.data(), &rec, nn);
         if (jyOff>=0) P.Jy.assign(&ind->lhs[jyOff], &ind->lhs[jyOff]+njy);
         rk4sZeroOffRows(rk4sCtxOn(rec, nn), P.Jp.data(), n, (size_t)n*np); if (jyOff>=0) rk4sZeroOffRows(rk4sCtxOn(rec, nn), P.Jy.data(), n, (size_t)n*n); }
     }
