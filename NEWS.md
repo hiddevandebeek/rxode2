@@ -586,6 +586,10 @@
 - `sigmaUpper` is now used as the upper truncation bound for in-model
   `simeps()` redraws; it used to be filled from `sigmaLower`, so `simeps()`
   truncated EPS to the wrong interval (#1865).
+- The chunked solve's up-front manifest check now opens an existing manifest
+  the way it is finally written (truncated), so an append-only (`chattr +a`)
+  manifest is refused before any chunk is solved; the manifest's contents
+  are left unchanged by the check (#2000).
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
