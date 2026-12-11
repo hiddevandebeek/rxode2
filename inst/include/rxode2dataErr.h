@@ -50,9 +50,6 @@
 #define rxExtErrEsTlSs        2
 // two switches at the same moving time that do not move together (_esMtJump())
 #define rxExtErrMtimeSame     4
-// second- and third-order sensitivities of a steady-state data-duration infusion whose f() is read at
-// its lagged start and moves with time (esSsLagFTime())
-#define rxExtErrEsSsLagF      8
 
 #define rxErrNaTimeLag   1
 #define rxErrNaTimeRate  2

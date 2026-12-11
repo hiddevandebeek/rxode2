@@ -559,10 +559,6 @@ static const rxSolveErrReason rxSolveErrReasons[] = {
 static const rxSolveErrReason rxSolveErrExtReasons[] = {
   {rxExtErrMtimeSens, "the sensitivity jump at a moving mtime() is not supported here: a linear, spline or pchip interpolated covariate in the right-hand side at second order (use locf, nocb or midpoint), a covariate in the modeled time that changes within the subject, a covariate in the right-hand side that changes at the switch, a calcSens2 parameter not in calcSens, or a modeled time that does not match"},
   {rxExtErrEsTlSs, "forward sensitivities of tad()/tlast()/tafd()/tfirst() of a dose with a modeled alag() do not support steady-state doses"},
-  {rxExtErrEsSsLagF,
-   "second- and third-order forward sensitivities of a steady-state infusion with a duration from the data, "
-   "a modeled alag() and an f() that reads t or a covariate interpolated in time are not supported: the lag "
-   "moves the time f() is read at; use first-order sensitivities or locf, nocb or midpoint"},
   {rxExtErrMtimeSame, "the sensitivity jump at a moving mtime() is not supported when another switch of the right-hand side falls at the same time and does not move with it (a kink); move one of the two switch times"},
 };
 
@@ -1322,7 +1318,7 @@ static inline void armSSOffs(rx_solving_options_ind *ind, int id, int infBixds,
   r->amt = ind->curDoseS[cmt];
   r->f = f;
   r->fdur = f != 0.0 ? dur / f : 0.0;
-  r->ft0 = t0;
+  r->ft0 = ind->ssFOff != 0.0 ? tF : t0;   // when f() was read
   _esSSRegN++;
 }
 

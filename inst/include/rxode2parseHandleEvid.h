@@ -2138,20 +2138,6 @@ static inline void esSSRecordDF(rx_solving_options_ind *ind, int id, int cmt, do
   free(lb);
 }
 
-// A lagged steady-state data-duration infusion reads f() at its lagged start
-// (ind->ssFOff): when f() moves with time there, the rate also moves with the lag.
-// First order has that in dF/dp; higher orders do not, so refuse them.
-static inline void esSsLagFTime(rx_solving_options_ind *ind, int id, int cmt, double t,
-                                double *yp) {
-  if (ind->ssFOff == 0.0 || !_rxEsActive || _rxEsNParam2 <= 0) return;
-  ssFAtLag atLag(ind);
-  double tF = t + ind->ssFOff;
-  double eps = 6e-6 * (fabs(tF) > 1.0 ? fabs(tF) : 1.0);
-  if (getAmt(ind, id, cmt, 1.0, tF + eps, yp) != getAmt(ind, id, cmt, 1.0, tF - eps, yp)) {
-    rxErrSetExt(ind, rxExtErrEsSsLagF);
-  }
-}
-
 // dF/dp (ns*np values, dF) of the start of an infusion with a duration from the data.  With
 // doseAtRecord f() is read at the dose's own record, its time and covariates; the lag adds
 // no f'(t) d(lag)/dp part to its time (esSSRecordDF); its second-order windows read f()
@@ -2167,7 +2153,6 @@ static inline void esInfDurStartDF(rx_solving_options_ind *ind, int id, int cmt,
     ssFAtLag atLag(ind);
     dF(id, tF, yp, dFb);
   }
-  esSsLagFTime(ind, id, cmt, xout, yp);
   esSSRecordDF(ind, id, cmt, tF, yp, dFb + cmt * np, atRec);
   ind->recCovPos = recSave;
 }
@@ -2509,8 +2494,9 @@ static inline void _esWindow2DDur(int id, double xout, double *yp, double *Infus
                                   int cmt, int neq, double tmp, double rawD, double *pre,
                                   rx_solving_options_ind *ind) {
   int stop = tmp < 0.0, raw = _esInfDurFRaw(ind, xout, stop), recSave = ind->esFRec;
-  double tF = (raw >= 0) ? getAllTimes(ind, raw) : (stop ? _esInfDurStart(ind, xout) : xout);
+  double tF = (raw >= 0) ? getAllTimes(ind, raw) : (stop ? _esInfDurStart(ind, xout) : xout) + ind->ssFOff;
   if (raw >= 0) ind->esFRec = raw + 1;
+  ssFAtLag atLag(ind);
   _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _ES_WIN_DDUR, stop, fabs(tmp), fabs(rawD),
              0.0, pre, tF, ind);
   ind->esFRec = recSave;
@@ -3427,8 +3413,16 @@ static inline int handle_evid(int evid, int neq,
       }
       if (_esMine) _esSSStore();
       // second order at the switch (alag, and f() moving the stop)
-      _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _esWinK, tmp < 0.0,
-                 fabs(tmp), _esWinA, _esWinAf, _esDydtPreB, _esTF, ind);
+      {
+        // a pushed ss window of a fixed duration reads f() as its lagged start did, so the
+        // tables carry the lag through f(t + lag) (rxEsFArrive), unless doseAtRecord
+        int whISave = ind->whI;
+        rx_solve *rxW = ind->rx ? ind->rx : &rx_global;
+        if (_esMine && _esWinK == _ES_WIN_DDUR && ind->idx < 0 && !rxW->doseAtRecord) ind->whI = EVIDF_INF_DUR;
+        _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _esWinK, tmp < 0.0,
+                   fabs(tmp), _esWinA, _esWinAf, _esDydtPreB, _esTF, ind);
+        ind->whI = whISave;
+      }
       ind->esFRec = 0;
       if (_esDydtPreB != NULL) free(_esDydtPreB);
       }
