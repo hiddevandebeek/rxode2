@@ -53,8 +53,11 @@ static inline void rxAdjCalcLhs(int cSub, double t, double *A, double *lhs) {
 // ni: newind as the forward pass saw it at the dose's record (1 at the subject's
 // first record, else 2).
 // ss2: an ss = 2 dose's (type 10) index into the subject's ss = 2 events.
+// rec, tR, rni: the dose's own record (its sorted position, the data time its alag() and f() are read at, its newind);
+// tl, tf: the compartment's tlast / tfirst after it (they identify the dose a tlast term moves with).
 struct rk4s_dose { size_t step; int cmt; double amt; int type; double amtF = 0.0;
-                   double raw = 0.0, pre = 0.0; int ni = 2; int ss2 = -1; };
+                   double raw = 0.0, pre = 0.0; int ni = 2; int ss2 = -1;
+                   int rec = -1, rni = 2; double tR = NA_REAL, tl = NA_REAL, tf = NA_REAL; };
 
 // Per-event steady-state sensitivities dY_ss/dp (nBase x np each, empty when unavailable).
 typedef std::vector<rxAdjVec, rxAdjAlloc<rxAdjVec> > rk4sSsMats;
@@ -63,26 +66,31 @@ typedef std::vector<rxAdjVec, rxAdjAlloc<rxAdjVec> > rk4sSsMats;
 // is read with newind = 2 and, when a dose came from the subject's first record,
 // with newind = 1 as well, since a modeled f() may read newind.
 struct rk4s_doseBlocks {
-  std::vector<double> dF[2], dlag;
+  std::vector<double> dF, dlag;   // one len block per dose: read at the dose's own record
   bool haveDf = false, haveLag = false;
+  size_t len = 0;
   void fill(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, double t,
-            double *A, const std::vector<rk4s_dose> &doses, int dfOff, int len) {
+            double *A, const std::vector<rk4s_dose> &doses, int dfOff, int len_) {
     haveDf = (dfOff >= 0) && !doses.empty();
     haveLag = (op->adjDlagOff >= 0) && !doses.empty();
     if (!haveDf && !haveLag) return;
-    bool first = false;
-    for (size_t di = 0; di < doses.size(); ++di) first = first || doses[di].ni == 1;
-    int ni0 = ind->_newind;
-    for (int k = first ? 0 : 1; k < 2; ++k) {
-      ind->_newind = k + 1;
-      calc_lhs(cSub, t, A, ind->lhs);
-      if (haveDf) dF[k].assign(ind->lhs + dfOff, ind->lhs + dfOff + len);
-      if (haveLag && k == 1) dlag.assign(ind->lhs + op->adjDlagOff, ind->lhs + op->adjDlagOff + len);
+    len = (size_t)len_;
+    if (haveDf) dF.assign(doses.size() * len, 0.0);
+    if (haveLag) dlag.assign(doses.size() * len, 0.0);
+    const int ni0 = ind->_newind, idx0 = ind->idx;
+    for (size_t di = 0; di < doses.size(); ++di) {
+      const rk4s_dose &d = doses[di];
+      if (d.type != 0 && d.type != 5 && d.type != 6 && d.type != 9) continue;
+      ind->_newind = d.rec >= 0 ? d.rni : (d.ni == 1 ? 1 : 2);
+      if (d.rec >= 0) ind->idx = d.rec;
+      calc_lhs(cSub, d.rec >= 0 ? d.tR : t, A, ind->lhs);
+      if (haveDf) std::copy(ind->lhs + dfOff, ind->lhs + dfOff + len, dF.begin() + di * len);
+      if (haveLag) std::copy(ind->lhs + op->adjDlagOff, ind->lhs + op->adjDlagOff + len, dlag.begin() + di * len);
     }
-    ind->_newind = ni0;
+    ind->_newind = ni0; ind->idx = idx0;
   }
-  const double *F(const rk4s_dose &d) const { return dF[d.ni == 1 ? 0 : 1].data(); }
-  const double *lag() const { return haveLag ? dlag.data() : NULL; }
+  const double *F(size_t di) const { return dF.data() + di * len; }
+  const double *lag() const { return haveLag ? dlag.data() : NULL; }   // dose di's block: + di * len
 };
 
 // Compartment of an infusion start/stop event whose time a modeled alag() moves
@@ -384,8 +392,8 @@ static inline void rk4sApplyEventJumps(size_t n, std::vector<double> &lamR,
     const rk4s_dose &d = doses[di];
     switch (d.type) {
     case 0: {
-      if (db.haveDf) rk4sMuAdd(muR, db.F(d) + d.cmt * np, np, d.amt, lamR[d.cmt]);
-      if (dlag) rk4sLagJump(di, d, lamR, muR, nBase, np, fx0, dlag, lagDf);
+      if (db.haveDf) rk4sMuAdd(muR, db.F(di) + d.cmt * np, np, d.amt, lamR[d.cmt]);
+      if (dlag) rk4sLagJump(di, d, lamR, muR, nBase, np, fx0, dlag + di * db.len, lagDf);
       break;
     }
     case 3:
@@ -393,18 +401,18 @@ static inline void rk4sApplyEventJumps(size_t n, std::vector<double> &lamR,
       for (int j = 0; j < nBase; ++j) lamR[j] = 0.0;
       break;
     case 5:
-      if (db.haveDf) rk4sMuAdd(muR, db.F(d) + d.cmt * np, np, d.raw, lamR[d.cmt]);
+      if (db.haveDf) rk4sMuAdd(muR, db.F(di) + d.cmt * np, np, d.raw, lamR[d.cmt]);
       lamR[d.cmt] = 0.0;
       break;
     case 11:                               // (11: a compartment switched off: x_c := its initial value, a constant)
       lamR[d.cmt] = 0.0;
       break;
     case 6:
-      if (db.haveDf) rk4sMuAdd(muR, db.F(d) + d.cmt * np, np, d.pre * d.raw, lamR[d.cmt]);
+      if (db.haveDf) rk4sMuAdd(muR, db.F(di) + d.cmt * np, np, d.pre * d.raw, lamR[d.cmt]);
       lamR[d.cmt] *= d.amt;
       break;
     case 9:
-      if (dlag) rk4sMuAdd(muR, dlag + d.cmt * np, np, -d.amt, lamR[d.cmt]);
+      if (dlag) rk4sMuAdd(muR, dlag + di * db.len + d.cmt * np, np, -d.amt, lamR[d.cmt]);
       break;
     case 8:
       return;
@@ -8175,37 +8183,72 @@ static int rk4sDosesAt(const std::vector<rk4s_dose> &doses, size_t step) {
   for (const rk4s_dose &e : doses) n += e.step == step;
   return n;
 }
-// move the dose history of compartment c (and the plain tlast / tfirst when it is that compartment's) by sh
-static void rk4sShiftTlast(rx_solving_options_ind *ind, int c, double sh) {
-  if (ind->tlast == ind->tlastS[c]) ind->tlast += sh;
-  if (ind->tfirst == ind->tfirstS[c]) ind->tfirst += sh;
-  ind->tlastS[c] += sh; ind->tfirstS[c] += sh;
+// The dose-history terms move with the lag of the dose that set the history, read at that dose's own record: the table
+// of the sweep's dose blocks (set around a backward sweep), found by the compartment's tlast / tfirst the dose left.
+struct rk4sLagTab { const std::vector<rk4s_dose> *doses = NULL; const double *tab = NULL; size_t len = 0; };
+static thread_local rk4sLagTab rk4sLagCtx;
+struct rk4sLagTabScope {
+  rk4sLagTab prev;
+  rk4sLagTabScope(const std::vector<rk4s_dose> &doses, const rk4s_doseBlocks &db) : prev(rk4sLagCtx) {
+    rk4sLagCtx.doses = &doses; rk4sLagCtx.tab = db.lag(); rk4sLagCtx.len = db.len;
+  }
+  ~rk4sLagTabScope() { rk4sLagCtx = prev; }
+};
+// dlag row of compartment c's last (or first) dose, else the row of the lhs evaluated at the stage
+static const double *rk4sOwnLag(const rx_solving_options_ind *ind, int c, bool first, int np, const double *stage) {
+  const rk4sLagTab &L = rk4sLagCtx;
+  if (L.doses == NULL || L.tab == NULL) return stage + c * np;
+  const double key = first ? ind->tfirstS[c] : ind->tlastS[c];
+  const size_t n = L.doses->size();
+  for (size_t k = 0; k < n; ++k) {
+    const rk4s_dose &d = (*L.doses)[first ? k : n - 1 - k];
+    if (d.cmt != c || (d.type != 0 && d.type != 9) || d.rec < 0 || (first ? d.tf : d.tl) != key) continue;
+    return L.tab + (first ? k : n - 1 - k) * L.len + c * np;
+  }
+  return stage + c * np;
+}
+// move the dose history of compartment c (mask 1: the plain tlast, 2: tfirst, when it is that compartment's) by sh
+static void rk4sShiftTlast(rx_solving_options_ind *ind, int c, double sh, int mask) {
+  if (mask & 1) { if (ind->tlast == ind->tlastS[c]) ind->tlast += sh; ind->tlastS[c] += sh; }
+  if (mask & 2) { if (ind->tfirst == ind->tfirstS[c]) ind->tfirst += sh; ind->tfirstS[c] += sh; }
 }
 static void rk4sRestoreTlast(rx_solving_options_ind *ind, int c, double tl, double tf, double tlc, double tfc) {
   ind->tlast = tl; ind->tfirst = tf; ind->tlastS[c] = tlc; ind->tfirstS[c] = tfc;
 }
-// out[q * np + p] += d(eval)_q / d(tlast_c) dlag[c * np + p] (eval fills `len` values at the current dose history):
-// a Richardson central difference (4 D(d/2) - D(d)) / 3, O(d^4), in the dose history of each lagged compartment
+// out[q * np + p] += d(eval)_q / d(tlast_c or tfirst_c, by mask) row[p]: a Richardson central difference
+// (4 D(d/2) - D(d)) / 3, O(d^4), in the dose history of compartment c
+template <class Eval>
+static void rk4sTlastPass(rx_solving_options_ind *ind, int c, int mask, const double *row, int np, double t, size_t len,
+                          Eval eval, double *out) {
+  std::vector<double> fP(len), fM(len), g(len, 0.0);
+  const double d0 = 2e-3 * std::max(1.0, fabs(t));
+  const double tl = ind->tlast, tf = ind->tfirst, tlc = ind->tlastS[c], tfc = ind->tfirstS[c];
+  for (int lv = 0; lv < 2; ++lv) {
+    const double d = lv == 0 ? d0 : 0.5 * d0;
+    for (int sg = 0; sg < 2; ++sg) {
+      rk4sShiftTlast(ind, c, sg == 0 ? d : -d, mask);
+      eval(sg == 0 ? fP.data() : fM.data());
+      rk4sRestoreTlast(ind, c, tl, tf, tlc, tfc);
+    }
+    for (size_t i = 0; i < len; ++i) g[i] += (lv == 0 ? -1.0 : 4.0) / 3.0 * (fP[i] - fM[i]) / (2.0 * d);
+  }
+  for (size_t i = 0; i < len; ++i)
+    if (g[i] != 0.0) for (int p = 0; p < np; ++p) out[i * np + p] += g[i] * row[p];
+}
+// every lagged compartment: its tlast moves with the lag of its last dose, its tfirst with that of its first (one pass
+// when they are the same row)
 template <class Eval>
 static void rk4sTlastDiff(rx_solving_options_ind *ind, int nBase, int np, double t, const double *dlag, size_t len,
                           Eval eval, double *out) {
-  std::vector<double> fP(len), fM(len), g(len);
-  const double d0 = 2e-3 * std::max(1.0, fabs(t));
   for (int c = 0; c < nBase; ++c) {
-    if (!rk4sLagMoves(dlag + c * np, np) || !R_FINITE(ind->tlastS[c])) continue;
-    const double tl = ind->tlast, tf = ind->tfirst, tlc = ind->tlastS[c], tfc = ind->tfirstS[c];
-    std::fill(g.begin(), g.end(), 0.0);
-    for (int lv = 0; lv < 2; ++lv) {
-      const double d = lv == 0 ? d0 : 0.5 * d0;
-      for (int sg = 0; sg < 2; ++sg) {
-        rk4sShiftTlast(ind, c, sg == 0 ? d : -d);
-        eval(sg == 0 ? fP.data() : fM.data());
-        rk4sRestoreTlast(ind, c, tl, tf, tlc, tfc);
-      }
-      for (size_t i = 0; i < len; ++i) g[i] += (lv == 0 ? -1.0 : 4.0) / 3.0 * (fP[i] - fM[i]) / (2.0 * d);
+    if (!R_FINITE(ind->tlastS[c])) continue;
+    const double *rl = rk4sOwnLag(ind, c, false, np, dlag), *rf = rk4sOwnLag(ind, c, true, np, dlag);
+    if (std::equal(rl, rl + np, rf)) {
+      if (rk4sLagMoves(rl, np)) rk4sTlastPass(ind, c, 3, rl, np, t, len, eval, out);
+      continue;
     }
-    for (size_t i = 0; i < len; ++i)
-      if (g[i] != 0.0) for (int p = 0; p < np; ++p) out[i * np + p] += g[i] * dlag[c * np + p];
+    if (rk4sLagMoves(rl, np)) rk4sTlastPass(ind, c, 1, rl, np, t, len, eval, out);
+    if (rk4sLagMoves(rf, np)) rk4sTlastPass(ind, c, 2, rf, np, t, len, eval, out);
   }
 }
 static void rk4sTlastFp(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np, double t, const double *a,
@@ -8239,6 +8282,17 @@ static void rk4sTlastJp(rx_solving_options_ind *ind, int cSub, int eff, int nBas
   calc_lhs(cSub, t, Ascr.data(), ind->lhs);   // the caller reads the other blocks of this evaluation
 }
 
+// The doses recorded since the last stamp are the record i's: keep the record (position, data time, newind) their
+// alag() and f() were read at, and the compartment's tlast / tfirst they left (a lag's dose-history terms find the dose by it)
+static void rk4sStampDoses(std::vector<rk4s_dose> &doses, size_t &stamped, const rx_solving_options_ind *ind, int i,
+                           double tR) {
+  for (; stamped < doses.size(); ++stamped) {
+    rk4s_dose &d = doses[stamped];
+    d.rec = i; d.rni = ind->_newind; d.tR = tR;
+    if (ind->tlastS != NULL && d.cmt >= 0 && d.cmt < (ind->op ? ind->op->adjNbase : 0)) { d.tl = ind->tlastS[d.cmt]; d.tf = ind->tfirstS[d.cmt]; }
+  }
+}
+
 // the record state the lag jump evaluates with: only a model that reads the dose history needs it
 static const rk4s_rec *rk4sLagRec(const rk4s_rec *rec, const rx_solving_options_ind *ind) {
   return ind->op->adjLagHist ? rec : NULL;
@@ -8257,7 +8311,7 @@ static rxAdjVec rk4sLagDf(rx_solving_options_ind *ind, int cSub, int eff, int nB
   for (size_t di = 0; di < doses.size(); ++di) {
     const rk4s_dose &d = doses[di];
     if (d.type != 0 || d.step >= nStep) continue;
-    if (!rk4sLagMoves(dlag + d.cmt * np, np) || rk4sDosesAt(doses, d.step) > 1) continue;
+    if (!rk4sLagMoves(dlag + (di * nBase + d.cmt) * np, np) || rk4sDosesAt(doses, d.step) > 1) continue;
     const double *zp = stage0(d.step);
     if (zp == NULL) continue;   // no stored start state (Radau): the F_X form
     for (int c = 0; c < nBase; ++c) zm[c] = zp[c];
@@ -9137,6 +9191,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, nBase*np);
+  rk4sLagTabScope _lts(doses, db);
   rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, nBase, np, doses, db.lag(), rec, s);
   const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -9229,6 +9284,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
+  rk4sLagTabScope _lts(doses, db);
   rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, n, np, doses, db.lag(), rec, T.s, &T);
   const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -9312,6 +9368,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
+  rk4sLagTabScope _lts(doses, db);
   rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, n, np, doses, db.lag(), rec, 0);
   const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -9440,6 +9497,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // dose-parameter jump and the modeled-alag dose-time jump transposes.
   rk4s_doseBlocks db;
   db.fill(cSub, ind, op, rec.t0.empty() ? 0.0 : rec.t0[0], Ascratch.data(), doses, dfOff, nBase * np);
+  rk4sLagTabScope _lts(doses, db);
   rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, nBase, np, doses, db.lag(), nStep, rec.t0,
                               [&](size_t n) { return &rec.a[(n * sN) * nBase]; }, &rec);
   const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
@@ -9648,6 +9706,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   std::vector<rk4s_infus> infusRec;                   // modeled-rate infusion windows (rate/dur dual)
   std::vector<char> infSeen(op->adjNbase > 0 ? op->adjNbase : 1, 0);   // a compartment an infusion record went into
   int _infusOnCmt = -1; double _infusOnPre = 0.0;     // set when the current event opens an infusion
+  size_t stamped = 0; double _doseT = NA_REAL;        // doses with their record stamped; the record's data time
   int _lagRateCmt = -1, _lagRateWhI = 0, _lagRateWh0 = 0, _lagRateKey = -1; double _lagRatePre = 0.0; size_t _lagRateStep = 0;  // infusion start/stop
   // Steady-state (ss=1 bolus) initial-condition sensitivity: after handleSS the
   // window starts from the converged TROUGH yp* = flow_tau(dose(yp*)).  Its
@@ -9758,6 +9817,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
       // 0-based index == rec.nStep() at this point).
       if (adj) {
         int _evCur = getEvid(ind, ind->ix[i]);
+        _doseT = getAllTimes(ind, ind->ix[i]);
         if (op->adjDlagOff >= 0 || op->adjDfOff >= 0) {
           _lagRateCmt = rk4sInfusionEventCmt(_evCur, op->adjNbase, true);
           if (_lagRateCmt >= 0) {
@@ -10016,6 +10076,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         boundaryDose.resize(ind->n_all_times, 0);
         boundarySs1.resize(ind->n_all_times, 0);
       }
+      rk4sStampDoses(doseRec, stamped, ind, i, _doseT);
       boundary[i] = rec.nStep(); boundaryDose[i] = doseRec.size(); boundarySs1[i] = ss1Steps.size();
     }
     rxNewindAfterRecord(ind, i);
