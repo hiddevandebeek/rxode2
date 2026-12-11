@@ -2503,6 +2503,19 @@ static inline void _esWindow2(int id, double xout, double *yp, double *InfusionR
   if (_esEv3On()) _esEv3Win(id, xout, yp, InfusionRate, cmt, neq, kind, stop, R, a, af, Q, pre, tF, ind, onPos);
 }
 
+// _esWindow2 of the start (tmp > 0) or stop of a data-duration infusion: f() is read at the
+// lagged start, with doseAtRecord (ordinary dose) at the data record of its start
+static inline void _esWindow2DDur(int id, double xout, double *yp, double *InfusionRate,
+                                  int cmt, int neq, double tmp, double rawD, double *pre,
+                                  rx_solving_options_ind *ind) {
+  int stop = tmp < 0.0, raw = _esInfDurFRaw(ind, xout, stop), recSave = ind->esFRec;
+  double tF = (raw >= 0) ? getAllTimes(ind, raw) : (stop ? _esInfDurStart(ind, xout) : xout);
+  if (raw >= 0) ind->esFRec = raw + 1;
+  _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _ES_WIN_DDUR, stop, fabs(tmp), fabs(rawD),
+             0.0, pre, tF, ind);
+  ind->esFRec = recSave;
+}
+
 // Captures the state needed for `_esWindow2()`'s Leibniz
 // term, BEFORE an infusion-boundary event mutates InfusionRate/yp: for ODE
 // models, dS^p_./dt via dydtEs(); for matExp models (dydtEs is a no-op
@@ -3206,13 +3219,7 @@ static inline int handle_evid(int evid, int neq,
           }
         }
         // second order at the switch (alag, and f() scaling the rate)
-        int _esRaw = _esInfDurFRaw(ind, xout, tmp < 0.0), _esRecSave = ind->esFRec;
-        if (_esRaw >= 0) ind->esFRec = _esRaw + 1;
-        _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _ES_WIN_DDUR, tmp < 0.0,
-                   fabs(tmp), fabs(_esRawD), 0.0, _esDydtPreB,
-                   _esRaw >= 0 ? getAllTimes(ind, _esRaw) :
-                   (tmp < 0.0 ? _esInfDurStart(ind, xout) : xout), ind);
-        ind->esFRec = _esRecSave;
+        _esWindow2DDur(id, xout, yp, InfusionRate, cmt, neq, tmp, _esRawD, _esDydtPreB, ind);
         if (_esDydtPreB != NULL) free(_esDydtPreB);
       }
       ind->cacheME=0;
