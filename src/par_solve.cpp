@@ -4263,12 +4263,13 @@ static inline void ssInfCompApply(bool on, int *neq, int *BadDose, double *Infus
   }
   ind->idx = idx0; ind->ixds = ixds0; ind->wh = wh; ind->cmt = cmt; ind->wh100 = wh100; ind->whI = whI; ind->wh0 = wh0;
 }
-// the stop of a member pushed after the steady state: a rate adjustment, and for a net-zero copy the modeled-stop flag (the stop takes
-// the infused amount back, as the translated stop record does).  A copy over the source's window (win) stops with the rate adjustment
-// of its own rate() (a negative rate is still a rate adjustment) and a second record that carries its bolus f(T) amt less what its
-// rate() infused over the window: a modeled-duration stop with the RATEADJ flag adds its amount to the state as it is
-static inline void ssInfPushStop(double time, double rateOff, int cmt0, bool netZero, bool win, double bolus, int adjEvid,
-                                 rx_solving_options_ind *ind) {
+// the stop of a member pushed after the steady state: a rate adjustment, and for a net-zero copy the modeled-stop flag
+// (the stop takes the infused amount back, as the translated stop record does).  A copy over the source's window (win) stops
+// with the rate adjustment of its own rate() (a negative rate is still a rate adjustment) and a second record that carries its
+// bolus f(T) amt less what its rate() infused over the window: a modeled-duration stop with the RATEADJ flag adds its amount
+// to the state as it is
+static inline void ssInfPushStop(double time, double rateOff, int cmt0, bool netZero, bool win, double bolus,
+                                 int adjEvid, rx_solving_options_ind *ind) {
   int c1 = cmt0 + 1;
   int base = (c1 / 100) * 100000 + (c1 % 100) * 100 + EVID0_RATEADJ;
   if (win) {
@@ -4279,9 +4280,10 @@ static inline void ssInfPushStop(double time, double rateOff, int cmt0, bool net
   if (!netZero) { pushDosingEvent(time, rateOff, adjEvid, ind); return; }
   pushDosingEvent(time, rateOff, base + EVIDF_MODEL_RATE_OFF * 10000, ind);
 }
-// the stop of the lead and of every member of the group at one time (dur: the infusion's duration, the window of a copy's own rate())
-static inline void ssInfPushStops(double time, double dur, double rateOff, int extraEvid, int infBixds, double xout, double *yp,
-                                  rx_solving_options_ind *ind) {
+// the stop of the lead and of every member of the group at one time (dur: the infusion's duration, the window of a copy's
+// own rate())
+static inline void ssInfPushStops(double time, double dur, double rateOff, int extraEvid, int infBixds, double xout,
+                                  double *yp, rx_solving_options_ind *ind) {
   if (_ssInfComp.empty() && !_ssInfLeadNetZero && !_ssInfLeadWin) {
     pushDosingEvent(time, rateOff, extraEvid, ind);
     return;
@@ -4293,11 +4295,12 @@ static inline void ssInfPushStops(double time, double dur, double rateOff, int e
     const ssInfCompRec &m = _ssInfComp[kc];
     int ev1 = getEvidClassic(m.cmt+1, -m.rateOff, -m.rateOff, 0.0, 0.0, 1, 0) - EVID0_REGULAR + EVID0_RATEADJ;
     double raw = getDose(ind, ind->idose[m.ixds]);
-    ssInfPushStop(time, m.rateOff, m.cmt, m.netZero, m.win, getAmt(ind, ind->id, m.cmt, raw, xout, yp) + m.rateOff * dur, ev1, ind);
+    double bolus = getAmt(ind, ind->id, m.cmt, raw, xout, yp) + m.rateOff * dur;
+    ssInfPushStop(time, m.rateOff, m.cmt, m.netZero, m.win, bolus, ev1, ind);
   }
 }
-// the group of a modeled ss infusion record (none with an ss lag or an active forward sensitivity: the record forms none, and must not
-// replay an earlier record's)
+// the group of a modeled ss infusion record (none with an ss lag or an active forward sensitivity: the record forms none,
+// and must not replay an earlier record's)
 static inline void ssInfGroupForm(bool modeled, bool lag, rx_solving_options_ind *ind, int infFixds, double curIi) {
   if (modeled && !lag && !_rxEsActive) {
     ssInfCompFind(ind, infFixds, curIi);
@@ -6008,7 +6011,8 @@ void handleSS(int *neq,
                           rateOn, extraEvid, ind);
         }
         for (int cur = 0; cur < numDoseInf+1; ++cur) {
-          ssInfPushStops(startTimeD + offTime + (overIi+cur)*curIi + curLagExtra, dur, rateOff, extraEvid, infBixds, xout, yp, ind);
+          ssInfPushStops(startTimeD + offTime + (overIi+cur)*curIi + curLagExtra, dur, rateOff, extraEvid, infBixds,
+                         xout, yp, ind);
         }
         // the segments placing the lag after steady state use the ss dose record's covariates
         ind->ssTime = xp;
