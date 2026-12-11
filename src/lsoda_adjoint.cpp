@@ -1386,6 +1386,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         double durMult = (_whI == EVIDF_MODEL_DUR_ON) ? getDose(ind, ind->ix[i]) : 1.0;
         for (size_t sg = 0; sg < LSg.size(); ++sg)
           if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - 1e-8) lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
+        // (a steady state of an infusion longer than ii: the copy infuses over every earlier window too, each ending ii sooner)
+        const double iiOn = getIi(ind, ind->ix[i]);
+        if (iiOn > 0.0 && tOff - tOn > iiOn && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
+          for (int jw = 1; jw <= (int)((tOff - tOn) / iiOn); ++jw)
+            for (size_t sg = 0; sg < LSg.size(); ++sg)
+              if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - jw * iiOn - 1e-8) lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
       }
       continue;
     }
@@ -1504,10 +1510,28 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         lsAdjAddW(LSg[sg].moveD0, nBase, _cmt, D0);
         lsAdjAddW(LSg[sg].moveCR, nBase, _cmt, CR);
         lsAdjAddW(LSg[sg].moveSrc, nBase, _cmt, (double)src);
+        // (a pushed stop is no record: its bolus's amount moves with F like the record's own)
+        if (jj > 0) LSg[sg].ev.push_back({0, _cmt, 1.0, bolusRaw, lsAdjDoseAmtF(ind, 2 - (i == _first), _cmt, bolusRaw, tq, _y.data()), 2 - (i == _first)});
       }
     }
   }
 
+  if (getenv("RXADJ_DBGSEG") != NULL) {
+    for (int i = 0; i < ind->n_all_times; ++i) {
+      const int e = getEvid(ind, ind->ix[i]);
+      if (isObs(e)) continue;
+      Rprintf("DBG ev row %d evid %d t %.6f dose %g ii %g\n", i, e, ind->timeThread[ind->ix[i]], getDose(ind, ind->ix[i]), getIi(ind, ind->ix[i]));
+    }
+    for (size_t sg = 0; sg < LSg.size(); ++sg) {
+      const lsAdjSeg &S = LSg[sg];
+      for (int c = 0; c < nBase; ++c) {
+        auto g = [&](const rxAdjHeapVec &v) { return v.empty() ? 0.0 : v[c]; };
+        if (g(S.infDurMult) != 0.0 || g(S.infDfMult) != 0.0 || g(S.offFac) != 0.0 || g(S.offDfFac) != 0.0 || g(S.stopAmt) != 0.0 || g(S.moveAmt) != 0.0 || g(S.moveW) != 0.0 || g(S.moveCR) != 0.0)
+          Rprintf("DBG seg %zu t0 %.6f c %d ev %zu infDur %g infDf %g off %g offDf %g stopAmt %g stopRaw %g offR %g mvAmt %g mvD0 %g mvCR %g mvW %g mvSrc %g\n", sg, S.t0, c, S.ev.size(),
+                  g(S.infDurMult), g(S.infDfMult), g(S.offFac), g(S.offDfFac), g(S.stopAmt), g(S.stopRaw), g(S.offR), g(S.moveAmt), g(S.moveD0), g(S.moveCR), g(S.moveW), g(S.moveSrc));
+      }
+    }
+  }
   std::vector<double> A(eff, 0.0);
   std::vector<double> Pmat;   // (the self-check's replay)
   std::vector<int> piv;
