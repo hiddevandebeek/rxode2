@@ -8437,6 +8437,27 @@ static inline int rk4sNOver(const rk4s_ss1Ev &E) {
   return 0;
 }
 
+// the oldest open window of a modeled ss infusion longer than ii in cmt ends at a pushed stop
+static inline void rk4sCloseModeledSs(std::vector<rk4s_infus> &infus, int cmt, size_t step) {
+  for (size_t w = 0; w < infus.size(); ++w)
+    if (infus[w].ss && !infus[w].fixed && infus[w].cmt == cmt && infus[w].offStep == (size_t)-1) { infus[w].offStep = step; return; }
+}
+
+// A modeled ss infusion longer than ii: the n infusions of the earlier periods are still running after the steady state, each with its
+// own window (one infusion's rate R, started k ii earlier, ended by a pushed stop, oldest first); the record's own window comes last
+static inline void rk4sModeledSsOverlap(std::vector<rk4s_infus> &infus, const std::vector<rk4s_ss1Ev> &evs, size_t step, double t) {
+  if (evs.empty() || evs.back().step != step || !evs.back().inf || evs.back().mdl == 0 || evs.back().rate2 == 0.0) return;
+  const rk4s_ss1Ev &E = evs.back();
+  const int n = rk4sNOver(E);
+  if (n < 1 || E.rate == E.rate2) return;
+  rk4s_infus lead = infus.back();
+  lead.R = E.rate - E.rate2; lead.ss = true;
+  infus.pop_back();
+  const double ii = E.dur + E.dur2;
+  for (int k = n; k >= 1; --k) { rk4s_infus c = lead; c.tOn = t - k * ii; c.key = -1; infus.push_back(c); }
+  infus.push_back(lead);
+}
+
 // The ON / OFF phases of a grouped ss infusion period: every member runs its rate over the ON phase, a net-zero copy's stop takes its infused amount
 // back at the boundary; returns the ON-phase step count.
 static size_t rk4sRecordGroupPeriod(rx_solving_options_ind *ind, rx_solving_options *op, t_dydt dydt, int *neq, const rksTableau &T, int nAll,
@@ -9836,6 +9857,8 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
                 rk4s_dose _d; _d.step = rec.nStep(); _d.cmt = _xCmt; _d.amt = ind->InfusionRate[_xCmt] - _xPreR; _d.type = 9;
                 doseRec.push_back(_d);
               }
+              if (adj && _xCmt >= 0 && _xCmt < op->adjNbase && ind->InfusionRate[_xCmt] < _xPreR)
+                rk4sCloseModeledSs(infusRec, _xCmt, rec.nStep());   // a pushed stop of an overlapping modeled ss infusion
               if (_xFix && ind->InfusionRate[_xCmt] - _xPre < 0.0)
                 rk4sFixedInfusionRecord(infusRec, ind, _xCmt, _xWhI == EVIDF_INF_DUR, ind->InfusionRate[_xCmt] - _xPre,
                                         rec.nStep(), ind->extraDoseNewXout, yp);
@@ -10084,6 +10107,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         // this window's own rate: the increment, since an overlapping window
         // into the same cmt already contributes to InfusionRate
         infusRec.back().R = ind->InfusionRate[_infusOnCmt] - _infusOnPre;
+        rk4sModeledSsOverlap(infusRec, ss1Evs, rec.nStep(), xout);
         // a start the steady-state solve ignored (the other members of a grouped ss regimen) changes no rate here: its stop record holds it
         if (infusRec.back().R == 0.0 && _infusOnRaw >= 0 && _infusOnRaw + 1 < ind->n_all_times_orig && !infusRec.back().win)
           infusRec.back().R = -getDose(ind, _infusOnRaw + 1);
