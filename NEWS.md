@@ -1301,6 +1301,11 @@
 - A model with more than 90 `mtime()` statements now fails to compile with
   a clear error; it compiled and then solved wrongly or crashed R, since
   `mtime()` events use the event ids 10 to 99 (#1702).
+- A comparison written as a bare argument of `sum()`, `prod()`, `max()`,
+  `min()`, `sign()`, `rxord()`, `mix()`, `obs()` or an R user function (for
+  example `prod(a == 2, b)`, which `rxSumProdModel()` produces) was cast as
+  `(double) a==2` and read as garbage.  Each argument is now cast as a whole
+  (#1671).
 
 ### Solving
 
