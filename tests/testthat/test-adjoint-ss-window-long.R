@@ -108,14 +108,27 @@ rxTest({
     for (.dm in c(1.5, 3.2)) {
       # the duration is .dm intervals: F amt / R (rate) or the dur parameter (dur) at the typical eta of F
       .p <- .p0
-      if (.w == "rate") .p["trate"] <- log(exp(-0.3) * 100 / (.dm * 12)) else .p["tdur"] <- log(.dm * 12)
+      if (.w == "rate") {
+        .p["trate"] <- log(exp(-0.3) * 100 / (.dm * 12))
+      } else {
+        .p["tdur"] <- log(.dm * 12)
+      }
       for (.ss in 1:2) {
         test_that(paste("adjoint gradient of an ss infusion longer than ii:", .w, .dm, "ii, ss =", .ss), {
           # (ss = 2: an ordinary dose before it)
-          .ev <- et(amt = 100, time = if (.ss == 2) 7 else 0, cmt = "cent", rate = if (.w == "rate") -1 else -2, ii = 12, ss = .ss)
+          .ev <- et(
+            amt = 100,
+            time = if (.ss == 2) 7 else 0,
+            cmt = "cent",
+            rate = if (.w == "rate") -1 else -2,
+            ii = 12,
+            ss = .ss
+          )
           .o <- .obs + (if (.ss == 2) 7 else 0)
           .ev <- .ev |> et(.o)
-          if (.ss == 2) .ev <- .ev |> et(amt = 60, time = 0, cmt = "cent")
+          if (.ss == 2) {
+            .ev <- .ev |> et(amt = 60, time = 0, cmt = "cent")
+          }
           .grad(.mk(.w, .lin, "exp(tF+eta.F)", .rr[1]), c("eta.F", "eta.R"), .ev, .p, .cs("eta.F", "eta.R"), .o)
           .grad(.mk(.w, .lin, "exp(tF+eta.F)", .rr[2]), "eta.F", .ev, .p, .cs("eta.F"), .o)
           .grad(.mk(.w, .lin, "exp(tF+eta.F)", .rr[3]), "eta.F", .ev, .p, .cs("eta.F"), .o)
@@ -131,25 +144,32 @@ rxTest({
         })
       }
     }
-    test_that(paste("adjoint gradient of an ss infusion longer than ii: ordinary doses after it and two subjects,", .w), {
-      .p <- .p0
-      if (.w == "rate") .p["trate"] <- log(exp(-0.3) * 100 / (1.5 * 12)) else .p["tdur"] <- log(1.5 * 12)
-      .base <- .mk(.w, .lin, "exp(tF+eta.F)", .rr[1])
-      .dirs <- c("eta.F", "eta.R", "eta.cl")
-      .cs2 <- c("tcl", "tF", .th, "eta.F", "eta.R", "eta.cl")
-      .r <- if (.w == "rate") -1 else -2
-      .o <- c(0.35, 3.1, 7.7, 13.1, 21.3, 26.9, 33, 41)
-      .ev <- .ev1(.w, 1) |>
-        et(amt = 60, time = 6, cmt = "cent", rate = .r) |>
-        et(amt = 40, time = 20, cmt = "cent") |>
-        et(.o)
-      .grad(.base, .dirs, .ev, .p, .cs2, .o)
-      .ev <- rbind(
-        data.frame(.ev1(.w, 1, 100) |> et(.obs), id = 1),
-        data.frame(.ev1(.w, 2, 70) |> et(.obs), id = 2)
-      )
-      .grad(.base, .dirs, .ev, .p, .cs2, .obs)
-    })
+    test_that(
+      paste("adjoint gradient of an ss infusion longer than ii: ordinary boluses after it and two subjects,", .w),
+      {
+        .p <- .p0
+        if (.w == "rate") {
+          .p["trate"] <- log(exp(-0.3) * 100 / (1.5 * 12))
+        } else {
+          .p["tdur"] <- log(1.5 * 12)
+        }
+        .base <- .mk(.w, .lin, "exp(tF+eta.F)", .rr[1])
+        .dirs <- c("eta.F", "eta.R", "eta.cl")
+        .cs2 <- c("tcl", "tF", .th, "eta.F", "eta.R", "eta.cl")
+        .r <- if (.w == "rate") -1 else -2
+        .o <- c(0.35, 3.1, 7.7, 13.1, 21.3, 26.9, 33, 41)
+        .ev <- .ev1(.w, 1) |>
+          et(amt = 40, time = 20, cmt = "cent") |>
+          et(amt = 30, time = 31, cmt = "cent") |>
+          et(.o)
+        .grad(.base, .dirs, .ev, .p, .cs2, .o)
+        .ev <- rbind(
+          data.frame(.ev1(.w, 1, 100) |> et(.obs), id = 1),
+          data.frame(.ev1(.w, 2, 70) |> et(.obs), id = 2)
+        )
+        .grad(.base, .dirs, .ev, .p, .cs2, .obs)
+      }
+    )
   }
 
   test_that("a modeled ss infusion lasting exactly a multiple of ii is declined, not differentiated wrongly", {

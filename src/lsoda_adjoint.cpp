@@ -108,6 +108,10 @@ static inline void lsAdjAddW(rxAdjHeapVec &v, int nBase, int c, double x) {
   v[c] += x;
 }
 
+static inline bool lsAdjIsSsRec(int w0) {
+  return w0 == EVID0_SS || w0 == EVID0_SS2 || w0 == EVID0_SSINF || w0 == EVID0_SS0 || w0 == EVID0_SS20;
+}
+
 // the interval of the modeled ss infusion starting at time t (the ss record with the infusion's start), 0 if none
 static double lsAdjSsIiAt(rx_solving_options_ind *ind, double t) {
   for (int j = 0; j < ind->n_all_times; ++j) {
@@ -115,7 +119,7 @@ static double lsAdjSsIiAt(rx_solving_options_ind *ind, double t) {
     if (isObs(ej) || !isDose(ej) || fabs(ind->timeThread[ind->ix[j]] - t) > 1e-8) continue;
     int w, c, w100, wI, w0; getWh(ej, &w, &c, &w100, &wI, &w0);
     const double ii = getIi(ind, ind->ix[j]);
-    if ((wI == EVIDF_MODEL_RATE_ON || wI == EVIDF_MODEL_DUR_ON) && (w0 == EVID0_SS || w0 == EVID0_SS2 || w0 == EVID0_SSINF || w0 == EVID0_SS0 || w0 == EVID0_SS20) &&
+    if ((wI == EVIDF_MODEL_RATE_ON || wI == EVIDF_MODEL_DUR_ON) && lsAdjIsSsRec(w0) &&
         ii > 0.0 && !rxIiFOnly(ii) && !rxIiNetZero(ii)) return ii;
   }
   return 0.0;
@@ -1396,10 +1400,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - 1e-8) lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
         // (a steady state of an infusion longer than ii: the copy infuses over every earlier window too, each ending ii sooner)
         const double iiOn = getIi(ind, ind->ix[i]);
-        if (iiOn > 0.0 && tOff - tOn > iiOn && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
+        if (iiOn > 0.0 && tOff - tOn > iiOn && lsAdjIsSsRec(_wh0))
           for (int jw = 1; jw <= (int)((tOff - tOn) / iiOn); ++jw)
             for (size_t sg = 0; sg < LSg.size(); ++sg)
-              if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - jw * iiOn - 1e-8) lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
+              if (LSg[sg].t0 >= tOn - 1e-8 && LSg[sg].t0 < tOff - jw * iiOn - 1e-8)
+                lsAdjAddW(LSg[sg].infDurMult, nBase, _cmt, durMult);
       }
       continue;
     }
@@ -1464,13 +1469,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
         }
       }
-      if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20) &&
-          lsAdjSsNearMultiple(dur0, getIi(ind, ind->ix[i]))) {
+      if (!cutOff && lsAdjIsSsRec(_wh0) && lsAdjSsNearMultiple(dur0, getIi(ind, ind->ix[i]))) {
         rk4sRefuse(op, ind, nBase, np, sensOff,
-                   "a modeled steady-state infusion whose duration is within 1e-3 interval of a multiple of the interval (a stop and a start nearly coincide)");
+                   "a modeled steady-state infusion lasting within 1e-3 interval of a multiple of the interval is not supported");
         return;
       }
-      if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
+      if (!cutOff && lsAdjIsSsRec(_wh0))
         lsAdjSsOverlapWins(LSg, nBase, _cmt, tOn, dur0, getIi(ind, ind->ix[i]), durMult, isDur, amtRaw, amt, R,
                            offRow >= 0 && rxIiNetZero(getIi(ind, offRow)));
     }
@@ -1525,7 +1529,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         lsAdjAddW(LSg[sg].moveCR, nBase, _cmt, CR);
         lsAdjAddW(LSg[sg].moveSrc, nBase, _cmt, (double)src);
         // (a pushed stop is no record: its bolus's amount moves with F like the record's own)
-        if (jj > 0) LSg[sg].ev.push_back({0, _cmt, 1.0, bolusRaw, lsAdjDoseAmtF(ind, 2 - (i == _first), _cmt, bolusRaw, tq, _y.data()), 2 - (i == _first)});
+        if (jj > 0) {
+          const int niP = 2 - (i == _first);
+          LSg[sg].ev.push_back({0, _cmt, 1.0, bolusRaw, lsAdjDoseAmtF(ind, niP, _cmt, bolusRaw, tq, _y.data()), niP});
+        }
       }
     }
   }

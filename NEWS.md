@@ -2,6 +2,8 @@
 
 ## New features
 
+- `liblsodaadj`: the seeded adjoint gradient of a modeled steady-state infusion longer than `ii` with an eta in `f()` is now exact (against central differences, `rate()` and `dur()`, `ss = 1` and `2`, with or without an eta in `rate()` / `dur()`): the copies of the record get their bolus at every pushed stop of the earlier periods (its amount moves with `f()`, its time with the duration) and run their own rate over every overlapping window.  A duration within 1e-3 `ii` of a multiple of `ii` is declined for the subject (a stop and the start nearly coincide, the reversal loses its accuracy there), and the one-step methods decline the copies of such an infusion instead of returning a wrong gradient.
+
 - `rxControl(lsodaSensBlock = TRUE)` (default `FALSE`, no change to existing
   solves) lets `method = "liblsoda"` solve a forward-sensitivity model with a
   block iteration matrix: one `n` x `n` finite-difference Jacobian and LU of the
