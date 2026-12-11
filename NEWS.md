@@ -583,6 +583,9 @@
   `doseAtRecord`, and for a modeled `rate()`/`dur()` infusion, they read the dose
   record's, as `f()` does then, and the rows of an `alag()`, `rate()` or `dur()`
   that reads a covariate keep the dose record's.
+- `sigmaUpper` is now used as the upper truncation bound for in-model
+  `simeps()` redraws; it used to be filled from `sigmaLower`, so `simeps()`
+  truncated EPS to the wrong interval (#1865).
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
