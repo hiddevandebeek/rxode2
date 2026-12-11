@@ -170,8 +170,8 @@
           .tg <- c(.tg, .t)
           .lines <- c(.lines, sprintf("f(%s)=%s", .t, .fromSE(.Fk)))
           if (.x$rd$w == "dur") {
-            # F scales the infusion F A / D over the source window: a copy over it at F_k / D per unit amount, whose stop
-            # gives f(T) A less what it infused, which is 0 (the same as a duration copy, and a steady state sees one kind of copy)
+            # F scales the infusion F A / D over the source's window: a copy over it at F_k / D per unit
+            # amount, whose stop gives f(T) A less what it infused (0): a window copy, as a steady state needs
             .lines <- c(.lines, sprintf("rate(%s)=%s", .t, .fromSE(.Fk / .x$rd$e)))
           }
         }
@@ -253,6 +253,7 @@
         ) {
           # F scales a modeled duration's infusion F A / D: the copy infuses E / D per unit amount over the
           # source's window, its stop gives f(T) A less that (0): a window copy, as a steady state needs
+          .lines <- c(.lines, sprintf("rate(%s)=%s", .t, .fromSE(.E / .e)))
           next
         }
         if (inherits(.e, "Basic")) .lines <- c(.lines, sprintf("%s(%s)=%s", .w, .t, .fromSE(.e)))
