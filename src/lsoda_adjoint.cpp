@@ -108,6 +108,27 @@ static inline void lsAdjAddW(rxAdjHeapVec &v, int nBase, int c, double x) {
   v[c] += x;
 }
 
+// A modeled ss infusion longer than ii: the n = D / ii infusions of the earlier periods still run after the steady state, each
+// as a window of one infusion's rate from tOn to a pushed stop at tOn + D - j ii (the stops move with D like the record's own).
+static void lsAdjSsOverlapWins(std::vector<lsAdjSeg> &LSg, int nBase, int cmt, double tOn, double dur0, double ii,
+                               double durMult, bool isDur, double amtRaw, double amt, double R) {
+  if (!(ii > 0.0) || !(dur0 > ii)) return;
+  const int n = (int)(dur0 / ii);
+  for (int j = 1; j <= n; ++j) {
+    const double tOff = tOn + dur0 - j * ii;
+    if (tOff < tOn - 1e-8) continue;   // (a stop at the start itself has no window, but its time still moves)
+    for (lsAdjSeg &S : LSg) {
+      if (S.t0 >= tOn - 1e-8 && S.t0 < tOff - 1e-8) {
+        lsAdjAddW(S.infDurMult, nBase, cmt, durMult);
+        if (isDur) lsAdjAddW(S.infDfMult, nBase, cmt, amtRaw / dur0);
+      } else if (fabs(S.t0 - tOff) < 1e-8) {
+        lsAdjAddW(S.offFac, nBase, cmt, -(amt / R) * durMult);
+        if (!isDur) lsAdjAddW(S.offDfFac, nBase, cmt, amtRaw);
+      }
+    }
+  }
+}
+
 // the dose-history state of ind as one snapshot: tlast, tfirst, curDose, then tlastS, tfirstS, curDoseS, then dosenum
 static inline void lsAdjDoseGet(const rx_solving_options_ind *ind, int nc, double *o) {
   o[3 + 3 * nc] = (double)ind->dosenum;
@@ -1411,6 +1432,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
         }
       }
+      if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
+        lsAdjSsOverlapWins(LSg, nBase, _cmt, tOn, dur0, getIi(ind, ind->ix[i]), durMult, isDur, amtRaw, amt, R);
     }
   }
 
@@ -2021,7 +2044,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       } else if (lsMono && _lsSsBolusIi <= 0.0 && (_lsSsFixed != 0 || _lsSsMdl > 0)) {
         rk4s_ss1Ev E; E.inf = true; E.infCmt = _lsSsCmt; E.onSteps = lsSsOnSteps;
         E.fixed = _lsSsFixed; E.fixW = _lsSsFixW; E.fixW2 = _lsSsFixW2;
-        E.mdl = _lsSsMdl; E.mdlAmt = _lsSsMdlAmt; E.mdlAmtRaw = _lsSsMdlAmtRaw; E.rate = _lsSsRate;   // a modeled rate()/dur(): dR/dp forcing and the moving ON->OFF boundary
+        E.mdl = _lsSsMdl; E.mdlAmt = _lsSsMdlAmt; E.mdlAmtRaw = _lsSsMdlAmtRaw; E.rate = _lsSsRate; E.rate2 = _lsSsRate2;   // a modeled rate()/dur(): dR/dp forcing and the moving ON->OFF boundary
         lsIc.haveWsFC = lsIc.makeForce(cSub, ind, op, lsSsRec, E, Asc, lsIc.wsFC, true);
       }
       if (lsMono && _lsSsBolusIi <= 0.0 && _lsSsInfLag >= 0.0)   // the lagged infusion's start / stop times move with the lag
