@@ -4226,7 +4226,8 @@ static inline bool ssInfCompMember(rx_solving_options_ind *ind, int k, int wI, i
   if (!rxIiFOnly(getIi(ind, offRaw)) && fabs(tOff - tOff0) > 1e-10 * (fabs(tOff0) > 1.0 ? fabs(tOff0) : 1.0)) return false;
   int pos = ssRawPos(ind, raw), offPos = ssRawPos(ind, offRaw);
   if (pos < 0 || offPos < 0) return false;
-  rec = ssInfCompRec{pos, k, offPos, k + 1, c2, getDose(ind, offRaw), rxIiNetZero(getIi(ind, offRaw)), rxIiFOnly(getIi(ind, offRaw))};
+  double iiOff = getIi(ind, offRaw);
+  rec = ssInfCompRec{pos, k, offPos, k + 1, c2, getDose(ind, offRaw), rxIiNetZero(iiOff), rxIiFOnly(iiOff)};
   return true;
 }
 static inline void ssInfCompFind(rx_solving_options_ind *ind, int leadIxds, double curIi) {
@@ -5399,7 +5400,7 @@ void handleSS(int *neq,
       ind->whI == EVIDF_MODEL_DUR_ON &&
       offIxds < ind->ndoses &&
       getDoseNumber(ind, offIxds) == 0.0 &&
-      !rxIiFOnly(getIi(ind, ind->idose[offIxds]))   // (a copy over the source's window gives its bolus at the stop, with a rate of 0 too)
+      !rxIiFOnly(getIi(ind, ind->idose[offIxds]))   // (a window copy's bolus is at its stop, also with a rate of 0)
       ) {
     // This is a modeled duration dose with duration = 0.
     // Handle like a bolus dose.
@@ -6256,8 +6257,9 @@ void handleSS(int *neq,
           // but the re-expressed fixed-rate OFF below (extraEvid) will not remove
           // it or apply the moving-boundary jump.  Arm the marker so handle_evid
           // runs the MODEL_DUR_OFF sens logic at that off (modeled dur only).
+          double rawLead = getDose(ind, ind->idose[infBixds]);
           ssInfPushStop(startTimeD+dur, rateOff, ind->cmt, _ssInfLeadNetZero, _ssInfLeadWin,
-                        getAmt(ind, ind->id, ind->cmt, getDose(ind, ind->idose[infBixds]), xout, yp) + rateOff * dur, extraEvid, ind);
+                        getAmt(ind, ind->id, ind->cmt, rawLead, xout, yp) + rateOff * dur, extraEvid, ind);
           for (size_t kc = 0; kc < _ssInfComp.size(); ++kc) {   // and the other members' stops
             const ssInfCompRec &m = _ssInfComp[kc];
             int ev1 = getEvidClassic(m.cmt+1, -m.rateOff, -m.rateOff, 0.0, 0.0, 1, 0) - EVID0_REGULAR + EVID0_RATEADJ;

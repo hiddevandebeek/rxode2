@@ -2761,7 +2761,8 @@ static inline int handle_evid(int evid, int neq,
         }
         ind->on[cmt] = 1;
         ind->cacheME = 0;
-        if (ind->idx >= 0 && rxIiFOnly(modeledWinIi(ind, ind->ix[ind->idx]))) {   // the copy over the source's window: its own infusion (if any) starts
+        // the copy over the source's window: its own infusion (if any) starts
+        if (ind->idx >= 0 && rxIiFOnly(modeledWinIi(ind, ind->ix[ind->idx]))) {
           InfusionRate[cmt] -= getDoseIndexPlus1(ind, ind->idx);
           break;
         }

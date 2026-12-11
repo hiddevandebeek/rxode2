@@ -43,7 +43,8 @@
 // the ii that marks a modeled start as such a copy: the start's own and, for a steady-state start (its ii is the dosing interval), the ii of its
 // stop, the next record
 #define modeledWinIi(ind, idx) \
-  (getIi(ind, idx) >= 0.0 && (idx) + 1 < (ind)->n_all_times && rxIiFOnly(getIi(ind, (idx) + 1)) ? getIi(ind, (idx) + 1) : getIi(ind, idx))
+  (getIi(ind, idx) >= 0.0 && (idx) + 1 < (ind)->n_all_times && rxIiFOnly(getIi(ind, (idx) + 1)) ? \
+   getIi(ind, (idx) + 1) : getIi(ind, idx))
 
 #define getDoseM1(ind, idx) (idx >= 0 ? ind->dose[idx-1] : ind->extraDoseDose[-2-idx])
 
