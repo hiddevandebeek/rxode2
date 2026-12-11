@@ -53,8 +53,8 @@ static inline void rxAdjCalcLhs(int cSub, double t, double *A, double *lhs) {
 // ni: newind as the forward pass saw it at the dose's record (1 at the subject's
 // first record, else 2).
 // ss2: an ss = 2 dose's (type 10) index into the subject's ss = 2 events.
-// rec, tR, tF, rni: the dose's own record (its sorted position, the data time its alag() is read at, the time its f() is
-// read at, its newind);
+// rec, tR, tF, rni: the dose's own record (its sorted position, the data time its alag() is read at, the time its
+// f() is read at, its newind);
 // tl, tf: the compartment's tlast / tfirst after it (they identify the dose a tlast term moves with).
 struct rk4s_dose { size_t step; int cmt; double amt; int type; double amtF = 0.0;
                    double raw = 0.0, pre = 0.0; int ni = 2; int ss2 = -1;
@@ -70,6 +70,20 @@ struct rk4s_doseBlocks {
   std::vector<double> dF, dlag;   // one len block per dose: read at the dose's own record
   bool haveDf = false, haveLag = false;
   size_t len = 0;
+  // dose d's blocks: f() is read at the time the dose lands, alag() at the data time of its record
+  void one(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, double t, double *A, const rk4s_dose &d,
+           size_t di, int dfOff) {
+    ind->_newind = d.rec >= 0 ? d.rni : (d.ni == 1 ? 1 : 2);
+    if (d.rec >= 0) ind->idx = d.rec;
+    if (haveDf) {
+      calc_lhs(cSub, d.rec >= 0 ? d.tF : t, A, ind->lhs);
+      std::copy(ind->lhs + dfOff, ind->lhs + dfOff + len, dF.begin() + di * len);
+    }
+    if (haveLag) {
+      calc_lhs(cSub, d.rec >= 0 ? d.tR : t, A, ind->lhs);
+      std::copy(ind->lhs + op->adjDlagOff, ind->lhs + op->adjDlagOff + len, dlag.begin() + di * len);
+    }
+  }
   void fill(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, double t,
             double *A, const std::vector<rk4s_dose> &doses, int dfOff, int len_) {
     haveDf = (dfOff >= 0) && !doses.empty();
@@ -80,18 +94,8 @@ struct rk4s_doseBlocks {
     if (haveLag) dlag.assign(doses.size() * len, 0.0);
     const int ni0 = ind->_newind, idx0 = ind->idx;
     for (size_t di = 0; di < doses.size(); ++di) {
-      const rk4s_dose &d = doses[di];
-      if (d.type != 0 && d.type != 5 && d.type != 6 && d.type != 9) continue;
-      ind->_newind = d.rec >= 0 ? d.rni : (d.ni == 1 ? 1 : 2);
-      if (d.rec >= 0) ind->idx = d.rec;
-      if (haveDf) {   // f() is read at the time the dose lands
-        calc_lhs(cSub, d.rec >= 0 ? d.tF : t, A, ind->lhs);
-        std::copy(ind->lhs + dfOff, ind->lhs + dfOff + len, dF.begin() + di * len);
-      }
-      if (haveLag) {   // alag() at the data time of the record
-        calc_lhs(cSub, d.rec >= 0 ? d.tR : t, A, ind->lhs);
-        std::copy(ind->lhs + op->adjDlagOff, ind->lhs + op->adjDlagOff + len, dlag.begin() + di * len);
-      }
+      const int ty = doses[di].type;
+      if (ty == 0 || ty == 5 || ty == 6 || ty == 9) one(cSub, ind, op, t, A, doses[di], di, dfOff);
     }
     ind->_newind = ni0; ind->idx = idx0;
   }
@@ -8289,13 +8293,17 @@ static void rk4sTlastJp(rx_solving_options_ind *ind, int cSub, int eff, int nBas
 }
 
 // The doses recorded since the last stamp are the record i's: keep the record (position, data time, newind) their
-// alag() and f() were read at, and the compartment's tlast / tfirst they left (a lag's dose-history terms find the dose by it)
+// alag() and f() were read at, and the compartment's tlast / tfirst they left (a lag's dose-history terms find the
+// dose by it)
 static void rk4sStampDoses(std::vector<rk4s_dose> &doses, size_t &stamped, const rx_solving_options_ind *ind, int i,
                            double tR, double tF) {
+  const int nb = ind->op ? ind->op->adjNbase : 0;
   for (; stamped < doses.size(); ++stamped) {
     rk4s_dose &d = doses[stamped];
     d.rec = i; d.rni = ind->_newind; d.tR = tR; d.tF = tF;
-    if (ind->tlastS != NULL && d.cmt >= 0 && d.cmt < (ind->op ? ind->op->adjNbase : 0)) { d.tl = ind->tlastS[d.cmt]; d.tf = ind->tfirstS[d.cmt]; }
+    if (ind->tlastS == NULL || d.cmt < 0 || d.cmt >= nb) continue;
+    d.tl = ind->tlastS[d.cmt];
+    d.tf = ind->tfirstS[d.cmt];
   }
 }
 
