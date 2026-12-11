@@ -198,6 +198,9 @@ typedef struct {
   int    adjDx0Off;
   /* liblsoda block solve for forward-sensitivity models (rxControl(lsodaSensBlock=)); appended last */
   int    lsodaSensBlock;
+  /* discrete adjoint: 1 when the model reads the dose history (tad(), tlast(), podo(), ...) and has a modeled alag();
+     appended last */
+  int    adjLagHist;
 } rx_solving_options;
 
 

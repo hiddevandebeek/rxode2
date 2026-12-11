@@ -818,6 +818,13 @@
       }
     }
   }
+  # a model that reads the dose history with a modeled alag(): the backward sweep adds df/dtlast dlag/dp
+  .histRx <- "(^|[^A-Za-z0-9_.])(tad|tafd|tlast|tfirst|dose|podo|dosenum)0?\\s*\\("
+  .histLine <- if (.hasLagAdj && grepl(.histRx, rxode2::rxNorm(rxode2::rxModelVars(object)))) {
+    "rx__adjLagHist__=1"
+  } else {
+    character(0)
+  }
   # dR/dtheta of a per-compartment modeled infusion, as lhs (rx__adjDrate_k_p__),
   # for the infusion forcing quadrature and off-boundary transversality duals.  A
   # rate() cmt emits d(rate)/dtheta; a dur() cmt emits d(1/dur)/dtheta (runtime
@@ -1025,6 +1032,7 @@
       .tauLines,
       .dtauLines,
       .dlagLines,
+      .histLine,
       .drateLines,
       .dx0Lines
     ),

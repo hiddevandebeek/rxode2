@@ -586,6 +586,10 @@
 
 ## Bug fixes
 
+- The one-step adjoint methods (`dop853s`, `ros4s`, `rk4s`, `radauiia5s`, composite) now give exact sensitivities for a
+  model that reads the dose history (`tad()`, `tlast()`, `podo()`, ...) together with an `alag()` that depends on a
+  sensitivity parameter; the refusal is removed.  A lagged dose moves `tlast` by `dlag/dp`, and the lag jump uses the
+  dose history before and after the dose.
 - A steady-state infusion with a fixed duration into a compartment whose `f()` reads `t` or a changing covariate left an
   infusion rate behind after its stop, so the amounts kept drifting: the stop took `f()` at its own time instead of the
   start's (#2285).

@@ -7316,6 +7316,7 @@ static inline void iniRx(rx_solve* rx) {
   op->adjDlagOff = -1;
   op->adjDrateOff = -1;
   op->adjDx0Off = -1;
+  op->adjLagHist = 0;
   op->lsodaSensBlock = 0;
   op->adjSensOff = 0;
   op->hasDelay = 0;
@@ -10254,6 +10255,12 @@ static void rxAdjCountStates(CharacterVector &st, int &nBase, int &nCarry) {
   }
 }
 
+// 1 when the lhs `nm` exists
+static int rxAdjHasLhs(CharacterVector &lhs, const char *nm) {
+  for (int i = 0; i < lhs.size(); ++i) if (strcmp(CHAR(lhs[i]), nm) == 0) return 1;
+  return 0;
+}
+
 // lhs index of the first lhs of each block: fx, fp, df, jp, jy, DDE
 // fxd/tau/dtau, dlag, drate, dx0 (-1: absent)
 static void rxAdjBlockOffsets(CharacterVector &lhs, int *off) {
@@ -10382,6 +10389,7 @@ static int rxode2AdjLayout0(SEXP mv, int method, int *lay, int *why) {
   lay[0] = 1; lay[1] = _nBase; lay[2] = _np;
   for (int k = 0; k < 10; ++k) lay[3 + k] = _off[k];
   lay[13] = _nBase; lay[15] = _off[10];
+  lay[16] = rxAdjHasLhs(_adjLhs, "rx__adjLagHist__");
   // companion-carried blocks: offsets past the lhs (liblsodaadj fills a stand-in buffer from the companion;
   // method 0: a caller that only asks for the layout), adjoint = 2
   return rxAdjVjpCompanion(_npVjp, method, _adjLhs, _nBase, _np, lay, why);
@@ -10401,7 +10409,7 @@ extern "C" void rxAdjLayGet(const rx_solving_options *op, int *lay) {
   const int cur[RXADJ_LAY_N] = {op->adjoint, op->adjNbase, op->adjNp, op->adjFxOff, op->adjFpOff,
                                 op->adjDfOff, op->adjJpOff, op->adjJyOff, op->adjFxdOff, op->adjTauOff,
                                 op->adjDtauOff, op->adjDlagOff, op->adjDrateOff, op->adjSensOff, op->stiff,
-                                op->adjDx0Off};
+                                op->adjDx0Off, op->adjLagHist};
   for (int i = 0; i < RXADJ_LAY_N; ++i) lay[i] = cur[i];
 }
 extern "C" void rxAdjLaySet(rx_solving_options *op, const int *lay) {
@@ -10410,6 +10418,7 @@ extern "C" void rxAdjLaySet(rx_solving_options *op, const int *lay) {
   op->adjFxdOff = lay[8]; op->adjTauOff = lay[9]; op->adjDtauOff = lay[10];
   op->adjDlagOff = lay[11]; op->adjDrateOff = lay[12]; op->adjSensOff = lay[13]; op->stiff = lay[14];
   op->adjDx0Off = lay[15];
+  op->adjLagHist = lay[16] > 0 ? 1 : 0;
 }
 extern "C" int rk4sAdjTlsLaySwap(const rx_solving_options *op, int *lay);
 // Exchange lay (rxode2AdjLayout's format) with op's adjoint layout and method: a

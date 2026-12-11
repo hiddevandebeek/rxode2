@@ -2,7 +2,7 @@
 #define STRICT_R_HEADERS
 // size of the rxode2AdjLayout()/rxode2AdjLayoutSwap() layout array (also for pointer-table users)
 #ifndef RXADJ_LAY_N
-#define RXADJ_LAY_N 16
+#define RXADJ_LAY_N 17
 #endif
 #ifndef __rxode2_H__
 #define __rxode2_H__
