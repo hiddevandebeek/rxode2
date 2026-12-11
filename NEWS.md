@@ -598,6 +598,16 @@
   raw value as the branch weight and computed a different value.  `!=` now
   has a derivative rule, so such a condition (or `x != y`) can be
   differentiated for sensitivities (#2226).
+- Forward event sensitivities of a modeled `f()` now read the covariates the way
+  `f()` itself does, at the time the dose arrives.  With a modeled `alag()` and a
+  covariate that changes between the dose record and the arrival
+  (`f(depot) <- exp(tf + b*WT)`), the derivative of the bioavailability used the
+  record's covariate value, so the sensitivities with respect to the parameters of
+  `f()` were off by the ratio of the two values.  The second- and third-order
+  sensitivities (`calcSens2`, `calcSens3`) read them the same way; with
+  `doseAtRecord`, and for a modeled `rate()`/`dur()` infusion, they read the dose
+  record's, as `f()` does then, and the rows of an `alag()`, `rate()` or `dur()`
+  that reads a covariate keep the dose record's.
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
