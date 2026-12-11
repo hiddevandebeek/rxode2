@@ -35,7 +35,7 @@ rxTest({
       WT = 70 + 1.5 * (.tm - t0)
     )
   }
-  .sv <- function(m, e, p, ...) {
+  .sv <- function(m, e, p, ci = "linear", ...) {
     as.data.frame(rxSolve(
       m,
       p,
@@ -48,7 +48,7 @@ rxTest({
       ssRtol = 1e-12,
       ssAtolSens = 1e-12,
       ssRtolSens = 1e-12,
-      covsInterpolation = "linear",
+      covsInterpolation = ci,
       cores = 1,
       ...
     ))
@@ -95,15 +95,64 @@ rxTest({
     expect_lt(.err(.fs[["t"]], 1, .cases[[1]], doseAtRecord = TRUE), 1e-7)
     expect_lt(.err(.fs[["t"]], 1, .cases[[4]], doseAtRecord = TRUE), 1e-7)
   })
-  test_that("second order: refused with a solve error, never a wrong number", {
+  # the largest relative error of the order-o columns (o = 2: every pair, o = 3: the
+  # diagonal) of central against Richardson differences of the order o - 1 columns
+  .mod3 <- function(f, o) {
+    if (o < 3) {
+      return(.mod(f, o))
+    }
+    rxode2(paste0("f(depot) <- ", f, .body), calcSens = .cs, calcSens2 = .cs, calcSens3 = .cs)
+  }
+  .errHo <- function(f, ss, cc, o, ...) {
+    .e <- .ev(ss, cc[1], cc[2])
+    .q <- .p
+    .q["lg"] <- cc[3]
+    .s <- .sv(.mod3(f, o), .e, .q, ...)
+    .m <- .mod3(f, o - 1)
+    .nm <- function(...) paste0("rx__sens_central_BY_", paste(c(...), collapse = "_BY_"), "__")
+    .idx <- if (o == 2) {
+      expand.grid(a = .cs, b = .cs, stringsAsFactors = FALSE)
+    } else {
+      data.frame(a = .cs, b = .cs, c = .cs, stringsAsFactors = FALSE)
+    }
+    max(vapply(
+      seq_len(nrow(.idx)),
+      function(.i) {
+        .v <- unlist(.idx[.i, ])
+        .base <- .v[-length(.v)]
+        .n <- .v[length(.v)]
+        .get <- function(.x) .x[[.nm(.base)]]
+        .d <- function(h) {
+          .a <- .b <- .q
+          .a[.n] <- .a[.n] + h
+          .b[.n] <- .b[.n] - h
+          (.get(.sv(.m, .e, .a, ...)) - .get(.sv(.m, .e, .b, ...))) / (2 * h)
+        }
+        .r <- (4 * .d(5e-4) - .d(1e-3)) / 3
+        max(abs(.s[[.nm(.v)]] - .r)) / max(abs(.r), 1e-8)
+      },
+      numeric(1)
+    ))
+  }
+  test_that("second order: the lag, f() and ka columns, f() reading t or a covariate, ss = 1 and 2", {
     for (.f in .fs) {
-      .o <- character()
-      .w <- capture_warnings(
-        .o <- capture.output(
-          expect_error(.sv(.mod(.f, 2), .ev(1, 6, 2), .p), "could not solve")
-        )
-      )
-      expect_true(any(grepl("steady-state infusion with a duration from the data", c(.w, .o), fixed = TRUE)))
+      for (.ss in 1:2) {
+        for (.c in .cases) {
+          expect_lt(.errHo(.f, .ss, .c, 2), 1e-7, label = paste(.f, "ss", .ss, paste(.c, collapse = " ")))
+        }
+      }
+    }
+  })
+  test_that("third order: the diagonal columns", {
+    for (.f in .fs) {
+      for (.c in .cases[c(1, 4)]) {
+        expect_lt(.errHo(.f, 1, .c, 3), 1e-7, label = paste(.f, paste(.c, collapse = " ")))
+      }
+    }
+  })
+  test_that("second order with locf and nocb covariates", {
+    for (.ci in c("locf", "nocb")) {
+      expect_lt(.errHo(.fs[["cov"]], 1, .cases[[1]], 2, ci = .ci), 1e-7, label = .ci)
     }
   })
   test_that("the states of a lagged ss data-duration infusion read f()'s covariate at the lagged start", {
