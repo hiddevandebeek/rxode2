@@ -893,9 +893,10 @@ static inline double _esModeledStopAmt(rx_solving_options_ind *ind, int cmt) {
   return ind->curDoseS[cmt];
 }
 
-// The net-zero stop of a tangent copy that a steady-state solve pushed takes back the amount its own start gave.  curDoseS[cmt] holds only the
-// latest start, which is another infusion's when it started while the steady-state infusion was still running, so the raw amount is kept here
-// with the pushed record (its index in the extra-dose pool, time and compartment).
+// The net-zero stop of a tangent copy that a steady-state solve pushed takes back the amount its own start
+// gave.  curDoseS[cmt] holds only the latest start, which is another infusion's when it started while the
+// steady-state infusion was still running, so the raw amount is kept with the pushed record (its index in
+// the extra-dose pool, its time and its compartment).
 struct rxSsNzStopAmt { int idx, cmt; double time, amt; };
 static inline std::vector<rxSsNzStopAmt>& rxSsNzStopAmts() {
   static thread_local std::vector<rxSsNzStopAmt> v;
