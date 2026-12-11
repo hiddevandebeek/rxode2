@@ -619,6 +619,10 @@
   state.  So is one to a compartment that `cp(0)`, `f()` or `indLin()`
   declares, or that a `matExp()` rate constant declares without `cmt()`.  A
   suppressed derivative, `d/dt(cp) ~ ...`, is unchanged.
+- `method = "cvodesadj"` and `method = "abs"` refuse the sensitivities of a model that reads the dose history (`tad()`,
+  `tlast()`, `podo()`, `dosenum()`) when that history changes during the solve (several doses, one dose after the
+  subject's first time, a modeled `alag()`, or doses the model pushes with `bolus()`, `evid_()`, ...): they returned a
+  gradient up to 100 % wrong without a message.
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
