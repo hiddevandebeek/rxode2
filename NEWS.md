@@ -595,8 +595,11 @@
 - The adjoint's eta tangent of a steady-state (`ss = 1`, `ss = 2`) modeled-rate or modeled-duration infusion whose
   bioavailability `f()` moves with an eta was wrong by its full size (a negative tangent rate even stopped the
   solve): the copy over the source's window is now solved with the source's steady state and its stop after the
-  steady state carries the bolus `f(T) A` less what its rate infused.  Infusions shorter than the interval; a
-  longer infusion and the seeded adjoint gradient of such a steady state are not served yet.
+  steady state carries the bolus `f(T) A` less what its rate infused.  The same holds for a steady-state infusion
+  longer than the interval (`dur > ii`, overlapping infusions; also an eta in `rate()` or `dur()` only): the copies
+  of the record are switched on and off in the steady-state periods with the source, and every stop still pending
+  after the steady state (one per overlapping infusion) is pushed with its bolus.  The seeded adjoint gradient of
+  such a steady state is not served yet.
 - A steady-state infusion (`ss = 1`) whose modeled `rate()` or `dur()` reads an
   eta, solved with its sensitivities on more than one thread, could give wrong
   sensitivities that changed from run to run: subjects on different threads
