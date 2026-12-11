@@ -643,6 +643,9 @@
   `rate()`/`dur()` infusion (steady state included), and of its `addl` repeats,
   reads the covariates of the dose record, as a bolus does; it read those at the repeat's own time, or for
   a lagged modeled infusion those of another record.
+- `sigmaUpper` is now used as the upper truncation bound for in-model
+  `simeps()` redraws; it used to be filled from `sigmaLower`, so `simeps()`
+  truncated EPS to the wrong interval (#1865).
 - A steady-state infusion with a fixed duration into a compartment whose `f()` reads `t` or a changing covariate left an
   infusion rate behind after its stop, so the amounts kept drifting: the stop took `f()` at its own time instead of the
   start's (#2285).
