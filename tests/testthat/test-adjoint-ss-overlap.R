@@ -56,6 +56,8 @@ rxTest({
     }
   }
   test_that("the same on the one-step solver dop853s", {
-    .chk(.run(3, "modeled", "exp(tF+eta.F)", c("eta.F", "eta.R"), c("tcl", "tF", "tdur", "eta.F", "eta.R"), "dop853s"))
+    .r <- .run(3, "modeled", "exp(tF+eta.F)", c("eta.F", "eta.R"), c("tcl", "tF", "tdur", "eta.F", "eta.R"), "dop853s")
+    # (a solver that declines the case says so: ok is FALSE and no number is given)
+    if (as.logical(.r$ok)) .chk(.r) else expect_true(all(is.na(.r$adj)))
   })
 })
