@@ -115,11 +115,6 @@
 - `rxS()` folds an `ifelse()` whose two branches are identical, such as
   `ifelse(x > 1, 0, 0)` or `ifelse(x > 1, k, a*b)` with `k <- a*b`, to that
   branch, so derivatives taken from it no longer carry the condition (#2110).
-- `rxS()` folds the indicator blend `c*A + (1-c)*A` that `rxPrune()` writes
-  for an `ifelse()` or `if`/`else` whose branches are equal once loaded into
-  symengine (for example `ifelse(x > 1, k, a*b)` with `k <- a*b`) to `A`, so the
-  Jacobian, sensitivity and estimation models built from it no longer carry
-  the condition (#2110).
 - `method = "ros4"` solves a forward-sensitivity model (`calcSens`, the
   FOCEi inner model) with one LU of the state Jacobian per step instead of
   the dense LU of the whole state + sensitivity system: the sensitivity
@@ -662,6 +657,14 @@
   raw value as the branch weight and computed a different value.  `!=` now
   has a derivative rule, so such a condition (or `x != y`) can be
   differentiated for sensitivities (#2226).
+- `rxPrune()` now writes an `if`/`else` assignment and `ifelse()` as
+  `ifelse(cond, new, old)` instead of the indicator blend
+  `cond*new + (1-cond)*old`, so a `NA`, `NaN` or `Inf` in the branch that is
+  not taken (e.g. `tad()` before the first dose) no longer makes the pruned
+  result, and so the estimation models, `NA` (#2002).  An `else` branch is
+  nested in the `no` slot (`ifelse(c1, old, ifelse(c2, new, old))`), and
+  `rxS()` knows a condition inside its own branches, so an `if`/`else if`/
+  `else` chain whose branches are equal once loaded folds to that branch.
 - Forward event sensitivities of a steady-state dose into a compartment with a
   modeled `alag()` now include the jump of the other states' sensitivities at
   the arrival of the lagged dose when the steady-state dose is not the first
@@ -1242,6 +1245,8 @@
   fits take tiny steps (about 40 times slower than `liblsoda`).
   `rxode2(calcJac = TRUE)` also no longer drops the states that follow an
   `rx__sens_*` state.
+- Symbolic derivatives of `ifelse(cond, yes, no)` are now exact (those of
+  `cond*yes + (1-cond)*no`) instead of a finite difference (#2002).
 
 ### Expression optimization
 - `rxPrune()`/`.rxPrune()` now parenthesize an operand when operator
