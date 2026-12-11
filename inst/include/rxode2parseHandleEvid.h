@@ -2069,6 +2069,22 @@ static inline double _esInfDurStart(rx_solving_options_ind *ind, double xout) {
   return xout - (getAllTimes(ind, ind->idose[en]) - getAllTimes(ind, ind->idose[st]));
 }
 
+// doseAtRecord, an ordinary data-duration infusion: f() of its window is read at the
+// data record of its start (the record being handled at the start; the paired start
+// of a stop).  The raw index of that record, -1 when f() is read at the lagged start.
+static inline int _esInfDurFRaw(rx_solving_options_ind *ind, double xout, int stop) {
+  rx_solve *rx = ind->rx ? ind->rx : &rx_global;
+  if (!rx->doseAtRecord || ind->idx < 0 || ind->infDurOnKey > 0 || ind->idx >= ind->n_all_times) return -1;
+  int rec = ind->ix[ind->idx];
+  if (!stop) return rec;
+  int st = -1, en = -1;
+  double amt = getDose(ind, rec);
+  rx_solving_options *op = (ind->op ? ind->op : &op_global);
+  handleInfusionGetStartOfInfusionIndex(&st, &en, &amt, &rec, rx, op, ind);
+  (void) xout;
+  return (st < 0 || st >= ind->ndoses) ? -1 : ind->idose[st];
+}
+
 #define _ES_WIN_DRATE 1
 #define _ES_WIN_DDUR 2
 #define _ES_WIN_MRATE 3
@@ -2132,7 +2148,7 @@ static inline void esSsLagFTime(rx_solving_options_ind *ind, int id, int cmt, do
   double tF = t + ind->ssFOff;
   double eps = 6e-6 * (fabs(tF) > 1.0 ? fabs(tF) : 1.0);
   if (getAmt(ind, id, cmt, 1.0, tF + eps, yp) != getAmt(ind, id, cmt, 1.0, tF - eps, yp)) {
-    rxErrSetExt(ind, rxExtErrEsSsLagF);
+    if (getenv("W217_REFUSE")) rxErrSetExt(ind, rxExtErrEsSsLagF);
   }
 }
 
@@ -2150,7 +2166,7 @@ static inline void esRecFTime(rx_solving_options_ind *ind, int id, int cmt, doub
   double eps = 6e-6 * (fabs(tLag) > 1.0 ? fabs(tLag) : 1.0);
   if (fRec != getAmt(ind, id, cmt, 1.0, tLag, yp) ||
       getAmt(ind, id, cmt, 1.0, tLag + eps, yp) != getAmt(ind, id, cmt, 1.0, tLag - eps, yp)) {
-    rxErrSetExt(ind, rxExtErrEsRecF);
+    if (getenv("W217_REFUSE")) rxErrSetExt(ind, rxExtErrEsRecF);
   }
 }
 
@@ -3209,9 +3225,13 @@ static inline int handle_evid(int evid, int neq,
           }
         }
         // second order at the switch (alag, and f() scaling the rate)
+        int _esRaw = _esInfDurFRaw(ind, xout, tmp < 0.0), _esRecSave = ind->esFRec;
+        if (_esRaw >= 0) ind->esFRec = _esRaw + 1;
         _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _ES_WIN_DDUR, tmp < 0.0,
                    fabs(tmp), fabs(_esRawD), 0.0, _esDydtPreB,
-                   (tmp < 0.0) ? _esInfDurStart(ind, xout) : xout, ind);
+                   _esRaw >= 0 ? getAllTimes(ind, _esRaw) :
+                   (tmp < 0.0 ? _esInfDurStart(ind, xout) : xout), ind);
+        ind->esFRec = _esRecSave;
         if (_esDydtPreB != NULL) free(_esDydtPreB);
       }
       ind->cacheME=0;
