@@ -115,10 +115,18 @@ static double lsAdjSsIiAt(rx_solving_options_ind *ind, double t) {
     if (isObs(ej) || !isDose(ej) || fabs(ind->timeThread[ind->ix[j]] - t) > 1e-8) continue;
     int w, c, w100, wI, w0; getWh(ej, &w, &c, &w100, &wI, &w0);
     const double ii = getIi(ind, ind->ix[j]);
-    if ((wI == EVIDF_MODEL_RATE_ON || wI == EVIDF_MODEL_DUR_ON) && (w0 == EVID0_SS || w0 == EVID0_SSINF || w0 == EVID0_SS0) &&
+    if ((wI == EVIDF_MODEL_RATE_ON || wI == EVIDF_MODEL_DUR_ON) && (w0 == EVID0_SS || w0 == EVID0_SS2 || w0 == EVID0_SSINF || w0 == EVID0_SS0 || w0 == EVID0_SS20) &&
         ii > 0.0 && !rxIiFOnly(ii) && !rxIiNetZero(ii)) return ii;
   }
   return 0.0;
+}
+
+// a duration of at least ii within 1e-3 ii of a multiple of ii: the stop of an earlier period's infusion lands (almost) on the steady-state
+// start, a segment of nearly no length whose reversal loses its accuracy (about the solve's tolerance over that length)
+static bool lsAdjSsNearMultiple(double dur0, double ii) {
+  if (!(ii > 0.0) || dur0 < ii * (1.0 - 1e-3)) return false;
+  const double q = dur0 / ii;
+  return fabs(q - floor(q + 0.5)) < 1e-3;
 }
 
 // A modeled ss infusion longer than ii: the n = D / ii infusions of the earlier periods still run after the steady state, each
@@ -1456,6 +1464,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
         }
       }
+      if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20) &&
+          lsAdjSsNearMultiple(dur0, getIi(ind, ind->ix[i]))) {
+        rk4sRefuse(op, ind, nBase, np, sensOff,
+                   "a modeled steady-state infusion whose duration is within 1e-3 interval of a multiple of the interval (a stop and a start nearly coincide)");
+        return;
+      }
       if (!cutOff && (_wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20))
         lsAdjSsOverlapWins(LSg, nBase, _cmt, tOn, dur0, getIi(ind, ind->ix[i]), durMult, isDur, amtRaw, amt, R,
                            offRow >= 0 && rxIiNetZero(getIi(ind, offRow)));
@@ -1516,22 +1530,6 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     }
   }
 
-  if (getenv("RXADJ_DBGSEG") != NULL) {
-    for (int i = 0; i < ind->n_all_times; ++i) {
-      const int e = getEvid(ind, ind->ix[i]);
-      if (isObs(e)) continue;
-      Rprintf("DBG ev row %d evid %d t %.6f dose %g ii %g\n", i, e, ind->timeThread[ind->ix[i]], getDose(ind, ind->ix[i]), getIi(ind, ind->ix[i]));
-    }
-    for (size_t sg = 0; sg < LSg.size(); ++sg) {
-      const lsAdjSeg &S = LSg[sg];
-      for (int c = 0; c < nBase; ++c) {
-        auto g = [&](const rxAdjHeapVec &v) { return v.empty() ? 0.0 : v[c]; };
-        if (g(S.infDurMult) != 0.0 || g(S.infDfMult) != 0.0 || g(S.offFac) != 0.0 || g(S.offDfFac) != 0.0 || g(S.stopAmt) != 0.0 || g(S.moveAmt) != 0.0 || g(S.moveW) != 0.0 || g(S.moveCR) != 0.0)
-          Rprintf("DBG seg %zu t0 %.6f c %d ev %zu infDur %g infDf %g off %g offDf %g stopAmt %g stopRaw %g offR %g mvAmt %g mvD0 %g mvCR %g mvW %g mvSrc %g\n", sg, S.t0, c, S.ev.size(),
-                  g(S.infDurMult), g(S.infDfMult), g(S.offFac), g(S.offDfFac), g(S.stopAmt), g(S.stopRaw), g(S.offR), g(S.moveAmt), g(S.moveD0), g(S.moveCR), g(S.moveW), g(S.moveSrc));
-      }
-    }
-  }
   std::vector<double> A(eff, 0.0);
   std::vector<double> Pmat;   // (the self-check's replay)
   std::vector<int> piv;

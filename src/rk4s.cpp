@@ -10010,7 +10010,12 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         // not yet implemented for adjoint (large-duration / full-interval /
         // continuous, flagged _adjSSinfModeled < 0) -- error rather than return
         // silently-wrong sensitivities.  Only periodic modeled (dur<ii) is covered.
-        if (_adjSSinfModeled < 0) {
+        // The one-step methods' overlapping windows of a modeled ss infusion longer than ii are exact without etas in the dose parameters;
+        // with the tangent copies of an eta in f() / rate() / dur() they are not (wrong by percents against central differences), so such a
+        // subject is declined here, as liblsodaadj's reversal covers it.
+        if (_adjSSinfModeled < 0 ||
+            (_adjSSinfModeled > 0 && _adjSSinfKind == 1 && _adjSSinfRate2 != 0.0 &&
+             (!_adjSSinfMembers.empty() || _ssInfLeadNetZero || _ssInfLeadWin))) {
           rxSolverFail(ind); if (ind->rc[0] == 0) ind->rc[0] = -2020; localBadSolve = 1;
         }
         // ss=2 superposition (interior, bolus OR fixed-rate infusion).  Caught
