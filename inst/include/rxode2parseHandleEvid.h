@@ -2637,9 +2637,10 @@ static inline double *_esTlPre(int evid, int neq, double *yp, double xout, int i
   return defer;
 }
 
-// The stop of a window copy of a modeled infusion (an adjoint tangent for an eta in f(); etTran marks it ii <= -2): returns true when
-// it was applied.  tmp is the stop's amount.  Its own infusion (tmp, if it declares rate()) ends, and the stop gives the bolus f(T) amt
-// less what that infusion gave over the window.  A stop pushed by a steady-state solve (ssInfPushStop(), idx < 0) is the bolus alone.
+// The stop of a window copy of a modeled infusion (an adjoint tangent for an eta in f(); etTran marks
+// it ii <= -2): returns true when it was applied.  tmp is the stop's amount.  Its own infusion (tmp,
+// if it declares rate()) ends, and the stop gives the bolus f(T) amt less what that infusion gave over
+// the window.  A stop pushed by a steady-state solve (ssInfPushStop(), idx < 0) is the bolus alone.
 static inline bool modeledWinStop(rx_solving_options_ind *ind, int id, int cmt, double tmp, double xout, double *yp,
                                   double *InfusionRate) {
   if (ind->idx < 0 && ind->wh0 == EVID0_RATEADJ && ind->whI == EVIDF_MODEL_DUR_OFF) {
