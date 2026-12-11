@@ -2502,6 +2502,19 @@ static inline void _esWindow2DDur(int id, double xout, double *yp, double *Infus
   ind->esFRec = recSave;
 }
 
+// _esWindow2 of the switch of an infusion record.  A pushed steady-state window of a fixed
+// duration reads f() as its lagged start did, so the tables carry the lag through
+// f(t + lag) (rxEsFArrive), unless doseAtRecord.
+static inline void _esWindow2Pushed(int id, double xout, double *yp, double *InfusionRate,
+                                    int cmt, int neq, int kind, double tmp, double a, double af,
+                                    double *pre, double tF, rx_solving_options_ind *ind, int mine) {
+  int whISave = ind->whI;
+  rx_solve *rx = ind->rx ? ind->rx : &rx_global;
+  if (mine && kind == _ES_WIN_DDUR && ind->idx < 0 && !rx->doseAtRecord) ind->whI = EVIDF_INF_DUR;
+  _esWindow2(id, xout, yp, InfusionRate, cmt, neq, kind, tmp < 0.0, fabs(tmp), a, af, pre, tF, ind);
+  ind->whI = whISave;
+}
+
 // Captures the state needed for `_esWindow2()`'s Leibniz
 // term, BEFORE an infusion-boundary event mutates InfusionRate/yp: for ODE
 // models, dS^p_./dt via dydtEs(); for matExp models (dydtEs is a no-op
@@ -3413,16 +3426,8 @@ static inline int handle_evid(int evid, int neq,
       }
       if (_esMine) _esSSStore();
       // second order at the switch (alag, and f() moving the stop)
-      {
-        // a pushed ss window of a fixed duration reads f() as its lagged start did, so the
-        // tables carry the lag through f(t + lag) (rxEsFArrive), unless doseAtRecord
-        int whISave = ind->whI;
-        rx_solve *rxW = ind->rx ? ind->rx : &rx_global;
-        if (_esMine && _esWinK == _ES_WIN_DDUR && ind->idx < 0 && !rxW->doseAtRecord) ind->whI = EVIDF_INF_DUR;
-        _esWindow2(id, xout, yp, InfusionRate, cmt, neq, _esWinK, tmp < 0.0,
-                   fabs(tmp), _esWinA, _esWinAf, _esDydtPreB, _esTF, ind);
-        ind->whI = whISave;
-      }
+      _esWindow2Pushed(id, xout, yp, InfusionRate, cmt, neq, _esWinK, tmp, _esWinA, _esWinAf,
+                       _esDydtPreB, _esTF, ind, _esMine);
       ind->esFRec = 0;
       if (_esDydtPreB != NULL) free(_esDydtPreB);
       }
