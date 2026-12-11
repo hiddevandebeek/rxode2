@@ -37,7 +37,15 @@ rxTest({
     for (.x in c("tad0(depot)", "tlast0(depot)", "podo0(depot)")) {
       .ref <- .fd(.txt(.x), .ev3, .p)
       for (.m in c("dop853s", "ros4s", "rk4s", "radauiia5s")) {
-        .a <- rxSolveAdjointRk4(.txt(.x), .ev3, params = .p, calcSens = names(.p), method = .m, atol = 1e-12, rtol = 1e-12)
+        .a <- rxSolveAdjointRk4(
+          .txt(.x),
+          .ev3,
+          params = .p,
+          calcSens = names(.p),
+          method = .m,
+          atol = 1e-12,
+          rtol = 1e-12
+        )
         for (.n in names(.ref)) {
           expect_equal(.a[[.n]], .ref[[.n]], tolerance = 1e-4, info = paste(.m, .x, .n))
         }

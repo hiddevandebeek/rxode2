@@ -8164,6 +8164,15 @@ static void rk4sModelF(rx_solving_options_ind *ind, int cSub, int eff, int nb, d
 // t_dose + lag(p), so its tlast / tfirst move by dlag_c/dp.  Adds df/dtlast_c dlag_c/dp to F_p (df/dtlast_c: a central
 // difference of the right-hand side in the dose history of compartment c, as the record of the step has it).
 static thread_local bool rk4sTlSkip = false;   // rksFtJac adds the t-derivative of the tlast term itself
+// move the dose history of compartment c (and the plain tlast / tfirst when it is that compartment's) by sh
+static void rk4sShiftTlast(rx_solving_options_ind *ind, int c, double sh) {
+  if (ind->tlast == ind->tlastS[c]) ind->tlast += sh;
+  if (ind->tfirst == ind->tfirstS[c]) ind->tfirst += sh;
+  ind->tlastS[c] += sh; ind->tfirstS[c] += sh;
+}
+static void rk4sRestoreTlast(rx_solving_options_ind *ind, int c, double tl, double tf, double tlc, double tfc) {
+  ind->tlast = tl; ind->tfirst = tf; ind->tlastS[c] = tlc; ind->tfirstS[c] = tfc;
+}
 // out[q * np + p] += d(eval)_q / d(tlast_c) dlag[c * np + p] (eval fills `len` values at the current dose history):
 // a Richardson central difference (4 D(d/2) - D(d)) / 3, O(d^4), in the dose history of each lagged compartment
 template <class Eval>
@@ -8180,12 +8189,9 @@ static void rk4sTlastDiff(rx_solving_options_ind *ind, int nBase, int np, double
     for (int lv = 0; lv < 2; ++lv) {
       const double d = lv == 0 ? d0 : 0.5 * d0;
       for (int sg = 0; sg < 2; ++sg) {
-        const double sh = sg == 0 ? d : -d;
-        if (tl == tlc) ind->tlast += sh;
-        if (tf == tfc) ind->tfirst += sh;
-        ind->tlastS[c] += sh; ind->tfirstS[c] += sh;
+        rk4sShiftTlast(ind, c, sg == 0 ? d : -d);
         eval(sg == 0 ? fP.data() : fM.data());
-        ind->tlast = tl; ind->tfirst = tf; ind->tlastS[c] = tlc; ind->tfirstS[c] = tfc;
+        rk4sRestoreTlast(ind, c, tl, tf, tlc, tfc);
       }
       for (size_t i = 0; i < len; ++i) g[i] += (lv == 0 ? -1.0 : 4.0) / 3.0 * (fP[i] - fM[i]) / (2.0 * d);
     }
@@ -8199,6 +8205,13 @@ static void rk4sTlastFp(rx_solving_options_ind *ind, int cSub, int eff, int nBas
   rxAdjVec y, dy;
   rk4sTlastDiff(ind, nBase, np, t, dlag, (size_t)nBase,
                 [&](double *o) { rk4sModelF(ind, cSub, eff, nBase, t, a, o, y, dy); }, fp);
+}
+// F_p's dose-history term at the lhs just evaluated (dlag read from it), for a model that reads the dose history
+static void rk4sTlastFpLhs(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np, double t, const double *a,
+                           double *fp) {
+  if (ind->op == NULL || ind->op->adjDlagOff < 0 || !ind->op->adjLagHist || rk4sTlSkip) return;
+  rxAdjVec dl(ind->lhs + ind->op->adjDlagOff, ind->lhs + ind->op->adjDlagOff + (size_t)nBase * np);
+  rk4sTlastFp(ind, cSub, eff, nBase, np, t, a, dl.data(), fp);
 }
 // the same for the frozen Jacobian J = F_X(y_start) of a Rosenbrock step: Jp[(i * nBase + j) * np + p]
 static void rk4sTlastJp(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np, double t, const double *a,
@@ -8216,12 +8229,17 @@ static void rk4sTlastJp(rx_solving_options_ind *ind, int cSub, int eff, int nBas
   calc_lhs(cSub, t, Ascr.data(), ind->lhs);   // the caller reads the other blocks of this evaluation
 }
 
+// the record state the lag jump evaluates with: only a model that reads the dose history needs it
+static const rk4s_rec *rk4sLagRec(const rk4s_rec *rec, const rx_solving_options_ind *ind) {
+  return ind->op->adjLagHist ? rec : NULL;
+}
 // f(x-) - f(x+) per lagged bolus (doses x nBase, NaN row when unavailable): x+ the
 // stage-0 state of its step (the step's only event), x- = x+ - F*amt e_c
 template <class Stage0>
 static rxAdjVec rk4sLagDf(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np,
                           const std::vector<rk4s_dose> &doses, const double *dlag, size_t nStep,
-                          const std::vector<double> &t0, Stage0 stage0, const rk4s_rec *rec = NULL) {
+                          const std::vector<double> &t0, Stage0 stage0, const rk4s_rec *rec0 = NULL) {
+  const rk4s_rec *rec = rk4sLagRec(rec0, ind);
   rxAdjVec r;
   if (dlag == NULL || _rxAdjLagDydt == NULL || doses.empty()) return r;
   rxAdjAssign(r, doses.size() * (size_t)nBase, R_NaN);
@@ -8260,10 +8278,7 @@ static inline void rk4s_eval_jac(int cSub, double t, const double *a, int nBase,
   calc_lhs(cSub, t, Ascratch, ind->lhs);
   for (int i = 0; i < nBase * nBase; ++i) fx[i] = ind->lhs[fxOff + i];
   for (int i = 0; i < nBase * np; ++i)  fp[i] = ind->lhs[fpOff + i];
-  if (sc.act && ind->op != NULL && ind->op->adjDlagOff >= 0 && ind->op->adjLagHist && !rk4sTlSkip) {   // a modeled lag moves the dose history
-    rxAdjVec dl(ind->lhs + ind->op->adjDlagOff, ind->lhs + ind->op->adjDlagOff + (size_t)nBase * np);
-    rk4sTlastFp(ind, cSub, eff, nBase, np, t, a, dl.data(), fp);
-  }
+  if (sc.act) rk4sTlastFpLhs(ind, cSub, eff, nBase, np, t, a, fp);   // a modeled lag moves the dose history
   // a switched-off compartment has d/dt = 0 (and is read as 0): its rows are zero
   if (sc.off != NULL) for (int i = 0; i < nBase && i < sc.nb; ++i) if (sc.off[i] == 0.0) {
     for (int j = 0; j < nBase; ++j) fx[i * nBase + j] = 0.0;
@@ -8275,8 +8290,9 @@ static inline void rk4s_eval_jac(int cSub, double t, const double *a, int nBase,
 // difference; the one-sided 1e-8 steps above would amplify its rounding)
 static void rksFtTlast(int cSub, double t0, const double *y0, int nBase, int np, double *Ascratch, int eff,
                        rx_solving_options_ind *ind, double *ftp, const rk4s_rec *cx, size_t cxn) {
+  if (ind->op == NULL || ind->op->adjDlagOff < 0 || !ind->op->adjLagHist) return;
   rk4sCtxScope sc(cx, cxn, ind);
-  if (!sc.act || ind->op == NULL || ind->op->adjDlagOff < 0 || !ind->op->adjLagHist) return;
+  if (!sc.act) return;
   for (int i = 0; i < eff; ++i) Ascratch[i] = i < nBase ? y0[i] : 0.0;
   calc_lhs(cSub, t0, Ascratch, ind->lhs);
   const size_t len = (size_t)nBase * np;
@@ -9042,6 +9058,34 @@ struct rk4sSsIc {
 #include "adjSeed.h"
 #include "adjEvRec.h"
 
+// The state a Radau step started from: y_n = u_1 - h sum_j A_1j f(u_j) (the record keeps the stage states only).
+static const double *rk4sRadauStart(rx_solving_options_ind *ind, int cSub, int eff, const rk4s_rec &rec,
+                                    const rksTableau &T, size_t n, int nBase, std::vector<double> &out) {
+  const int s = T.s; const double h = rec.h[n];
+  rxAdjVec fj(nBase), y, dy;
+  rxAdjCovStepScope cs(rec.t0[n], h);
+  rk4sCtxScope sc(&rec, n, ind);
+  for (int c = 0; c < nBase; ++c) out[c] = rec.a[(n * s) * nBase + c];
+  for (int j = 0; j < s; ++j) {
+    rk4sModelF(ind, cSub, eff, nBase, rec.t0[n] + T.c[j] * h, &rec.a[(n * s + j) * nBase], fj.data(), y, dy);
+    for (int c = 0; c < nBase; ++c) out[c] -= h * T.A[j] * fj[c];
+  }
+  return out.data();
+}
+static const double *rk4sPtr(const rxAdjVec &v) { return v.empty() ? NULL : v.data(); }
+// f(x-) - f(x+) of the lagged boluses of a stiff record: the step's start state is stage 0 of a Rosenbrock or
+// explicit step (s stages; s = 0: the composite's own offsets), and is rebuilt from the stages of a Radau step (T)
+static rxAdjVec rk4sLagDfStiff(rx_solving_options_ind *ind, int cSub, int eff, int nBase, int np,
+                               const std::vector<rk4s_dose> &doses, const double *dlag, const rk4s_rec &rec, int s,
+                               const rksTableau *T = NULL) {
+  if (!ind->op->adjLagHist) return rxAdjVec();
+  std::vector<double> buf(nBase);
+  auto st = [&](size_t n) -> const double * {
+    if (T != NULL) return rk4sRadauStart(ind, cSub, eff, rec, *T, n, nBase, buf);
+    return &rec.a[s > 0 ? (n * s) * nBase : rec.aOff[n]];
+  };
+  return rk4sLagDf(ind, cSub, eff, nBase, np, doses, dlag, rec.nStep(), rec.t0, st, &rec);
+}
 static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                               int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                               int fxOff, int fpOff, int dfOff, int sensOff,
@@ -9086,9 +9130,8 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, nBase*np);
-  rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, nBase, np, doses, db.lag(), nStep, rec.t0,
-                              [&](size_t n) { return &rec.a[(n * s) * nBase]; }, &rec);
-  const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
+  rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, nBase, np, doses, db.lag(), rec, s);
+  const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
   rk4sIniDx0(op, ind, cSub, rec.t0.empty() ? 0.0 : rec.t0[0], eff, nBase, np, dx0V);
   const double *dx0P = dx0V.empty() ? NULL : dx0V.data();
@@ -9151,20 +9194,6 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
 // stages).  Per step: rebuild M_{ij} = delta_ij I - h A_ij J(u_i), factor; the
 // transpose solves M^T z = h b (x) lam (coupled (s*n)x(s*n)), then
 // ybar = lam + sum_i J(u_i)^T z_i and mu += sum_i F_p(u_i)^T z_i.
-// The state a Radau step started from: y_n = u_1 - h sum_j A_1j f(u_j) (the record keeps the stage states only).
-static const double *rk4sRadauStart(rx_solving_options_ind *ind, int cSub, int eff, const rk4s_rec &rec,
-                                    const rksTableau &T, size_t n, int nBase, std::vector<double> &out) {
-  const int s = T.s; const double h = rec.h[n];
-  rxAdjVec fj(nBase), y, dy;
-  rxAdjCovStepScope cs(rec.t0[n], h);
-  rk4sCtxScope sc(&rec, n, ind);
-  for (int c = 0; c < nBase; ++c) out[c] = rec.a[(n * s) * nBase + c];
-  for (int j = 0; j < s; ++j) {
-    rk4sModelF(ind, cSub, eff, nBase, rec.t0[n] + T.c[j] * h, &rec.a[(n * s + j) * nBase], fj.data(), y, dy);
-    for (int c = 0; c < nBase; ++c) out[c] -= h * T.A[j] * fj[c];
-  }
-  return out.data();
-}
 static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                                 int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                                 int fxOff, int fpOff, int dfOff, int sensOff,
@@ -9193,9 +9222,8 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
-  std::vector<double> startBuf(n);
-  rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, n, np, doses, db.lag(), nStep, rec.t0, [&](size_t nn) { return rk4sRadauStart(ind, cSub, eff, rec, T, nn, n, startBuf); }, &rec);
-  const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
+  rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, n, np, doses, db.lag(), rec, T.s, &T);
+  const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
   rk4sIniDx0(op, ind, cSub, rec.t0.empty() ? 0.0 : rec.t0[0], eff, n, np, dx0V);
   const double *dx0P = dx0V.empty() ? NULL : dx0V.data();
@@ -9277,8 +9305,8 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
-  rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, n, np, doses, db.lag(), nStep, rec.t0, [&](size_t nn) { return &rec.a[rec.aOff[nn]]; }, &rec);
-  const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
+  rxAdjVec lagDfV = rk4sLagDfStiff(ind, cSub, eff, n, np, doses, db.lag(), rec, 0);
+  const double *lagDf = rk4sPtr(lagDfV);
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
   rk4sIniDx0(op, ind, cSub, rec.t0.empty() ? 0.0 : rec.t0[0], eff, n, np, dx0V);
   const double *dx0P = dx0V.empty() ? NULL : dx0V.data();
