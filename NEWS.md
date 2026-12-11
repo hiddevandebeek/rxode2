@@ -1006,6 +1006,11 @@
   A hand-encoded classic modeled stop that sorts before its start (an `amt=0` stop, or
   `tieOrder="data"` with the stop listed first) is now paired with it as well, instead
   of warning that the start has no end record.
+- Split directives no longer turn a requested infusion into a bolus
+  silently: a split copy that stays a bolus in a compartment with `dur()`/
+  `rate()`, a mixed directive whose infusion target has neither, and a split
+  copy of a `rate=-1`/`-2` record into a compartment without the matching
+  `rate()`/`dur()` now warn (`checkModeledRateDur=FALSE` silences) (#1668).
 - A negative `addl` or `ss` in event data or in `et()` is now an error (naming
   the id and row for data); before it was silently treated as no additional
   doses or as a non-steady-state dose (#1792).
