@@ -4,6 +4,12 @@
 
 - `rxOptExpr()` is faster with the same result: the last pass, which shares nothing, stops at once, and each statement is
   parsed once for counting and rewriting instead of twice (a 381 KB model 11.6 to 10.0 s, small models 15 to 40 % less).
+- `rxControl(band=)` gives the stiff solvers a banded Jacobian.  The default
+  `"auto"` takes the band from the model's state dependencies and uses it for
+  models of at least 20 states with a narrow band, such as method-of-lines
+  PDEs: `method = "liblsoda"` (the default), `"lsoda"`, `"bdf"` and `"cvode"`
+  then difference the Jacobian in `ml + mu + 1` right-hand side calls and
+  factor it as a band matrix (#1860).
 - `rxControl(lsodaSensBlock = TRUE)` (default `FALSE`, no change to existing
   solves) lets `method = "liblsoda"` solve a forward-sensitivity model with a
   block iteration matrix: one `n` x `n` finite-difference Jacobian and LU of the
