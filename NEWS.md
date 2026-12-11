@@ -590,6 +590,11 @@
   model that reads the dose history (`tad()`, `tlast()`, `podo()`, ...) together with an `alag()` that depends on a
   sensitivity parameter; the refusal is removed.  A lagged dose moves `tlast` by `dlag/dp`, and the lag jump uses the
   dose history before and after the dose.
+- The one-step adjoint methods read a modeled `alag()` and `f()` at each dose's own record (its time and covariates, as the
+  solve reads them) instead of once at the first record: a lag that changes between doses (a time-varying covariate, `t`,
+  addl repeats, a lag that reorders two doses) no longer gives sensitivities that are off by tens of percent.  The `tlast`
+  / `tfirst` terms of a model that reads the dose history move with the lag of the dose that set them.  Constant lags give
+  the same values as before.
 - A steady-state infusion with a fixed duration into a compartment whose `f()` reads `t` or a changing covariate left an
   infusion rate behind after its stop, so the amounts kept drifting: the stop took `f()` at its own time instead of the
   start's (#2285).
