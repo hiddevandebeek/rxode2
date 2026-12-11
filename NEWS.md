@@ -1238,6 +1238,9 @@
   under `cores > 1` it could remove that subject's dose at `t = 0` (the
   concentration was then 0 throughout), and on one core it changed that
   record's state in the output.
+- With `addDosing = TRUE, subsetNonmem = TRUE`, the `mtime()`, infusion-off
+  and zero-dose rows the output hides now advance `newind`, so `newind` (and
+  any lhs that reads it) matches the full table and the solve (#1665).
 - While the solver integrates, an `addl` repeat without covariate values of
   its own is now interpolated across, as a record pushed while solving is.  At
   the repeat's exact time a linear covariate read the previous record's value,
