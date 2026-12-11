@@ -37,11 +37,12 @@
 // less what its own rate() (if declared) infused over the source's window
 #define rxIiNetZero(ii) ((ii) < 0.0 && (ii) > -1.5)
 #define rxIiFOnly(ii) ((ii) <= -1.5)
-// ... the mark is -(source + 1), minus another 1000 when the copy also declares rate() (an infusion of its own over the source's window)
+// ... the mark is -(source + 1), minus another 1000 when the copy also declares rate() (an infusion of its own over the
+// source's window)
 #define rxIiSrc(ii) (((int)(-(ii) + 0.5) % 1000) - 2)
 #define rxIiHasRate(ii) (-(ii) >= 999.5)
-// the ii that marks a modeled start as such a copy: the start's own and, for a steady-state start (its ii is the dosing interval), the ii of its
-// stop, the next record
+// the ii that marks a modeled start as such a copy: the start's own and, for a steady-state start (its ii is the dosing
+// interval), the ii of its stop, the next record
 #define modeledWinIi(ind, idx) \
   (getIi(ind, idx) >= 0.0 && (idx) + 1 < (ind)->n_all_times && rxIiFOnly(getIi(ind, (idx) + 1)) ? \
    getIi(ind, (idx) + 1) : getIi(ind, idx))

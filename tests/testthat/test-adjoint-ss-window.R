@@ -56,7 +56,13 @@ rxTest({
   }
   .p0 <- c(tcl = -1, tv = 1, tF = -0.3, trate = log(40), tdur = 0.2, eta.F = 0.2, eta.R = 0.15, vm = 20, km = 20)
   .obs <- c(0.35, 0.7, 1.4, 2.2, 4.3, 6.1, 8.3, 11.9, 13.1, 25.7)
-  .case <- function(w, ss, eqs, f, r, dirs) {
+  # the infusion's duration D of a case (rate(): F amt / R, dur(): D)
+  .dur <- function(w, f, r, p) {
+    .e <- as.list(p)
+    if (w == "rate") eval(parse(text = f), .e) * 100 / eval(parse(text = r), .e) else eval(parse(text = r), .e)
+  }
+  # ratios: the interdose interval is D / ratio; NULL keeps ii = 12 (an infusion shorter than ii)
+  .case <- function(w, ss, eqs, f, r, dirs, ratios = NULL, p = .p0) {
     .base <- .mk(w, eqs, f, r)
     .mj <- rxode2(.base, calcSens = dirs)
     .l <- strsplit(rxNorm(.mj), "\n", fixed = TRUE)[[1]]
@@ -66,18 +72,22 @@ rxTest({
     expect_null(.h$why)
     .m <- rxode2(paste(c(.h$lines, .base, .l), collapse = "\n"))
     .rate <- if (w == "rate") -1 else -2
-    .ev <- et(amt = 100, cmt = "cent", rate = .rate, ii = 12, ss = ss) |> et(.obs)
-    .a <- as.data.frame(do.call(rxSolve, c(list(.m, .p0, .ev), .tol)))
-    .b <- as.data.frame(do.call(rxSolve, c(list(.mj, .p0, .ev), .tol)))
-    # the primary state is the model's own
-    expect_equal(.a$cent, .b$cent, tolerance = 1e-8)
-    for (.k in dirs) {
-      expect_equal(
-        .a[[.tan("cent", .k)]],
-        .b[[paste0("rx__sens_cent_BY_", .k, "__")]],
-        tolerance = 1e-8,
-        info = paste(w, "ss =", ss, .k)
-      )
+    .D <- .dur(w, f, r, p)
+    for (.ratio in if (is.null(ratios)) NA_real_ else ratios) {
+      .ii <- if (is.na(.ratio)) 12 else unname(.D / .ratio)
+      .ev <- et(amt = 100, cmt = "cent", rate = .rate, ii = .ii, ss = ss) |> et(.obs)
+      .a <- as.data.frame(do.call(rxSolve, c(list(.m, p, .ev), .tol)))
+      .b <- as.data.frame(do.call(rxSolve, c(list(.mj, p, .ev), .tol)))
+      # the primary state is the model's own
+      expect_equal(.a$cent, .b$cent, tolerance = 1e-8)
+      for (.k in dirs) {
+        expect_equal(
+          .a[[.tan("cent", .k)]],
+          .b[[paste0("rx__sens_cent_BY_", .k, "__")]],
+          tolerance = 1e-8,
+          info = paste(w, "ss =", ss, .k, "D / ii =", .ratio)
+        )
+      }
     }
   }
   for (.w in c("rate", "dur")) {
@@ -95,6 +105,28 @@ rxTest({
         .case(.w, .ss, .lin, "exp(tF)", .rr[1], "eta.R")
         .case(.w, .ss, .mm, "exp(tF+eta.F)", .rr[1], c("eta.F", "eta.R"))
         .case(.w, .ss, .mm, "exp(tF+eta.F)", .rr[2], "eta.F")
+      })
+    }
+  }
+
+  # an infusion longer than ii: several infusions overlap at steady state (D = 1.5 ii, 3.2 ii and exactly 2 ii)
+  .pM <- .p0
+  .pM["vm"] <- 1000
+  for (.w in c("rate", "dur")) {
+    for (.ss in 1:2) {
+      test_that(paste("ss tangent of a window copy, infusion longer than ii:", .w, "ss =", .ss), {
+        .rr <- if (.w == "rate") {
+          c("exp(trate+eta.R)", "exp(trate)", "exp(trate+eta.F)")
+        } else {
+          c("exp(tdur+eta.R)", "exp(tdur)", "exp(tdur+eta.F)")
+        }
+        .rt <- c(1.5, 3.2, 2)
+        .case(.w, .ss, .lin, "exp(tF+eta.F)", .rr[1], c("eta.F", "eta.R"), .rt)
+        .case(.w, .ss, .lin, "exp(tF+eta.F)", .rr[2], "eta.F", .rt)
+        .case(.w, .ss, .lin, "exp(tF+eta.F)", .rr[3], "eta.F", .rt)
+        .case(.w, .ss, .lin, "exp(tF)", .rr[1], "eta.R", .rt)
+        .case(.w, .ss, .mm, "exp(tF+eta.F)", .rr[1], c("eta.F", "eta.R"), .rt, .pM)
+        .case(.w, .ss, .mm, "exp(tF)", .rr[1], "eta.R", .rt, .pM)
       })
     }
   }

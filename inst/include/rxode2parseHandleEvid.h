@@ -2637,6 +2637,25 @@ static inline double *_esTlPre(int evid, int neq, double *yp, double xout, int i
   return defer;
 }
 
+// The stop of a window copy of a modeled infusion (an adjoint tangent for an eta in f(); etTran marks
+// it ii <= -2): returns true when it was applied.  tmp is the stop's amount.  Its own infusion (tmp,
+// if it declares rate()) ends, and the stop gives the bolus f(T) amt less what that infusion gave over
+// the window.  A stop pushed by a steady-state solve (ssInfPushStop(), idx < 0) is the bolus alone.
+static inline bool modeledWinStop(rx_solving_options_ind *ind, int id, int cmt, double tmp, double xout, double *yp,
+                                  double *InfusionRate) {
+  if (ind->idx < 0 && ind->wh0 == EVID0_RATEADJ && ind->whI == EVIDF_MODEL_DUR_OFF) {
+    yp[cmt] += tmp;
+  } else if (ind->idx >= 0 && rxIiFOnly(getIi(ind, ind->ix[ind->idx]))) {
+    double win = xout - ind->timeThread[ind->ix[ind->idx] - 1];
+    InfusionRate[cmt] += tmp;
+    yp[cmt] += getAmt(ind, id, cmt, _esModeledStopAmt(ind, cmt), xout, yp) + tmp * win;
+  } else {
+    return false;
+  }
+  ind->cacheME = 0;
+  return true;
+}
+
 static inline int handle_evid(int evid, int neq,
                               int *BadDose,
                               double *InfusionRate,
@@ -2854,21 +2873,7 @@ static inline int handle_evid(int evid, int neq,
       // Probably should throw an error if the infusion rate is on still.
       // ind->curDose and ind->curDoseS[cmt] are handled when the modeled item is turned on.
       tmp = getDoseIndex(ind, ind->idx);
-      if (ind->idx >= 0 && rxIiFOnly(getIi(ind, ind->ix[ind->idx]))) {
-        // the copy of a modeled infusion that stops with the source's window (an adjoint tangent for an eta in f(); etTran marks it ii <= -2): its
-        // own infusion (tmp, if it declares rate()) ends, and the stop gives the bolus f(T) amt less what that infusion gave over the window
-        double _win = xout - ind->timeThread[ind->ix[ind->idx] - 1];
-        InfusionRate[cmt] += tmp;
-        yp[cmt] += getAmt(ind, id, cmt, _esModeledStopAmt(ind, cmt), xout, yp) + tmp * _win;
-        ind->cacheME = 0;
-        break;
-      }
-      if (ind->idx < 0 && ind->wh0 == EVID0_RATEADJ && ind->whI == EVIDF_MODEL_DUR_OFF) {
-        // the bolus of a window copy's stop pushed by a steady-state solve (ssInfPushStop()): tmp is the amount
-        yp[cmt] += tmp;
-        ind->cacheME = 0;
-        break;
-      }
+      if (modeledWinStop(ind, id, cmt, tmp, xout, yp, InfusionRate)) break;
       if (tmp == 0.0) break;
       {
       double *_esDydtPreB2 = _esInfusionDydtPre(id, xout, yp, neq, InfusionRate);
