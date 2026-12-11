@@ -110,7 +110,8 @@ rxTest({
   }
 
   # an infusion longer than ii: several infusions overlap at steady state (D = 1.5 ii, 3.2 ii and exactly 2 ii)
-  .pM <- replace(.p0, "vm", 200)
+  .pM <- .p0
+  .pM["vm"] <- 1000
   for (.w in c("rate", "dur")) {
     for (.ss in 1:2) {
       test_that(paste("ss tangent of a window copy, infusion longer than ii:", .w, "ss =", .ss), {
