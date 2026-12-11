@@ -654,6 +654,17 @@
   (`cmt(time)`, `d/dt(time)` or `time(0) = d0`, also in an ODE model, and
   `indLin(time)`, `k_depot_time` or `k_depot_id`) is refused instead of
   crashing R.
+- `rxOptExpr()` optimized a chunk in a `mirai` daemon with every
+  common-subexpression pass instead of the one a chunk gets serially, so the
+  parallel and serial routes returned different models (#1887).
+- `rxOptExpr()` stopped chunking a model whose chunks call user functions when
+  it optimized them in `mirai` daemons, which did not know them.  The daemons
+  now register the caller's `rxFun()` functions, and a chunk calling an R user
+  function is optimized in the calling session (#1887).
+- Out-of-memory `rxSolve(file=, parallel=)` stopped in every `mirai` daemon for
+  a model that calls an R user function.  The parent now registers the
+  functions the serial solve calls once in each daemon, with the global
+  objects a globally defined one names (#1887).
 - Slot 121 of the function-pointer table (`.rxode2ptrs()`) is `rxode2IndLinCmtIni`, the accessor of a subject's initial `linCmt()` amounts that `rxode2lincmt` reads by that number. The seeded-adjoint setter `rxode2AdjSeedSet` had been put there, so a `linCmt()` solve called it with the subject pointer: the initial amounts read back were wrong and a bogus seed callback stayed registered. `rxode2AdjSeedSet` is now slot 134.
 - The one-step adjoint methods (`rk4s`, `ros4s`, `radauiia5s`, `dop853s`, the
   composite) gave a subject's second `ss = 2` dose the first dose's
