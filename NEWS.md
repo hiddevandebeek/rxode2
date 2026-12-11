@@ -646,6 +646,10 @@
 - `sigmaUpper` is now used as the upper truncation bound for in-model
   `simeps()` redraws; it used to be filled from `sigmaLower`, so `simeps()`
   truncated EPS to the wrong interval (#1865).
+- The chunked solve's up-front manifest check now opens an existing manifest
+  the way it is finally written (truncated), so an append-only (`chattr +a`)
+  manifest is refused before any chunk is solved; the manifest's contents
+  are left unchanged by the check (#2000).
 - A steady-state infusion with a fixed duration into a compartment whose `f()` reads `t` or a changing covariate left an
   infusion rate behind after its stop, so the amounts kept drifting: the stop took `f()` at its own time instead of the
   start's (#2285).
