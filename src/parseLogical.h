@@ -79,28 +79,33 @@ static inline int isSkipChild(nodeInfo ni, const char *name, int i) {
     isSkipChildStatement(ni, name, i);
 }
 
-static inline int handleIfElse(nodeInfo ni, char *name, int i) {
-  if (nodeHas(ifelse)){
-    if (i == 0){
-      return 1;
-    } else if (i == 1){
-      aAppendN("((", 2);
-      sAppendN(&sbt,"ifelse(", 7);
-      return 1;
-    } else if (i == 3){
-      aAppendN(") ? (", 5);
-      sAppendN(&sbt,",", 1);
-      return 1;
-    } else if (i == 5){
-      aAppendN(") : (", 5);
-      sAppendN(&sbt,",", 1);
-      return 1;
-    } else if (i == 7){
-      aAppendN("))", 2);
-      sAppendN(&sbt,")", 1);
+// does the text of the node call linCmt(), linCmtA() or linCmtB()?
+static inline int nodeCallsLinCmt(D_ParseNode *pn) {
+  for (const char *c = pn->start_loc.s; c < pn->end; c++) {
+    if (!strncmp(c, "linCmt", 6) && (c[6] == '(' || ((c[6] == 'A' || c[6] == 'B') && c[7] == '('))) {
       return 1;
     }
   }
+  return 0;
+}
+
+// ifelse(c, a, b) is written as a ?: so that only the selected branch is
+// evaluated (a NA in the other one does not leak, #2002).  A linCmt() row solve
+// advances the linCmt() amounts, so it has to run on every row, not only where
+// its branch is taken: such an ifelse() is written as a function call, which
+// evaluates both branches.
+static inline int handleIfElseExpr(int i, D_ParseNode *pn) {
+  static const char *const tern[8] = {"", "((", "", ") ? (", "", ") : (", "", "))"};
+  static const char *const fun[8] = {"", "ifelse(", "", ", ", "", ", ", "", ")"};
+  if (i != 1 && i != 3 && i != 5 && i != 7) return i == 0;
+  const char *const *txt = nodeCallsLinCmt(pn) ? fun : tern;
+  aAppendN(txt[i], (int)strlen(txt[i]));
+  sAppendN(&sbt, i == 1 ? "ifelse(" : (i == 7 ? ")" : ","), i == 1 ? 7 : 1);
+  return 1;
+}
+
+static inline int handleIfElse(nodeInfo ni, char *name, int i, D_ParseNode *pn) {
+  if (nodeHas(ifelse)) return handleIfElseExpr(i, pn);
   if (nodeHas(ifelse_statement)){
     if (i == 0){
       return 1;
