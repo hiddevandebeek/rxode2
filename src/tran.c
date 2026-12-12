@@ -257,7 +257,7 @@ static inline int parseNodePossiblySkipRecursion(nodeInfo ni, char *name, D_Pars
   handleIndLinMatf(ni, name);
   // Determine if this is a function and change depth flag if needed
   setFunctionFlag(ni, name, *i, depth);
-  if (handleIfElse(ni, name, *i, pn) ||
+  if (handleIfElse(ni, name, *i) ||
       // simeta()/simeps()
       handleSimFunctions(ni, name, i, nch, pn) ||
       handleObsStatement(ni, name, i, nch, pn) ||

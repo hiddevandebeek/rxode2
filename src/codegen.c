@@ -848,6 +848,18 @@ static inline void linCmtRefreshAmounts(const char *line) {
   }
 }
 
+// the statement `(void)linCmtA(...);` for the row-solve call on `line`
+static inline void linCmtEmitCall(const char *line) {
+  const char *a = linCmtSolveCall(line), *q = a + 8;
+  int depth = 1;
+  while (*q && depth > 0) {
+    if (*q == '(') depth++;
+    if (*q == ')') depth--;
+    q++;
+  }
+  sAppend(&sbOut, "  (void)%.*s;\n", (int)(q - a), a);
+}
+
 // The linCmtA() statement, then the amounts at t.  During a steady-state
 // iteration (doSS) linCmtA() advances the amounts over tout - tprior whatever
 // the time asked for, which freezes them at the end of the cycle for the ODE
@@ -855,17 +867,10 @@ static inline void linCmtRefreshAmounts(const char *line) {
 // copy (callOnly) evaluates only the linCmtA(...) call, so the statement's
 // left-hand side keeps its value until the statement itself.
 static inline int linCmtEmitA(const char *line, int callOnly) {
-  if (!linCmtMixedModel() || linCmtSolveCall(line) == NULL) return 0;
+  if (!tb.linCmt || (!callOnly && !linCmtMixedModel()) || linCmtSolveCall(line) == NULL) return 0;
   sAppend(&sbOut, "%s", "  { double _lcTo = _ind->tout; if (_ind->doSS) _ind->tout = t;\n");
   if (callOnly) {
-    const char *a = linCmtSolveCall(line), *q = a + 8;
-    int depth = 1;
-    while (*q && depth > 0) {
-      if (*q == '(') depth++;
-      if (*q == ')') depth--;
-      q++;
-    }
-    sAppend(&sbOut, "  (void)%.*s;\n", (int)(q - a), a);
+    linCmtEmitCall(line);
   } else {
     sAppend(&sbOut, "  %s", line);
   }
@@ -917,8 +922,8 @@ static const char *linCmtCopyTok(const char *q, char *tok) {
 
 // the first line before which every variable in the arguments of the
 // linCmtA(...) call on line T is defined
-static int linCmtArgsDefinedAt(int T) {
-  const char *q = linCmtSolveCall(sbPm.line[T]) + 8;
+static int linCmtArgsDefinedAt(int T, const char *line) {
+  const char *q = linCmtSolveCall(line) + 8;
   int depth = 1, at0 = 0;
   char tok[256];
   while (*q && depth > 0) {
@@ -975,30 +980,44 @@ static int linCmtFirstAmountRead(int T, int show_ode) {
   return -1;
 }
 
-// a linCmt() assignment, or a d/dt() whose right-hand side calls linCmt()
-static int linCmtCallLine(int i) {
-  return (sbPm.lType[i] == TLIN || sbPm.lType[i] == TDDT) &&
-    linCmtSolveCall(sbPm.line[i]) != NULL;
+// a line that dydt (or calc_jac) emits and that calls linCmt(): an assignment,
+// a d/dt(), an if/while condition, a branch of if/else or ifelse()
+static int linCmtCallLine(int i, int show_ode) {
+  if (!(linCmtDydtLine(i, show_ode) || sbPm.lType[i] == TLIN) || linCmtSolveCall(sbPm.line[i]) == NULL) return 0;
+  return _cslKeep == NULL || _cslKeep[i];
+}
+
+// whether the call on line T may be skipped on a row: inside if/else or a ?: (ifelse())
+static int linCmtCondCall(int T) {
+  const char *c = strchr(sbPm.line[T], '?');
+  return !linCmtTopLevel(T) || (c != NULL && c < linCmtSolveCall(sbPm.line[T]));
+}
+
+static int linCmtFirstCallLine(int show_ode) {
+  for (int i = 0; i < sbPm.n; i++) {
+    if (linCmtCallLine(i, show_ode)) return i;
+  }
+  return -1;
 }
 
 static int linCmtHoistPlan(int *at, int *firstRead, int show_ode) {
   *at = *firstRead = -1;
-  if ((show_ode != ode_dydt && show_ode != ode_jac) || !linCmtMixedModel()) return -1;
-  int T = -1;
-  for (int i = 0; i < sbPm.n; i++) {
-    if (linCmtCallLine(i)) { T = i; break; }
-  }
+  if ((show_ode != ode_dydt && show_ode != ode_jac) || !tb.linCmt) return -1;
+  int T = linCmtFirstCallLine(show_ode);
   if (T < 0) return -1;
-  int fr = linCmtFirstAmountRead(T, show_ode);
+  int mixed = linCmtMixedModel();
+  int fr = mixed ? linCmtFirstAmountRead(T, show_ode) : -1;
+  // no ODE reads an amount: the solve is only needed first when the call may be skipped
+  if (fr < 0 && linCmtCondCall(T)) fr = T;
   if (fr < 0) return -1;
-  int at0 = linCmtArgsDefinedAt(T);
+  int at0 = linCmtArgsDefinedAt(T, sbPm.line[T]);
   while (at0 < T && !linCmtTopLevel(at0)) at0++;
-  if (!linCmtTopLevel(T) || at0 > linCmtTopStart(fr)) {
+  if (at0 > linCmtTopStart(fr)) {
     // keep the amounts at the start of the interval there, as before (calc_jac
     // repeats dydt's warning)
-    if (show_ode == ode_dydt) Rf_warningcall(R_NilValue,
+    if (mixed && show_ode == ode_dydt) Rf_warningcall(R_NilValue,
       _("a linCmt() amount is used in '%s' above the linCmt() line, where linCmt() cannot be evaluated "
-        "(its arguments are assigned below it, or the linCmt() line is inside if/else), so it is the "
+        "(its arguments are assigned below it), so it is the "
         "amount at the start of the integration interval; move the linCmt() line up"), sbPm.line[fr]);
     return -1;
   }

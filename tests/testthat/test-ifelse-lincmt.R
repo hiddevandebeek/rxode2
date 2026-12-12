@@ -40,3 +40,44 @@ test_that("linCmt() reached in one branch of an if/else statement runs on every 
   expect_true(all(.r1$y[.r1$time > 0] > 0))
   expect_equal(.r1$y, rxSolve(.m2, .d, .p, returnType = "data.frame")$y)
 })
+
+.lcData <- function() {
+  .d <- rbind(data.frame(id = 1, time = 0, evid = 1, amt = 320, cmt = 1, WT = 70),
+              data.frame(id = 1, time = c(1, 2, 4), evid = 0, amt = 0, cmt = 3, WT = 70),
+              data.frame(id = 1, time = c(1, 2, 4), evid = 0, amt = 0, cmt = 4, WT = 70),
+              data.frame(id = 1, time = c(3, 5), evid = 0, amt = 0, cmt = 5, WT = 70))
+  .d[order(.d$time, -.d$evid), ]
+}
+
+test_that("linCmt() in conditional code gives the hoisted result for every branch layout", {
+  skip_on_cran()
+  .d <- .lcData()
+  .p <- c(tka = 0.4, tcl = 1, tv = 3.4)
+  .pre <- "ka=exp(tka);cl=exp(tcl);v=exp(tv);\n"
+  .run <- function(.m) rxSolve(rxode2(paste0(.pre, .m)), .d, .p, returnType = "data.frame")$y
+  .ref <- .run("lc <- linCmt(); y <- 0; if (CMT==4) { y <- 5*lc } else if (CMT==3) { y <- 7*lc/WT }")
+  expect_true(all(.ref[.d$cmt[-1] == 4] > 0))
+  # one call in a branch, the other branches and rows taking no branch
+  expect_equal(.run("y <- 0; if (CMT==4) { y <- 5*linCmt() }")[.d$cmt[-1] == 4], .ref[.d$cmt[-1] == 4])
+  expect_equal(.run("y <- ifelse(CMT==4, 5*linCmt(), 0)")[.d$cmt[-1] == 4], .ref[.d$cmt[-1] == 4])
+  expect_equal(.run("y <- ifelse(CMT==4, 5, ifelse(CMT==3, 7/WT, 0))*linCmt()"), .ref)
+  # while: the loop is skipped on some rows
+  .w <- .run("y <- 0; i <- 0; while (i < 1 && CMT==4) { y <- 5*linCmt(); i <- i + 1 }")
+  expect_equal(.w[.d$cmt[-1] == 4], .ref[.d$cmt[-1] == 4])
+  # else-if chain written with the raw call in two places
+  .lc <- "linCmtA(rx__PTR__,t,2,1,1,-1,1,cl,v,0,0,0,0,ka)"
+  .m <- paste0("y=0;\nif(CMT==4){y=5*", .lc, "}else if(CMT==3){y=7*", .lc, "/WT}")
+  expect_equal(.run(.m), .ref)
+})
+
+test_that("linCmt() in a branch with an ODE that reads its amount", {
+  skip_on_cran()
+  .d <- .lcData()
+  .p <- c(tka = 0.4, tcl = 1, tv = 3.4)
+  .pre <- "ka=exp(tka);cl=exp(tcl);v=exp(tv);\nd/dt(eff) <- -0.3*eff + 0.1*central;\n"
+  .run <- function(.m) rxSolve(rxode2(paste0(.pre, .m)), .d, .p, returnType = "data.frame")
+  .a <- .run("lc <- linCmt(); if (CMT==4) { y <- 5*lc } else { y <- eff }")
+  .b <- .run("if (CMT==4) { y <- 5*linCmt() } else { y <- eff }")
+  expect_equal(.b$y, .a$y)
+  expect_equal(.b$eff, .a$eff)
+})
