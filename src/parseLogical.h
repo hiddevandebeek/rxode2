@@ -381,6 +381,50 @@ static inline int assertLogicalNoWhileElse(nodeInfo ni, char *name, int i, D_Par
   return 0;
 }
 
+// The row-solve call linCmtA(rx__PTR__, ...) (or linCmtB() with which1 = which2
+// = -1) in the text of an if statement: its start and end in *a and *e; 0 when
+// there is none.
+static inline const char *linCmtCallEnd(const char *c, const char *end) {
+  int depth = 0, comma = 0, minus = 0;
+  const char *q = c + 7;
+  for (; q < end; q++) {
+    if (*q == '(') depth++;
+    else if (*q == ')' && --depth == 0) break;
+    else if (*q == ',' && depth == 1) comma++;
+    else if (*q == '-' && (comma == 6 || comma == 7) && q[1] == '1') minus++;
+  }
+  if (q >= end || (c[6] == 'B' && minus != 2)) return NULL;
+  return q + 1;
+}
+
+static inline int findLinCmtRowSolve(D_ParseNode *pn, const char **a, const char **e) {
+  for (const char *c = pn->start_loc.s; c + 8 < pn->end; c++) {
+    if (strncmp(c, "linCmt", 6) || c[7] != '(' || (c[6] != 'A' && c[6] != 'B')) continue;
+    *e = linCmtCallEnd(c, pn->end);
+    if (*e == NULL) continue;
+    *a = c;
+    return 1;
+  }
+  return 0;
+}
+
+// An if/else statement whose branches call linCmt() must still run the linCmt()
+// row solve on the rows where no branch calls it: the amounts of a row start
+// from the previous row's.  The call is repeated in the condition, as
+// `if ((void)(linCmtA)(...), cond)`: the parenthesized name keeps the mixed
+// linCmt() + ODE code from taking this line for the row-solve statement.
+static inline void hoistLinCmtRowSolve(D_ParseNode *pn) {
+  const char *a, *e;
+  if (tb.nCond != 1 || !findLinCmtRowSolve(pn, &a, &e)) return;
+  const char *ptr = strstr(a, "rx__PTR__");
+  if (ptr == NULL || ptr >= e) return;
+  aAppendN("(void)(", 7);
+  aAppendN(a, (int)(ptr - a) - 1);
+  aAppendN(")(_solveData, _cSub", 19);
+  aAppendN(ptr + 9, (int)(e - ptr - 9));
+  aAppendN(", ", 2);
+}
+
 static inline int handleLogicalIfOrWhile(nodeInfo ni, char *name, int i, D_ParseNode *pn, D_ParseNode *xpn, int *isWhile) {
   if (nodeHas(selection_statement) && i==1) {
     sb.o = 0; sbDt.o = 0; sbt.o = 0;
@@ -398,6 +442,7 @@ static inline int handleLogicalIfOrWhile(nodeInfo ni, char *name, int i, D_Parse
       sAppendN(&sb, "if (", 4);
       sAppendN(&sbDt, "if (", 4);
       sAppendN(&sbt,"if (", 4);
+      hoistLinCmtRowSolve(pn);
     }
     return 1;
   }
