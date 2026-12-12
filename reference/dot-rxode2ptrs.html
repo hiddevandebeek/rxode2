@@ -172,6 +172,7 @@ used to allow rxode2 to have binary linkage to nlmixr2est.</p>
 <code><a href="rxParseSuppressMsg.html">rxParseSuppressMsg()</a></code>,
 <code><a href="rxPreferredDistributionName.html">rxPreferredDistributionName()</a></code>,
 <code><a href="rxRateDur.html">rxRateDur()</a></code>,
+<code><a href="rxSetModelBand.html">rxSetModelBand()</a></code>,
 <code><a href="rxSparseRich.html">rxSparseRich()</a></code>,
 <code><a href="rxSyncOptions.html">rxSyncOptions()</a></code>,
 <code><a href="rxTrans.html">rxTrans()</a></code>,
@@ -195,418 +196,418 @@ used to allow rxode2 to have binary linkage to nlmixr2est.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">.rxode2ptrs</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRmvnSEXP</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7416777fac00&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9bf93c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxParProgress</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a0db60&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e0f060&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxSolve_</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1bac0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1cfa0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2indSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677b9c150&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9f98570&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getTime</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a06f20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e084a0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2isRstudio</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2b2f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0228f0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2iniSubjectE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a93950&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e93650&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2sortIds</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c57db0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea04f6f0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $getSolvingOptionsInd</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e670&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015c60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getUpdateInis</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e6c0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015cb0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2_rxode2_rxModelVars_</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7416777f3d90&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9bf2550&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2_par_solve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677b0a5e0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9f06820&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxGetId</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a0d900&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e0ee00&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLambda</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e7a0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015d90&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLambdaYj</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e7b0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015da0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLogitLow</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e7c0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015db0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLogitHi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e7d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015dc0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndParPtr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e7e0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015dd0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndParPtr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e850&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015e40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndNallTimes</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e8c0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015eb0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndIdx</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e8d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015ec0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndIx</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e8e0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015ed0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndEvid</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea30&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016020&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLhs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea70&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016060&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndNdoses</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea80&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016070&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndNevid2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea90&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016080&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eaa0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016090&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eab0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160a0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndDv</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eb30&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016120&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndYj</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eba0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016190&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndLimit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ebb0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0161a0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndCens</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ec20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016210&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndIdx</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ec80&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016270&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpNeq</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1edc0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0163b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setOpNeq</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1edd0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0163c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2hasOpBadSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ede0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0163d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpNlin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1edf0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0163e0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpCores</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee00&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0163f0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpNlhs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee10&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016400&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpStiff</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016410&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2resetOpBadSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee30&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016420&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNsub</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee40&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016430&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2hasRxLimit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ee90&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016480&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2hasRxCens</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eee0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0164d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ef30&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016520&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNobs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ef80&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016570&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNobs2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1efe0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0165d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOpIndSolve</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1f150&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016740&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNpars</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1f080&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016670&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndMixest</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e920&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015f10&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndMixest</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e930&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015f20&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2mexpit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677969840&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9d6b040&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxMixnum</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e980&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015f70&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setRxMixnum</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e9d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015fc0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndTolFactor</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e9f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015fe0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndTolFactor</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea00&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015ff0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndNeqOverride</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea10&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016000&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndNeqOverride</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ea20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016010&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxSetSilentErr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677d7f080&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea1776c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getOrdId</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1f0d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0166c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2solveMethodThreadSafe</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2af40&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea022540&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2atolRtolFactor_</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28f20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea020520&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxInt</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce28d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dac90&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxReal</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce29f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dadb0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxNsim</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1f030&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016620&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setRxThreadId</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28740&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fd40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjointSweep</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677814100&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9c128c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjointTrajSweep</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677815d50&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9c14510&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxSetSolveAtolRtol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c29160&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea020760&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxGetSolveAtolRtol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c29460&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea020a60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxSeed1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677d2c6f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea124cd0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setSeedEng1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cf80d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0f0490&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2seedEng</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cfc820&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0f4be0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxNormEng</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cfac20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0f2fe0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndSolvePtr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eac0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndSolveSave</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ead0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndSolveSave</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eae0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndSolveLast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eaf0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160e0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndSolveLast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eb00&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0160f0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndSolveLast2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eb10&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016100&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndSolveLast2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1eb20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016110&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxUnifEng</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677d03970&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0fbd30&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getIndCmt</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ec90&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016280&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndCmt</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1ed40&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea016330&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensShapeSize</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a3f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1b4b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensShapeSave</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a400&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1b4c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensShapeRestore</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a660&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1b730&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensLoadFull</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a8f0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1b9e0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensGetDims</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a920&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1ba10&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensSetDims</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a990&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1ba80&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensSetActive</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a370&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1b430&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2EventSensDeactivate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1a9d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1bac0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRegisterParLoader</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2a090&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea021690&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRemoveParLoader</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2a0b0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0216b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRegisterDydtForce</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2a440&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea021a40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRemoveDydtForce</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2a4c0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea021ac0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRegisterParLoaderNamed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2a0a0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0216a0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxPriorLogDensityEval</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c196d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea010650&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxPriorOmegaToCholOmegaInvGrad</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c18de0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea00fd60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getRxThreadId</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28760&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fd60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRmvtSEXP</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7416777fae00&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9bf95c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRmvtSetup</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cc2440&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0ba800&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRmvtDraw</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cbfaf0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0b7eb0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxRmvtFree</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677cbd370&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0b5730&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2setIndNewind</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c1e950&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea015f40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfWalkInit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce5580&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dd980&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfWalkStep</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce5650&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dda50&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfWalkDull</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce5630&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dda30&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfKeepSetup</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce7670&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dfa70&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfKeepFirst</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce7690&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dfa90&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfKeepRow</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce7710&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dfb10&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfKeepCols</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce8420&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0e0820&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2getDfLevels</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce6db0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0df1b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxDfSolveRefused</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677ce7640&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0dfa40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxSubjConstEnable</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2aae0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0220e0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxSetIndCache</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2ab10&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea022110&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2rxSubjConstClear</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2abd0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0221d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2IndSolveThread</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28840&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fe40&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2IndNAllTimes</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28850&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fe50&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2OpNumLinCarry</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28860&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fe60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2IndLinCmtCarryRow</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28870&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fe70&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2IndLinCmtIni</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c28880&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea01fe80&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjLayout</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c3f520&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea0367c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjLayoutSwap</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677c2b4d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfea022ad0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjTlsBegin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1e470&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1fd60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjTlsEnd</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1eaa0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e202b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjVjpSetModel</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d790&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f110&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjVjpSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d710&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f090&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjSeedKSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d5e0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1ef60&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjPairSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1e300&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1fb70&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjVjpLeanSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d7c0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f140&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjVjpPairXSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1dba0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f520&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjVjpKernelSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1dc20&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f5a0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjKeep</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a21190&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e21a50&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjSeedSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d4d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1ee50&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjJacSet</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d840&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f1c0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjJac2Set</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a1d9b0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e1f330&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $rxode2AdjKnownRows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x741677a219d0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;pointer: 0x7fbfe9e224d0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 </code></pre></div>
     </div>
