@@ -3973,6 +3973,13 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
   if (r >= 1) { int n0 = 0; for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0; if (nd != n0) return false; }
   return true;
 }
+// the row pointers of the cp and fp lists (entries are listed by ascending row)
+static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
+  P.cpRS.assign(nB + 1, 0); P.fpRS.assign(nB + 1, 0);
+  for (int a : P.cpRow) P.cpRS[a + 1]++;
+  for (int a : P.fpRow) P.fpRS[a + 1]++;
+  for (size_t a = 0; a < nB; ++a) { P.cpRS[a + 1] += P.cpRS[a]; P.fpRS[a + 1] += P.fpRS[a]; }
+}
 // the block pattern of a companion-only z = (x, dx/deta) model (n plain states, nb blocks, np parameters) from the
 // companion's rows, or false when the entries are not block structured with shared value slots
 bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P) {
@@ -3990,6 +3997,7 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P) {
   for (int r = 0; r < nb; ++r) for (int a = 0; a < n; ++a) {
     if (!rk4sSpBlkRow(sp, n, r, a, m0, P)) return false;
   }
+  rk4sSpRowPtr(P, (size_t)sp.nB);
   return true;
 }
 // the second-derivative entries (dJ/dtheta, dJ/dy) as lhs-style indices with their value slots

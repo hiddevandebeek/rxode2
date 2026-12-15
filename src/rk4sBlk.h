@@ -76,9 +76,21 @@ static inline bool rk4sBlkCheck(const rk4sBlkLay &l, int nBase, const double *j)
   }
   return true;
 }
+// whether any / every one of the nb flags is set
+static inline bool rk4sBlkAny(const char *act, int nb) {
+  for (int b = 0; b < nb; ++b) if (act[b]) return true;
+  return false;
+}
+static inline bool rk4sBlkAll(const char *act, int nb) {
+  for (int b = 0; b < nb; ++b) if (!act[b]) return false;
+  return true;
+}
 // scratch + the batched explicit-RK transpose of one step for S sets
 struct rk4sBlkScratch {
   std::vector<double> abar, Ybar, kbar;
+  std::vector<double> cY, cKB, cAB;   // compact active-block work of rk4sBlkStepAct
+  std::vector<int> cIdx;
+  std::vector<const double *> cJv;
   std::vector<char> act;
 };
 // abar (nBase) = J^T kb, blocks flagged in act; fc = first n columns of J (nBase x n row-major)
@@ -151,6 +163,8 @@ static inline void rk4sBlkApply(const rk4sBlkPat &P, const double *fc, const dou
 struct rk4sSpPat {
   int n = 0, nb = 0, np = 0, nJ = 0;
   std::vector<int> fxA, fxJ, fxK, cpRow, cpJ, cpK, cpB, fpRow, fpP, fpK, fpB;
+  // row a's entries are cpRS[a] .. cpRS[a + 1] of the cp lists (fpRS: of the fp lists); rows ascend
+  std::vector<int> cpRS, fpRS;
 };
 // the companion's second-derivative entries (stiff methods): dJ/dtheta entry q = (i*nB + u)*np + p, dJ/dy entry
 // q = (i*nB + u)*nB + r, each with its slot k in the companion's second-derivative values (nH of them)
@@ -173,6 +187,115 @@ static inline void rk4sBlkApplyJ(const rk4sSpPat &P, const double *Jv, const dou
   for (size_t t = 0; t < nfp; ++t) {
     if (act[P.fpB[t]]) mu[P.fpP[t]] += Jv[P.fpK[t]] * kb[P.fpRow[t]];
   }
+}
+
+// The transposed Jacobian of one stage applied to kb over the active blocks ab[0..na) in compact storage (state j of
+// the active block ai at j * na + ai, so the blocks of one state are adjacent): abar += J_x^T kb, mu += F_p^T kb.
+// The same terms in the same order as rk4sBlkApplyJ.  NA > 0: na is a compile-time constant.
+template <int NA>
+static inline void rk4sBlkJtAct(const rk4sSpPat &P, const double *jv, const int *ab, int nar, const double *kb,
+                                double *abar, double *mu) {
+  const int n = P.n, na = NA > 0 ? NA : nar;
+  const size_t nfx = P.fxA.size();
+  for (size_t t = 0; t < nfx; ++t) {
+    const double v = jv[P.fxK[t]];
+    double *d = abar + (size_t)P.fxJ[t] * na; const double *sr = kb + (size_t)P.fxA[t] * na;
+    for (int ai = 0; ai < na; ++ai) d[ai] += v * sr[ai];
+  }
+  for (int ai = 1; ai < na; ++ai) {
+    const int r = ab[ai];
+    for (int a = r * n; a < (r + 1) * n; ++a) {
+      const double kv = kb[(size_t)(a - r * n) * na + ai];
+      for (int e = P.cpRS[a]; e < P.cpRS[a + 1]; ++e) abar[(size_t)P.cpJ[e] * na] += jv[P.cpK[e]] * kv;
+    }
+  }
+  for (int ai = 0; ai < na; ++ai) {
+    const int r = ab[ai];
+    for (int a = r * n; a < (r + 1) * n; ++a) {
+      const double kv = kb[(size_t)(a - r * n) * na + ai];
+      for (int e = P.fpRS[a]; e < P.fpRS[a + 1]; ++e) mu[P.fpP[e]] += jv[P.fpK[e]] * kv;
+    }
+  }
+}
+// KB += the first nt terms c[q] * p[q] over m values, each value summed left to right (the order of the pushes)
+static inline void rk4sBlkAddTerms(double *KB, int m, int nt, const double *c, const double *const *p) {
+  switch (nt) {
+  case 4:
+    for (int j = 0; j < m; ++j) {
+      double t = KB[j]; t += c[0] * p[0][j]; t += c[1] * p[1][j]; t += c[2] * p[2][j]; t += c[3] * p[3][j]; KB[j] = t;
+    }
+    break;
+  case 3:
+    for (int j = 0; j < m; ++j) {
+      double t = KB[j]; t += c[0] * p[0][j]; t += c[1] * p[1][j]; t += c[2] * p[2][j]; KB[j] = t;
+    }
+    break;
+  case 2: for (int j = 0; j < m; ++j) { double t = KB[j]; t += c[0] * p[0][j]; t += c[1] * p[1][j]; KB[j] = t; } break;
+  case 1: for (int j = 0; j < m; ++j) KB[j] += c[0] * p[0][j]; break;
+  default: break;
+  }
+}
+// kb_i = h b_i Y0 + sum_{l>i} h A[l][i] abar_l over m compact values (the order of the pushes into the earlier stages)
+static inline void rk4sBlkKbAct(int sN, int i, const double *A, const double *b, double h, int m, const double *Y0,
+                                const double *AB, double *KB) {
+  const double hb = h * b[i];
+  for (int j = 0; j < m; ++j) KB[j] = hb * Y0[j];
+  double c[4]; const double *p[4]; int nt = 0;
+  for (int l = sN - 1; l > i; --l) {
+    const double a = A[(size_t)l * sN + i];
+    if (a == 0.0) continue;
+    c[nt] = h * a; p[nt] = AB + (size_t)l * m;
+    if (++nt == 4) { rk4sBlkAddTerms(KB, m, nt, c, p); nt = 0; }
+  }
+  rk4sBlkAddTerms(KB, m, nt, c, p);
+}
+template <int NA>
+static inline void rk4sBlkStepActN(const rk4sSpPat &P, int sN, const double *A, const double *b, double h,
+                                   const double *const *Jv, const int *ab, int na, double *Y, double *KB, double *AB,
+                                   double *mu) {
+  const int m = na * P.n;
+  double *Y0 = KB + m;   // the incoming costate (KB holds 2 m values: the stage's kb, then Y0)
+  for (int j = 0; j < m; ++j) Y0[j] = Y[j];
+  for (int i = sN - 1; i >= 0; --i) {
+    rk4sBlkKbAct(sN, i, A, b, h, m, Y0, AB, KB);
+    double *abi = AB + (size_t)i * m;
+    for (int j = 0; j < m; ++j) abi[j] = 0.0;
+    rk4sBlkJtAct<NA>(P, Jv[i], ab, na, KB, abi, mu);
+    for (int j = 0; j < m; ++j) Y[j] += abi[j];
+  }
+}
+// One explicit-RK step transposed for one set on the companion's value vectors: the active blocks (act, block 0 among
+// them) are copied to compact storage, every stage works on those only, and the new costate is written back to lam.
+static inline void rk4sBlkStepAct(const rk4sSpPat &P, int sN, const double *A, const double *b, double h,
+                                  const double *const *Jv, const char *act, double *lam, double *mu,
+                                  rk4sBlkScratch &w) {
+  const int n = P.n, nb = P.nb;
+  int *ab = w.cIdx.data(), na = 0;
+  for (int r = 0; r < nb; ++r) if (act[r]) ab[na++] = r;
+  double *Y = w.cY.data(), *KB = w.cKB.data(), *AB = w.cAB.data();
+  for (int ai = 0; ai < na; ++ai) for (int j = 0; j < n; ++j) Y[j * na + ai] = lam[ab[ai] * n + j];
+  switch (na) {
+  case 1: rk4sBlkStepActN<1>(P, sN, A, b, h, Jv, ab, na, Y, KB, AB, mu); break;
+  case 2: rk4sBlkStepActN<2>(P, sN, A, b, h, Jv, ab, na, Y, KB, AB, mu); break;
+  case 3: rk4sBlkStepActN<3>(P, sN, A, b, h, Jv, ab, na, Y, KB, AB, mu); break;
+  case 4: rk4sBlkStepActN<4>(P, sN, A, b, h, Jv, ab, na, Y, KB, AB, mu); break;
+  default: rk4sBlkStepActN<0>(P, sN, A, b, h, Jv, ab, na, Y, KB, AB, mu); break;
+  }
+  for (int ai = 0; ai < na; ++ai) for (int j = 0; j < n; ++j) lam[ab[ai] * n + j] = Y[j * na + ai];
+}
+// rk4sBlkStepAct for the set (lam, mu) of step n when `on` (companion block form, no infusion forcing in the step):
+// scratch sized, the stages' value vectors JVs[i][n * nJ] read.  False when not on.
+static inline bool rk4sBlkStepSetJ(bool on, bool forced, const rk4sSpPat &P, int sN, const double *A, const double *b,
+                                   double h, const std::vector<std::vector<double> > &JVs, size_t n, const char *act,
+                                   double *lam, double *mu, rk4sBlkScratch &w) {
+  if (!on || forced) return false;
+  const int nBase = P.n * P.nb;
+  rxMemResize(adjointSweep, w.cY, nBase); rxMemResize(adjointSweep, w.cKB, (size_t)2 * nBase);
+  rxMemResize(adjointSweep, w.cAB, (size_t)sN * nBase); rxMemResize(adjointSweep, w.cIdx, P.nb);
+  rxMemResize(adjointSweep, w.cJv, sN);
+  for (int i = 0; i < sN; ++i) w.cJv[i] = &JVs[i][n * P.nJ];
+  rk4sBlkStepAct(P, sN, A, b, h, w.cJv.data(), act, lam, mu, w);
+  return true;
 }
 
 // One explicit-RK step transposed for F sets at once on the companion's value vectors (sets innermost, interleaved: entry j of

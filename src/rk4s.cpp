@@ -11049,10 +11049,14 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       const std::vector<double> &lamR = *lamS[k];
       char *ac = &bsc.act[(size_t)k * nb];
       for (int b = 0; b < nb; ++b) { for (int j = 0; j < bn; ++j) if (lamR[b * bn + j] != 0.0) { ac[b] = 1; break; } }
-      bool any = false; for (int b = 0; b < nb; ++b) any = any || ac[b];
-      if (!any) continue;
+      if (!rk4sBlkAny(ac, nb)) continue;
       ac[0] = 1;
-      bool allAct = true; for (int b = 0; b < nb; ++b) allAct = allAct && ac[b];
+      if (rk4sBlkStepSetJ(useSp, infM.forces(n), spP, sN, T.A, T.b, h, JVs, n, ac, lamS[k]->data(), muS[k]->data(),
+                          bsc)) {
+        postStep(n, *lamS[k], *muS[k]);   // companion block form: compact work over the active blocks only
+        continue;
+      }
+      const bool allAct = rk4sBlkAll(ac, nb);
       double *Yb = &bsc.Ybar[(size_t)k * nBase], *kb0 = &bsc.kbar[(size_t)k * sN * nBase];
       for (int j = 0; j < nBase; ++j) Yb[j] = lamR[j];
       for (int i = 0; i < sN; ++i) for (int j = 0; j < nBase; ++j) kb0[i * nBase + j] = h * T.b[i] * lamR[j];
