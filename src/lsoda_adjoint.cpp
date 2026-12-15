@@ -558,6 +558,10 @@ struct lsAdjSp {
 // its contraction with a set's seeds is the set's quadrature of g_ab, accumulated wherever F_p is.  g_ab for all
 // pairs comes from the companion's second-derivative states (one call per step, shared by the sets); the outputs'
 // D2G[W_a, W_b] at the observations and the initial values' second derivatives are the same contraction.
+// a quadrature parameter's entry of an output's gradient (the pair directions' parameters past np are no quadrature)
+static inline void lsAddQuad(std::vector<double> &mu, int p, double v) {
+  if (p < (int)mu.size()) mu[p] += v;
+}
 struct lsAdjPr {
   bool on = false, gOn = false;   // gOn: the output gradients [e3, e4) form the sets' covers from output seeds (pairs or not)
   int nSeed = 0;   // outputs with seeds (the first nOut also have second derivatives)
@@ -585,7 +589,9 @@ struct lsAdjPr {
     for (int e = 0; e < e4; ++e) {
       const int *q = h2 + 4 * e;
       if (q[1] < 0 || q[2] < q[1] || q[0] >= 2 * A.h2Nb + nOut + A.pairNOut || (e > 0 && q[0] < q[-4])) return false;
-      if (e < e3 ? q[2] >= nVar : q[1] >= nB + np) return false;
+      // (the outputs' gradients: past the states, the parameters of the layout (np) and the pair directions'
+      // parameters, no quadrature of the sweep: only the first-order rows of hess = 4 read them)
+      if (e < e3 ? q[2] >= nVar : q[1] >= nB + std::max(np, A.h2Nh)) return false;
     }
     return true;
   }
@@ -632,6 +638,18 @@ struct lsAdjPr {
   // the tangents at the state y: W[d][v] (the parameter components stay 1 where they are set)
   void setW(const double *y) {
     for (int d = 0; d < nDir; ++d) for (int v = 0; v < nB; ++v) { const int ti = tan[(size_t)d * nB + v]; W[(size_t)d * nVar + v] = ti >= 0 ? y[ti] : 0.0; }
+  }
+  // hess = 4: the sets' first-order rows (nSet x nDir, zeroed) when asked and the pair rows are formed, else NULL
+  double *firstBegin(rk4sPairCtx &pc, bool formed, bool seeded, int onlyRec, int nSet) const {
+    if (!formed || !seeded || onlyRec >= 0 || !rk4sAdj().pairFirstOn) return NULL;
+    rxMemAssign(adjointSweep, pc.first, (size_t)nSet * nDir, 0.0);
+    return pc.first.data();
+  }
+  // set k's first-order row[d] += v * W_d[u] over the directions with a tangent in variable u (an output gradient's
+  // entry u, value v)
+  void addFirst(double *rows, int k, int u, double v) const {
+    if (rows == NULL || v == 0.0) return;
+    for (int x = dOff[u]; x < dOff[u + 1]; ++x) rows[(size_t)k * nDir + dList[x]] += v * W[(size_t)dList[x] * nVar + u];
   }
   // the same for several weight sets: the entries [ea, eb) contracted with the directions once, G[r * npr + pair] for the
   // r-th row that has entries, gRow[r] (less row0); a set's row then gains sum_r w(gRow[r]) G[r]
@@ -2711,6 +2729,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         sp.eval(LSg[0].t0, LSg[0].y0.data(), true);
       }
       const bool prOn = !prK.empty();
+      // hess = 4: the sets' first-order rows along the directions, sum_o seed_o dG_o/d(y, p) . W_d at the observations
+      double *const firstRows = pr.firstBegin(lsPc, prOn, seedCov, onlyRec, nSet);
       auto pairQ = [&](const XPlan &P, const double *V, double sc, int ea, int eb, int row0, const double *H) {
         if (nSet == 1) { pr.quad(prK[0], sc, [&](int c) { return valZ(P, V, 0, c); }, ea, eb, row0, H); return; }
         pr.contract(ea, eb, row0, H);
@@ -3210,7 +3230,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             if (sv == 0.0) continue;
             for (int e = oPtr[r]; e < oPtr[r + 1]; ++e) {
               const int *q = pr.h2 + 4 * e; const double v = sv * Hv[q[3]];
-              if (q[1] < nBx) Sx[(size_t)P0.aOf[(size_t)k * nBk + xk.blkOf[q[1]]] * n + xk.posOf[q[1]]] += v; else muK[k][q[1] - nBx] += v;
+              if (q[1] < nBx) Sx[(size_t)P0.aOf[(size_t)k * nBk + xk.blkOf[q[1]]] * n + xk.posOf[q[1]]] += v;
+              else lsAddQuad(muK[k], q[1] - nBx, v);
+              pr.addFirst(firstRows, k, q[1], v);
             }
           }
         }

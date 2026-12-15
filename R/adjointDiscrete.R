@@ -522,6 +522,8 @@
 #' @param outputs1 further output expressions whose gradients alone (over the base states and `calcSens`) join
 #'   the Jacobian companion (`jacComp`), after those of `outputs`: an engine then forms a seed set's cover and
 #'   explicit terms from output seeds
+#' @param outParams parameter names (the order of `hvp`) over which the outputs' gradients are also taken, after
+#'   `calcSens`: they are no quadrature parameters (the engine reads them for first-order rows along pair directions)
 #' @return list with `text` (expanded model text), `st`, `ns`, `np`,
 #'   `calcSens`, and lhs layout `fxOff` (=0), `fpOff` (=ns*ns), `nlhsAdj`, and
 #'   `dx0Off` (the initial-condition derivative block, -1 if none), `vjpText`,
@@ -539,7 +541,8 @@
   outputs = character(0),
   hess = FALSE,
   jac = TRUE,
-  outputs1 = character(0)
+  outputs1 = character(0),
+  outParams = character(0)
 ) {
   # (a quadrature parameter may be one only the outputs read)
   calcSens <- .rxSensVarNames(
@@ -1128,7 +1131,7 @@
               tensor = TRUE,
               ini = mget(.st[.hasIni], .iniEnv),
               outputs1 = outputs1,
-              calcSens = calcSens,
+              calcSens = c(calcSens, outParams),
               mods = if (.depBolus) {
                 lapply(c("f", if (.depMove) c("lag", "rate", "dur")), function(.k) {
                   stats::setNames(mget(paste0("rx_", .k, "_", .st, "_"), .model, ifnotfound = list(NULL)), .st)
