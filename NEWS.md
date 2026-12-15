@@ -2,6 +2,10 @@
 
 ## New features
 
+- A very long generated `dydt()`, `calc_lhs()` or subject-level function (240 KB of statements or more) is cut into
+  several smaller C functions, so that the compile time grows with the size of the model instead of faster than it
+  (the forward outer sensitivity model of a large FOCEI fit: 307 to 100 s).  The values are bitwise the same;
+  `options(rxode2.chunk.bytes = 0)` turns it off.
 - `rxOptExpr()` is faster with the same result: the last pass, which shares nothing, stops at once, and each statement is
   parsed once for counting and rewriting instead of twice (a 381 KB model 11.6 to 10.0 s, small models 15 to 40 % less).
 - NONMEM `ss = 3` is supported in event tables and `evid_()`: a steady-state

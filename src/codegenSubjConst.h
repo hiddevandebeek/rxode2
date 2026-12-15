@@ -276,9 +276,16 @@ static inline void scCgLine(int i, int show_ode) {
   scCgLineOpen(i, show_ode);
 }
 
+// Short blocks of the key lines, so that a long function can be cut between them
+static inline const char *scCgBlockBreak(int u) {
+  return (u % 128 == 127) ? "  }\n  if (_ch == NULL) {\n" : "";
+}
+
 // _rxSubjConst(): fill the subject's slice.
 static inline void scCgWriteFn(void) {
   if (!_scOn) return;
+  _ckFnAt = sbOut.o;
+  _ckBodyAt = _ckEnd = -1;
   sAppend(&sbOut, "// subject-level model lines (#1726)\n"
           "static void _rxSubjConst(int _cSub, double *_sc, int *_si, const char *_ch) {\n"
           "  int _itwhile = 0;\n  (void)_itwhile;\n  double t = 0.0;\n  (void)t;\n"
@@ -304,9 +311,10 @@ static inline void scCgWriteFn(void) {
   // compared per call; one that changes at every call (smooth covariate,
   // residual variable) makes the units that read it per-call ones.  With
   // rxode2.subjConstCovKey = FALSE a step covariate counts as per call too.
-  sAppend(&sbOut, "  int _nKey = 0, _all = 1, _kind;\n  (void)_kind;\n  (void)_nKey;\n"
-          "  const int *_pk = _solveData->subjConstParKind;\n"
-          "  if (_ch == NULL) {\n");
+  sAppend(&sbOut, "  int _nKey = 0;\n  int _all = 1;\n  int _kind;\n  (void)_kind;\n  (void)_nKey;\n"
+          "  const int *_pk = _solveData->subjConstParKind;\n");
+  _ckBodyAt = sbOut.o;
+  sAppend(&sbOut, "  if (_ch == NULL) {\n");
   for (int j = 0; j < _scNKey; ++j) {
     sAppend(&sbOut, "    _kind = (_pk == NULL) ? 2 : _pk[%d];\n", _scKeyPar[j]);
     if (!scCovKeyEnabled()) sAppend(&sbOut, "    if (_kind == 1) _kind = 2;\n");
@@ -322,6 +330,7 @@ static inline void scCgWriteFn(void) {
       sAppend(&sbOut, " && _sc[%d] >= 0.0", _scNKey + _scKeyOf[p]);
     }
     sAppend(&sbOut, ") ? 1.0 : 0.0;\n    _all &= (_sc[%d] != 0.0);\n", ok);
+    sAppend(&sbOut, "%s", scCgBlockBreak(u));
   }
   sAppend(&sbOut, "  }\n");
   // the key values: all of them on a full fill, the changed ones otherwise
@@ -350,9 +359,11 @@ static inline void scCgWriteFn(void) {
     scCgAssignOuts(u, " = _sc[%d];\n");
     sAppend(&sbOut, "    }\n  }\n");
   }
+  _ckEnd = sbOut.o;
   sAppend(&sbOut, "  if (_ch != NULL) return;\n"
           "  _si[3] = _ind->subjConstEpoch;\n"
           "  _si[2] = _all;\n  _si[1] = _nKey;\n  _si[0] = _cSub + 1;\n}\n");
+  ckApply("subj", 0);
 }
 
 #endif // __CODEGENSUBJCONST_H__
