@@ -23,6 +23,7 @@
 bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P);   // (lsoda_adjoint.cpp)
 const double *rk4sSpJv(void *p);
 void rk4sSpSkipFill(void *p, bool on);
+void rk4sSpEval(void *p, double t, const double *y);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
 const double *rk4sSpHv(void *p);
 
@@ -8129,10 +8130,14 @@ static inline double rks_try_step(t_dydt dydt, int *neq, const rksTableau &T, in
     double *ai = stages + i * nAll;
     for (int m = 0; m < nAll; ++m) ai[m] = y[m];
     if (i == 0 && k0Ready) continue;   // kbuf[0] already holds f(t, y) (c[0] = 0)
+    double c[4]; const double *p[4]; int nt = 0;   // the terms four at a time (each value summed left to right)
     for (int j = 0; j < i; ++j) {
       double aij = T.A[i * s + j];
-      if (aij != 0.0) { const double *kj = kbuf + j * nAll; for (int m = 0; m < nAll; ++m) ai[m] += dt * aij * kj[m]; }
+      if (aij == 0.0) continue;
+      c[nt] = dt * aij; p[nt] = kbuf + j * nAll;
+      if (++nt == 4) { rk4sAddTerms(ai, nAll, nt, c, p); nt = 0; }
     }
+    rk4sAddTerms(ai, nAll, nt, c, p);
     dydt(neq, t + T.c[i] * dt, ai, kbuf + i * nAll);
   }
   for (int m = 0; m < nAll; ++m) { yhigh[m] = y[m]; ylow[m] = y[m]; }
@@ -10927,7 +10932,8 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int i = 0; i < sN; ++i) {
         const double *a = &rec.a[(n * sN + i) * nBase];
         for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
-        calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
+        if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
+        else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
         std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JVs[i][n * nJ]);
       }
     }
@@ -11003,59 +11009,32 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
                                             useBlk ? NULL : &FXs[0][n * nfx], dx0P, (size_t)-1, lagDf,
                                             ssInt.S2K.empty() ? NULL : &ssInt.S2K);
   };
-  // companion-only block form: the sets whose every block carries costate go through one pass per stage together
-  // (sets innermost: the pattern, the value slots and the loop control are read once for all of them); same
-  // operations in the same order per set as the single-set pass, so the results are identical
-  std::vector<double> spY, spY0, spKB, spAB, spMU;
+  // companion-only block form: the active (set, block) pairs of a step are the lanes of one pass per stage
+  // (rk4sLaneStep); the same operations in the same order per set as the single-set pass, so the results are identical
+  rk4sLaneScr lsc;
   std::vector<const double *> spJvP(sN);
-  auto stepSpSets = [&](size_t n, int F, std::vector<double> *const *lamS, std::vector<double> *const *muS) {
-    const double h = rec.h[n];
-    const size_t N = (size_t)nBase, Nf = N * F;
-    rxMemResize(adjointSweep, spY, Nf); rxMemResize(adjointSweep, spY0, Nf); rxMemResize(adjointSweep, spKB, Nf); rxMemResize(adjointSweep, spAB, (size_t)sN * Nf); rxMemResize(adjointSweep, spMU, (size_t)np * F);
-    for (int k = 0; k < F; ++k) {
-      const double *lam = lamS[k]->data(), *mu = muS[k]->data();
-      for (size_t j = 0; j < N; ++j) spY[j * F + k] = lam[j];
-      for (int p = 0; p < np; ++p) spMU[(size_t)p * F + k] = mu[p];
-    }
-    for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
-    rk4sSpSets(spP, sN, T.A, T.b, h, spJvP.data(), F, spY.data(), spMU.data(), spY0.data(), spAB.data(), spKB.data());
-    for (int k = 0; k < F; ++k) {
-      double *lam = lamS[k]->data(), *mu = muS[k]->data();
-      for (size_t j = 0; j < N; ++j) lam[j] = spY[j * F + k];
-      for (int p = 0; p < np; ++p) mu[p] = spMU[(size_t)p * F + k];
-      postStep(n, *lamS[k], *muS[k]);
-    }
-  };
   // block form: S sets through one step; a set (or block) with zero costate does no work
   auto stepBlk = [&](size_t n, int S, std::vector<double> *const *lamS, std::vector<double> *const *muS) {
     const int bn = blk.n, nb = blk.nb;
     double h = rec.h[n];
     rxMemResize(adjointSweep, bsc.abar, nBase); rxMemResize(adjointSweep, bsc.Ybar, (size_t)S * nBase); rxMemResize(adjointSweep, bsc.kbar, (size_t)S * sN * nBase);
     rxMemAssign(adjointSweep, bsc.act, (size_t)S * nb, 0);
-    std::vector<char> batched(S, 0);
-    if (useSp && S >= 2 && !infM.forces(n)) {
-      std::vector<std::vector<double> *> bl, bm;
-      for (int k = 0; k < S; ++k) {
-        const std::vector<double> &lamR = *lamS[k];
-        bool full = true;
-        for (int b = 0; b < nb && full; ++b) { bool nz = false; for (int j = 0; j < bn; ++j) if (lamR[b * bn + j] != 0.0) { nz = true; break; } full = nz; }
-        if (full) { batched[k] = 1; bl.push_back(lamS[k]); bm.push_back(muS[k]); }
-      }
-      if (bl.size() >= 2) stepSpSets(n, (int)bl.size(), bl.data(), bm.data());
-      else std::fill(batched.begin(), batched.end(), 0);
-    }
-    for (int k = 0; k < S; ++k) {
-      if (batched[k]) continue;
+    for (int k = 0; k < S; ++k) {   // the active blocks of each set (block 0 on for a set with any costate)
       const std::vector<double> &lamR = *lamS[k];
       char *ac = &bsc.act[(size_t)k * nb];
       for (int b = 0; b < nb; ++b) { for (int j = 0; j < bn; ++j) if (lamR[b * bn + j] != 0.0) { ac[b] = 1; break; } }
-      if (!rk4sBlkAny(ac, nb)) continue;
-      ac[0] = 1;
-      if (rk4sBlkStepSetJ(useSp, infM.forces(n), spP, sN, T.A, T.b, h, JVs, n, ac, lamS[k]->data(), muS[k]->data(),
-                          bsc)) {
-        postStep(n, *lamS[k], *muS[k]);   // companion block form: compact work over the active blocks only
-        continue;
-      }
+      if (rk4sBlkAny(ac, nb)) ac[0] = 1;
+    }
+    if (useSp && !infM.forces(n)) {
+      for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
+      rk4sLaneStep(spP, sN, T.A, T.b, h, spJvP.data(), S, bsc.act.data(), lamS, muS, lsc);
+      for (int k = 0; k < S; ++k) if (bsc.act[(size_t)k * nb]) postStep(n, *lamS[k], *muS[k]);
+      return;
+    }
+    for (int k = 0; k < S; ++k) {
+      const std::vector<double> &lamR = *lamS[k];
+      char *ac = &bsc.act[(size_t)k * nb];
+      if (!ac[0]) continue;
       const bool allAct = rk4sBlkAll(ac, nb);
       double *Yb = &bsc.Ybar[(size_t)k * nBase], *kb0 = &bsc.kbar[(size_t)k * sN * nBase];
       for (int j = 0; j < nBase; ++j) Yb[j] = lamR[j];

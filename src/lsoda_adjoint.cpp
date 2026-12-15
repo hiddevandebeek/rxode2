@@ -3975,10 +3975,22 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
 }
 // the row pointers of the cp and fp lists (entries are listed by ascending row)
 static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
-  P.cpRS.assign(nB + 1, 0); P.fpRS.assign(nB + 1, 0);
+  rxMemAssign(adjointSweep, P.cpRS, nB + 1, 0); rxMemAssign(adjointSweep, P.fpRS, nB + 1, 0);
   for (int a : P.cpRow) P.cpRS[a + 1]++;
   for (int a : P.fpRow) P.fpRS[a + 1]++;
   for (size_t a = 0; a < nB; ++a) { P.cpRS[a + 1] += P.cpRS[a]; P.fpRS[a + 1] += P.fpRS[a]; }
+  // F_p of the blocks >= 1 by parameter (rows ascending within a parameter)
+  rxMemAssign(adjointSweep, P.fqS, (size_t)P.nb * P.np + 1, 0);
+  for (size_t t = 0; t < P.fpRow.size(); ++t) if (P.fpB[t] >= 1) P.fqS[(size_t)P.fpB[t] * P.np + P.fpP[t] + 1]++;
+  for (size_t i = 0; i < (size_t)P.nb * P.np; ++i) P.fqS[i + 1] += P.fqS[i];
+  rxMemAssign(adjointSweep, P.fqA, (size_t)P.fqS.back(), 0); rxMemAssign(adjointSweep, P.fqK, (size_t)P.fqS.back(), 0);
+  for (size_t t = 0; t < P.fpRow.size(); ++t) {   // fqS[bucket] advances to the bucket's end ...
+    if (P.fpB[t] < 1) continue;
+    const int at = P.fqS[(size_t)P.fpB[t] * P.np + P.fpP[t]]++;
+    P.fqA[at] = P.fpRow[t] - P.fpB[t] * P.n; P.fqK[at] = P.fpK[t];
+  }
+  for (size_t i = (size_t)P.nb * P.np; i > 0; --i) P.fqS[i] = P.fqS[i - 1];   // ... so shift the starts back
+  P.fqS[0] = 0;
 }
 // the block pattern of a companion-only z = (x, dx/deta) model (n plain states, nb blocks, np parameters) from the
 // companion's rows, or false when the entries are not block structured with shared value slots
@@ -4014,6 +4026,8 @@ const double *rk4sSpHv(void *p) { return ((rk4sSpHold *)p)->sp.H2(); }
 // the stage Jacobian values (nJ) of the last companion call; the dense scatter off / on
 const double *rk4sSpJv(void *p) { return ((rk4sSpHold *)p)->sp.J(); }
 void rk4sSpSkipFill(void *p, bool on) { ((rk4sSpHold *)p)->skipFill = on; }
+// the companion's values at (t, y) alone (no model lhs, no dense fill): what rxAdjCalcLhs's hook does with skipFill on
+void rk4sSpEval(void *p, double t, const double *y) { ((rk4sSpHold *)p)->sp.eval(t, y); }
 // The cover and explicit terms of one observation's output seeds: cov[state] += sum_o seed_o dG_o/d state,
 // mu[p] += sum_o seed_o dG_o/d p at the record's state z (the record's covariates are read); 0 without a companion
 extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *seed, double *cov, double *mu) {
