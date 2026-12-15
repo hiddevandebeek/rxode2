@@ -570,13 +570,16 @@
     }
     rxode2::rxFromSE(.d)
   }
-  .odeLines <- vapply(
-    .st,
-    function(i) {
-      sprintf("d/dt(%s)=%s", i, .fromSE(paste0("rx__d_dt_", i, "__")))
-    },
-    character(1)
+  # the right-hand sides are written once for all states, their common sub-expressions as temporaries
+  # (`rx_adjsh_<k>__`, ahead of the lines)
+  .odeSh <- .rxSeShare(
+    lapply(.st, function(i) {
+      .d <- get0(paste0("rx__d_dt_", i, "__"), envir = .model, inherits = FALSE)
+      if (.rxSEisZero(.d) || identical(.d, 0) || !inherits(.d, "Basic")) symengine::S(0) else .d
+    }),
+    "rx_adjsh_"
   )
+  .odeLines <- sprintf("d/dt(%s)=%s", .st, .odeSh$text)
   # Preserve modeled dosing modifiers (f/alag/rate/dur) so the forward primal
   # applies the same dosing as the real model.
   .fLines <- character(0)
@@ -1033,13 +1036,14 @@
   .mv0 <- rxode2::rxModelVars(object)
   # (calcSens holds the normalized spelling THETA_1_ of a model's THETA[1])
   .outPar <- setdiff(
-    .outPar,
+    grep(.rxSeSharedRe, .outPar, value = TRUE, invert = TRUE),
     c(.mv0$params, if (length(.mv0$params)) .rxSensNameSE(.mv0$params), .mv0$lhs, .mv0$state, "t", "time", "pi")
   )
   .outPar <- if (length(.outPar)) sprintf("param(%s)", paste(.outPar, collapse = ", "))
   # subject-constant exp()/log()/^ terms as statements ahead of the lines, so rxode2's per-subject cache applies
   .hz <- .rxAdjointHoist(
     c(
+      .odeSh$defs,
       .odeLines,
       .carry$ode,
       .fLines,
@@ -1639,8 +1643,23 @@
 # symengine::S() of the rxode2 text of an expression.  rxToSE() leaves lgamma() as it is, which the string parser takes
 # for an unknown function (its derivative would be written as a finite difference by rxFromSE()): loggamma() is the
 # symengine one
-.rxSEfromRx <- function(x) {
-  symengine::S(gsub("(?<![[:alnum:]_.])lgamma\\(", "loggamma(", rxode2::rxToSE(x), perl = TRUE))
+# `model`: a pruned model environment; the temporaries of a shared text (`.rxSeSharedRe`) its lines define are
+# replaced by their expressions (the text of an output may read them)
+.rxSeSharedRe <- "^rx_(lapsh_|adjsh_)[0-9]+__$"
+.rxSEfromRx <- function(x, model = NULL) {
+  .e <- symengine::S(gsub("(?<![[:alnum:]_.])lgamma\\(", "loggamma(", rxode2::rxToSE(x), perl = TRUE))
+  if (is.null(model)) {
+    return(.e)
+  }
+  .fs <- vapply(symengine::free_symbols(.e), as.character, "")
+  .fs <- grep(.rxSeSharedRe, .fs, value = TRUE)
+  .v <- lapply(.fs, function(.n) get0(.n, envir = model, inherits = FALSE))
+  .ok <- vapply(.v, inherits, NA, what = "Basic")
+  if (!any(.ok)) {
+    return(.e)
+  }
+  .pairs <- do.call(c, lapply(which(.ok), function(.i) list(symengine::S(.fs[.i]), .v[[.i]])))
+  do.call(symengine::subs, c(list(.e), .pairs))
 }
 
 #' Second-order block of the VJP companion
@@ -1751,7 +1770,7 @@
       .f <- get0(paste0("rx__d_dt_", st[i], "__"), envir = model, inherits = FALSE)
       if (inherits(.f, "Basic")) .second(.f, "", .row = i - 1L)
     }
-    .g <- lapply(outputs, function(.x) .rxSEfromRx(.x))
+    .g <- lapply(outputs, function(.x) .rxSEfromRx(.x, model))
     for (k in seq_along(.g)) {
       .second(.g[[k]], "", .row = .hb + k - 1L)
     }
@@ -1788,7 +1807,7 @@
     }
     # the gradients of the outputs (then of `outputs1`) over the states and the quadrature parameters `calcSens`:
     # rows 2 hb + nOut + output, variable = state or ns + its `calcSens` index (the engine forms covers from seeds)
-    .g1 <- c(.g, lapply(outputs1, function(.x) .rxSEfromRx(.x)))
+    .g1 <- c(.g, lapply(outputs1, function(.x) .rxSEfromRx(.x, model)))
     .v1 <- c(st, calcSens)
     .s1 <- lapply(.rxSEres(.v1), symengine::S)
     for (k in seq_along(.g1)) {
@@ -1862,7 +1881,7 @@
   if (.nOut) {
     # through rxToSE(): rxode2 syntax (Rx_pow_di, ...) is unknown to symengine, whose
     # derivatives of an unknown function rxFromSE() writes as finite differences
-    .g <- lapply(outputs, function(.x) .rxSEfromRx(.x))
+    .g <- lapply(outputs, function(.x) .rxSEfromRx(.x, model))
     .so <- lapply(.g, .second, .wt = "")
     .oj <- vapply(.so, function(.s) .sumT(.s$jv), character(1))
     .oy <- unlist(lapply(.so, function(.s) vapply(.s$hr[seq_len(.ns)], .sumT, character(1))))
