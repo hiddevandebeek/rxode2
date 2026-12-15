@@ -2366,12 +2366,16 @@ rxNumLoaded <- function() {
 #' preserves their settings at all, since pointing `R_MAKEVARS_USER` elsewhere
 #' stops R from reading their file.  `R CMD config CFLAGS` already reflects it,
 #' so their flags survive in both lines and the later one -- theirs -- wins.)  Everything else in
-#' R's `CFLAGS` (hardening, `-g`, prefix maps) is carried over untouched -- only
-#' the `-O` is swapped.
+#' R's `CFLAGS` (hardening, prefix maps) is carried over untouched -- only
+#' the `-O` is swapped and the debug information (`-g`) dropped: generated
+#' models are not debugged, and `-g` is ~40 % of their compile time (and 60 %
+#' of the library size).  `rxode2(debug = TRUE)` or `options(rxode2.debug = TRUE)`
+#' keeps it.
 #'
+#' @param debug keep R's debug information (`-g`)
 #' @return path to the temporary Makevars, or `NULL` when nothing needs changing
 #' @noRd
-.rxCompileOMakevars <- function() {
+.rxCompileOMakevars <- function(debug = getOption("rxode2.debug", FALSE)) {
   .o <- getOption("rxode2.compile.O", "3")
   if (length(.o) != 1L) {
     return(NULL)
@@ -2384,11 +2388,16 @@ rxNumLoaded <- function() {
   if (.cflags == "") {
     return(NULL)
   }
+  .debug <- isTRUE(debug)
+  .hasG <- grepl("(^| )-g[0-9a-z]*( |$)", .cflags)
   # already what was asked for, so leave the environment alone
-  if (grepl(paste0("(^| )-O", .o, "( |$)"), .cflags)) {
+  if (grepl(paste0("(^| )-O", .o, "( |$)"), .cflags) && (.debug || !.hasG)) {
     return(NULL)
   }
   .new <- paste0(gsub("(^| )-O[0-9a-zA-Z]+", " ", .cflags), " -O", .o)
+  if (!.debug) {
+    .new <- paste0(gsub("(^| )-g[0-9a-z]*(?= |$)", " ", .new, perl = TRUE), " -g0")
+  }
   .user <- Sys.getenv("R_MAKEVARS_USER")
   if (.user == "") {
     .user <- path.expand(file.path(
@@ -2780,7 +2789,7 @@ rxCompile.rxModelVars <- function(
         rxode2::rxReq("sys")
         # `rxode2.compile.O` lands in PKG_CFLAGS, which R's own CFLAGS then
         # overrides; this is what makes the requested -O the effective one
-        .mkO <- .rxCompileOMakevars()
+        .mkO <- .rxCompileOMakevars(isTRUE(list(...)$debug) || isTRUE(getOption("rxode2.debug", FALSE)))
         if (!is.null(.mkO)) {
           .oldMkO <- Sys.getenv("R_MAKEVARS_USER", unset = NA_character_)
           Sys.setenv("R_MAKEVARS_USER" = .mkO)

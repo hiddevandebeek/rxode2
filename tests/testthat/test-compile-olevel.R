@@ -39,6 +39,29 @@ rxTest({
     expect_null(withr::with_options(list(rxode2.compile.O = NA_character_), .rxCompileOMakevars()))
   })
 
+  test_that(".rxCompileOMakevars() drops -g unless debugging is asked for", {
+    .user <- tempfile("Makevars-user-")
+    writeLines("CFLAGS = -O3 -g -ggdb3 -my-flag", .user)
+    on.exit(unlink(.user), add = TRUE)
+    withr::with_envvar(list(R_MAKEVARS_USER = .user), {
+      .cf <- function(...) {
+        .f <- .rxCompileOMakevars(...)
+        on.exit(unlink(.f), add = TRUE)
+        grep("^CFLAGS = ", readLines(.f, warn = FALSE), value = TRUE)[1]
+      }
+      withr::with_options(list(rxode2.compile.O = "3"), {
+        skip_if(.rxRConfigCflags() == "", "no R CFLAGS to work from")
+        .a <- .cf(debug = FALSE)
+        expect_false(grepl("(^| )-g(gdb)?[1-9]?( |$)", .a))
+        expect_match(.a, "-g0$")
+        expect_match(.a, "-my-flag", fixed = TRUE)
+        expect_match(.cf(debug = TRUE), "-g", fixed = TRUE)
+        expect_false(grepl("-g0", .cf(debug = TRUE), fixed = TRUE))
+        withr::with_options(list(rxode2.debug = TRUE), expect_false(grepl("-g0", .cf(), fixed = TRUE)))
+      })
+    })
+  })
+
   test_that("a user CFLAGS still wins over the option", {
     .user <- tempfile("Makevars-user-")
     writeLines("CFLAGS = -O0 -my-flag", .user)
