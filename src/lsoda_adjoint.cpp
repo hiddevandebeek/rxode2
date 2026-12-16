@@ -150,7 +150,7 @@ struct lsKeepSlot {
   // what the forward leaves in the subject's state and the sweep reads: the solver's position and dose-history words of
   // the subject record, its times and lhs buffer, the infusion rates and compartment flags
   std::vector<uint64_t> words;
-  std::vector<double> infRate, dose, timeThread, lhs; std::vector<int> on;
+  std::vector<double> infRate, dose; std::vector<int> on;
 };
 static std::vector<lsKeepSlot> lsKeepStore;
 static std::vector<char> lsKeepAllow;               // the subjects whose next adjoint solve may replay
@@ -169,15 +169,13 @@ static void lsKeepSaveInd(lsKeepSlot &K, const rx_solving_options *op, rx_solvin
   K.words.clear();
   for (const int *r : lsKeepWordRng)
     for (int w = r[0]; w < r[1]; ++w) K.words.push_back(((const uint64_t *)ind)[w]);
-  K.timeThread.assign(ind->timeThread, ind->timeThread + ind->n_all_times);
-  K.lhs.assign(ind->lhs, ind->lhs + op->nlhs);
-  K.infRate.assign(ind->InfusionRate, ind->InfusionRate + nBase);
-  K.on.assign(nBase, 1);
+  rxMemAssign(adjointSweep, K.infRate, ind->InfusionRate, ind->InfusionRate + nBase);
+  rxMemAssign(adjointSweep, K.on, (size_t)nBase, 1);
   if (ind->on != NULL) for (int i = 0; i < nBase; ++i) K.on[(size_t)i] = ind->on[i];
   K.dose.clear();
   if (ind->tlastS != NULL) {
     const int nc = op->neq + op->extraCmt;
-    K.dose.assign((size_t)(4 + 3 * nc), 0.0);
+    rxMemAssign(adjointSweep, K.dose, (size_t)(4 + 3 * nc), 0.0);
     lsAdjDoseGet(ind, nc, K.dose.data());
   }
 }
@@ -185,8 +183,6 @@ static void lsKeepLoadInd(const lsKeepSlot &K, const rx_solving_options *op, rx_
   size_t k = 0;
   for (const int *r : lsKeepWordRng)
     for (int w = r[0]; w < r[1]; ++w) ((uint64_t *)ind)[w] = K.words[k++];
-  std::copy(K.timeThread.begin(), K.timeThread.end(), ind->timeThread);
-  std::copy(K.lhs.begin(), K.lhs.end(), ind->lhs);
   std::copy(K.infRate.begin(), K.infRate.end(), ind->InfusionRate);
   if (ind->on != NULL) for (int i = 0; i < nBase; ++i) ind->on[i] = K.on[(size_t)i];
   if (ind->tlastS != NULL && !K.dose.empty()) lsAdjDoseSet(ind, op->neq + op->extraCmt, K.dose.data());
@@ -210,26 +206,35 @@ static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *i
   }
   return true;
 }
+static int lsKeepBytes(int sub) {
+  if (sub < 0 || sub >= (int)lsKeepStore.size()) return 0;
+  const lsKeepSlot &K = lsKeepStore[(size_t)sub];
+  size_t b = K.yArena.capacity() * 8 + K.itArena.capacity() * 8 + K.solve.capacity() * 8 +
+    K.steps.capacity() * sizeof(lsAdjStep) + K.segs.capacity() * sizeof(lsAdjSeg);
+  return (int)std::min<size_t>(b, 2000000000u);
+}
+static void lsKeepDrop(int sub) {
+  if (sub < 0) for (lsKeepSlot &K : lsKeepStore) K.valid = false;
+  else if (sub < (int)lsKeepStore.size()) lsKeepStore[(size_t)sub].valid = false;
+}
+static void lsKeepSetLay(const int *lay) {
+  lsKeepLayOn = lay != NULL;
+  if (lay != NULL) std::copy(lay, lay + RXADJ_LAY_N, lsKeepLay);
+}
+// est's control of the kept forward records: what = 0 size to sub subjects, 1 the adjoint layout of the solve (lay,
+// NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub may replay its record (lay
+// non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
-  switch (what) {
-  case 0: lsKeepStore.resize((size_t)sub); lsKeepAllow.assign((size_t)sub, 0); return 0;   // size
-  case 1: if (lay != NULL) { std::copy(lay, lay + RXADJ_LAY_N, lsKeepLay); lsKeepLayOn = true; } else lsKeepLayOn = false; return 0;
-  case 2: lsKeepStashNow = sub != 0; return 0;                   // this thread's next inner solves stash
-  case 3: if (sub >= 0 && sub < (int)lsKeepAllow.size()) lsKeepAllow[(size_t)sub] = lay != NULL; return 0;
-  case 4:                                                          // drop
-    if (sub < 0) for (lsKeepSlot &K : lsKeepStore) K.valid = false;
-    else if (sub < (int)lsKeepStore.size()) lsKeepStore[(size_t)sub].valid = false;
-    return 0;
-  case 5: return sub >= 0 && sub < (int)lsKeepStore.size() && lsKeepStore[(size_t)sub].valid ? 1 : 0;
-  case 6: {   // bytes of one slot
-    if (sub < 0 || sub >= (int)lsKeepStore.size()) return 0;
-    const lsKeepSlot &K = lsKeepStore[(size_t)sub];
-    size_t b = K.yArena.capacity() * 8 + K.itArena.capacity() * 8 + K.solve.capacity() * 8 +
-      K.steps.capacity() * sizeof(lsAdjStep) + K.segs.capacity() * sizeof(lsAdjSeg);
-    return (int)std::min<size_t>(b, 2000000000u);
-  }
-  default: return -1;
-  }
+  const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
+  if (what == 0) { rxMemResize(adjointSweep, lsKeepStore, (size_t)sub); rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0); }
+  else if (what == 1) lsKeepSetLay(lay);
+  else if (what == 2) lsKeepStashNow = sub != 0;
+  else if (what == 3) { if (inRange) lsKeepAllow[(size_t)sub] = lay != NULL; }
+  else if (what == 4) lsKeepDrop(sub);
+  else if (what == 5) return inRange && lsKeepStore[(size_t)sub].valid ? 1 : 0;
+  else if (what == 6) return lsKeepBytes(sub);
+  else return -1;
+  return 0;
 }
 // (retired: the two-pass form with known costate rows is gone; the call is kept for the pointer table and does nothing)
 extern "C" void rxode2AdjKnownRows(int, int, int, const int *, const int *, const double *, int) {}
@@ -1189,6 +1194,49 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
   return ok;
 }
 
+// the kept record of subject cSub is the one this solve would make (same recording form and solve table)
+static bool lsKeepCanReplay(const lsKeepSlot *K, int cSub, const lsAdjTlsT &T, const rx_solving_options *op,
+                            const rx_solving_options_ind *ind) {
+  return K != NULL && K->valid && lsKeepAllow[(size_t)cSub] && K->passes == T.passes && K->keepPre == T.keepPre &&
+    K->solve.size() == lsKeepSolveN(op, ind);
+}
+// an inner solve keeps its record (a subject lsKeepSimple declines keeps none)
+static void lsKeepPut(lsKeepSlot *K, lsAdjTlsT &T, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
+  if (K == NULL || T.steps.empty() || T.segs.empty() || !lsKeepSimple(op, ind)) return;
+  T.segs.back().stepEnd = T.steps.size();
+  lsKeepSwap(*K, T);
+  K->passes = T.passes; K->keepPre = T.keepPre;
+  rxMemAssign(adjointSweep, K->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
+  lsKeepSaveInd(*K, op, ind, nBase);
+  K->valid = true;
+}
+// The forward of ind_liblsodaadj_0: the solve, or this very point's kept record.  True: nothing more to do (the solve
+// failed, or it was an inner solve that keeps its record and has no sweep to run).
+static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt_t opt, int solveid,
+                          t_dydt_liblsoda c_dydt_ll, t_update_inis u_inis, rx_solving_options_ind *ind, int cSub,
+                          int nBase) {
+  lsAdjTlsT &T = lsAdjTls;
+  const bool stash = lsKeepStashNow;
+  lsKeepSlot *KS = cSub >= 0 && cSub < (int)lsKeepStore.size() ? &lsKeepStore[(size_t)cSub] : NULL;
+  const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(KS, cSub, T, op, ind);
+  if (KS != NULL) { KS->valid = false; if (!stash) lsKeepAllow[(size_t)cSub] = 0; }   // spent, or about to be redone
+  if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
+    lsKeepSwap(*KS, T);
+    std::copy(KS->solve.begin(), KS->solve.end(), ind->solve);
+    lsKeepLoadInd(*KS, op, ind, nBase);
+    return false;
+  }
+  T.active = true;                 // ind_liblsoda0 installs the ctx hooks
+  T.ind = ind;
+  ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
+  T.active = false;
+  T.ind = NULL;
+  // this subject's failure, not op->badSolve, which any subject's sets
+  if (ind->rc[0] < 0 || ind->err != 0) return true;
+  if (stash) lsKeepPut(KS, T, op, ind, nBase);
+  return stash;
+}
+
 extern int lsAdjUnver_global;
 extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct lsoda_opt_t opt,
                                   int solveid, t_dydt_liblsoda c_dydt_ll, t_dydt c_dydt,
@@ -1229,68 +1277,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged compartment-off record)
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0; T.preT.clear(); T.preI.clear(); T.preY.clear();
   T.nbase = nBase;
-  const bool keepStash = lsKeepStashNow;
-  lsKeepSlot *KS = cSub >= 0 && cSub < (int)lsKeepStore.size() ? &lsKeepStore[(size_t)cSub] : NULL;
-  const bool replay = !keepStash && KS != NULL && KS->valid && lsKeepAllow[(size_t)cSub] && KS->passes == T.passes &&
-    KS->keepPre == T.keepPre && KS->solve.size() == lsKeepSolveN(op, ind);
-  if (KS != NULL) { KS->valid = false; if (!keepStash) lsKeepAllow[(size_t)cSub] = 0; }   // spent, or about to be redone
-  static const bool keepVerify = getenv("RX_KEEP_VERIFY") != NULL;
-  if (replay && keepVerify) {   // debugging: run the forward as well and say how the kept one differs
-    std::vector<char> before((char *)ind, (char *)ind + sizeof(rx_solving_options_ind));
-    std::vector<int> bIx(ind->ix, ind->ix + ind->n_all_times); std::vector<double> bTt(ind->timeThread, ind->timeThread + ind->n_all_times);
-    std::vector<double> bLhs(ind->lhs, ind->lhs + std::max(op->nlhs, 1)), bDose(ind->dose, ind->dose + ind->ndoses + 1);
-    T.active = true; T.ind = ind;
-    ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
-    T.active = false; T.ind = NULL;
-    if (cSub == 0) {
-      for (size_t w = 0; w + 8 <= before.size(); w += 8) {
-        if (memcmp(&before[w], (char *)ind + w, 8) != 0) {
-          double a, b; memcpy(&a, &before[w], 8); memcpy(&b, (char *)ind + w, 8);
-          long long ia, ib; memcpy(&ia, &before[w], 8); memcpy(&ib, (char *)ind + w, 8);
-          REprintf("[keepVerify] ind word %zu (byte %zu): %g -> %g | %lld -> %lld\n", w / 8, w, a, b, ia, ib);
-        }
-      }
-      for (int i = 0; i < ind->n_all_times; ++i) {
-        if (bIx[i] != ind->ix[i]) REprintf("[keepVerify] ix[%d] %d -> %d\n", i, bIx[i], ind->ix[i]);
-        if (bTt[i] != ind->timeThread[i]) REprintf("[keepVerify] timeThread[%d] %g -> %g\n", i, bTt[i], ind->timeThread[i]);
-      }
-      for (int i = 0; i < op->nlhs; ++i) if (bLhs[i] != ind->lhs[i]) REprintf("[keepVerify] lhs[%d] %g -> %g\n", i, bLhs[i], ind->lhs[i]);
-    }
-    double dy = 0.0, ds = 0.0, di = 0.0;
-    for (size_t i = 0; i < std::min(T.yArena.size(), KS->yArena.size()); ++i) dy = std::max(dy, fabs(T.yArena[i] - KS->yArena[i]));
-    for (size_t i = 0; i < std::min(T.itArena.size(), KS->itArena.size()); ++i) di = std::max(di, fabs(T.itArena[i] - KS->itArena[i]));
-    for (size_t i = 0; i < KS->solve.size(); ++i) ds = std::max(ds, fabs(ind->solve[i] - KS->solve[i]));
-    REprintf("[keepVerify] sub %d steps %zu/%zu segs %zu/%zu ps %zu/%zu y %zu/%zu it %zu/%zu dy %.3g di %.3g dsolve %.3g\n",
-             cSub, T.steps.size(), KS->steps.size(), T.segs.size(), KS->segs.size(), T.ps.size(), KS->ps.size(),
-             T.yArena.size(), KS->yArena.size(), T.itArena.size(), KS->itArena.size(), dy, di, ds);
-  } else if (replay) {   // the forward of this very point was kept: take its record and solve table
-    lsKeepSwap(*KS, T);
-    std::copy(KS->solve.begin(), KS->solve.end(), ind->solve);
-    lsKeepLoadInd(*KS, op, ind, nBase);
-  } else {
-    T.active = true;                 // ind_liblsoda0 installs the ctx hooks
-    T.ind = ind;
-    ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
-    T.active = false;
-    T.ind = NULL;
-  }
+  if (lsKeepForward(rx, op, opt, solveid, c_dydt_ll, u_inis, ind, cSub, nBase)) return;
 
   // (the thread's recording through plain references: every use of a thread_local in a shared library is a call)
   std::vector<lsAdjStep> &LSs = T.steps; std::vector<lsAdjSeg> &LSg = T.segs; std::vector<lsAdjP> &LSp = T.ps;
   for (lsAdjStep &st : LSs) { st.y.p = T.yArena.data() + st.yOff; st.y.n = (size_t)nBase; st.it.p = T.itArena.data() + st.itOff; }
-  // this subject's failure, not op->badSolve, which any subject's sets
-  if (ind->rc[0] < 0 || ind->err != 0) return;
-  if (keepStash) {   // an inner solve: keep the record for the gradient solve at this point, no sweep
-    if (KS != NULL && !LSs.empty() && !LSg.empty() && lsKeepSimple(op, ind)) {
-      LSg.back().stepEnd = LSs.size();
-      lsKeepSwap(*KS, T);
-      KS->passes = T.passes; KS->keepPre = T.keepPre;
-      KS->solve.assign(ind->solve, ind->solve + lsKeepSolveN(op, ind));
-      lsKeepSaveInd(*KS, op, ind, nBase);
-      KS->valid = true;
-    }
-    return;
-  }
   if (LSs.empty() || LSg.empty()) {   // no step taken: still at the initial conditions
     rk4sIniOnlyFill(op, ind, cSub, nBase, np, sensOff);
     return;
@@ -3999,7 +3990,12 @@ extern "C" void ind_liblsodaadjKeep(rx_solve *rx, int solveid, t_dydt_liblsoda d
     rx->op->abort = 1;
   }
 }
-extern "C" int lsKeepWanted(void) { return lsKeepStashNow && lsKeepLayOn ? 1 : 0; }
+// the liblsoda solve of ind_solve: an inner solve of est keeps its record when asked to (rxode2AdjKeepCtl)
+extern "C" void ind_liblsodaOrKeep(rx_solve *rx, int solveid, t_dydt_liblsoda dydt_lls, t_dydt c_dydt,
+                                   t_update_inis u_inis) {
+  if (lsKeepStashNow && lsKeepLayOn) ind_liblsodaadjKeep(rx, solveid, dydt_lls, c_dydt, u_inis);
+  else ind_liblsoda(rx, solveid, dydt_lls, u_inis);
+}
 
 extern "C" void par_liblsodaadj(rx_solve *rx) {
   // Parallel across subjects (P6).  The recording buffers (lsAdjSteps/lsAdjSegs) are

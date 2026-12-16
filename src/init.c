@@ -951,7 +951,8 @@ SEXP _rxode2_rxode2Ptr(void) {
   }
   SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJXCOMB, rxode2AdjXCombPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT, rxode2IndSolvePeerPtr);
-  SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJKEEPCTL, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2AdjKeepCtl, R_NilValue, R_NilValue)));
+  SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJKEEPCTL,
+                 rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2AdjKeepCtl, R_NilValue, R_NilValue)));
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 1, rxode2LinCmtSolveErrPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 2, rxPeerSolvablePtr);
 
