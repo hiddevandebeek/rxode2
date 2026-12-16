@@ -658,6 +658,26 @@ struct lsAdjSp {
     Mi[6] = c2 * d; Mi[7] = (M[1] * M[6] - M[0] * M[7]) * d; Mi[8] = (M[0] * M[4] - M[1] * M[3]) * d;
     return true;
   }
+  // closed-form inverse of a 4x4 block (the 2 x 2 minors of the row pairs, Laplace expansion)
+  static bool inv4(const double *M, double *Mi) {
+    const double s0 = M[0] * M[5] - M[4] * M[1], s1 = M[0] * M[6] - M[4] * M[2], s2 = M[0] * M[7] - M[4] * M[3];
+    const double s3 = M[1] * M[6] - M[5] * M[2], s4 = M[1] * M[7] - M[5] * M[3], s5 = M[2] * M[7] - M[6] * M[3];
+    const double c5 = M[10] * M[15] - M[14] * M[11], c4 = M[9] * M[15] - M[13] * M[11];
+    const double c3 = M[9] * M[14] - M[13] * M[10];
+    const double c2 = M[8] * M[15] - M[12] * M[11], c1 = M[8] * M[14] - M[12] * M[10], c0 = M[8] * M[13] - M[12] * M[9];
+    const double det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+    if (det == 0.0) return false;
+    const double d = 1.0 / det;
+    Mi[0] = (M[5] * c5 - M[6] * c4 + M[7] * c3) * d; Mi[1] = (-M[1] * c5 + M[2] * c4 - M[3] * c3) * d;
+    Mi[2] = (M[13] * s5 - M[14] * s4 + M[15] * s3) * d; Mi[3] = (-M[9] * s5 + M[10] * s4 - M[11] * s3) * d;
+    Mi[4] = (-M[4] * c5 + M[6] * c2 - M[7] * c1) * d; Mi[5] = (M[0] * c5 - M[2] * c2 + M[3] * c1) * d;
+    Mi[6] = (-M[12] * s5 + M[14] * s2 - M[15] * s1) * d; Mi[7] = (M[8] * s5 - M[10] * s2 + M[11] * s1) * d;
+    Mi[8] = (M[4] * c4 - M[5] * c2 + M[7] * c0) * d; Mi[9] = (-M[0] * c4 + M[1] * c2 - M[3] * c0) * d;
+    Mi[10] = (M[12] * s4 - M[13] * s2 + M[15] * s0) * d; Mi[11] = (-M[8] * s4 + M[9] * s2 - M[11] * s0) * d;
+    Mi[12] = (-M[4] * c3 + M[5] * c1 - M[6] * c0) * d; Mi[13] = (M[0] * c3 - M[1] * c1 + M[2] * c0) * d;
+    Mi[14] = (-M[12] * s3 + M[13] * s1 - M[14] * s0) * d; Mi[15] = (M[8] * s3 - M[9] * s1 + M[10] * s0) * d;
+    return true;
+  }
   // the row p >= k with the largest |M[p][k]|; mx its magnitude
   static int pivot(const double *M, int N, int k, double &mx) {
     int p = k; mx = fabs(M[k * N + k]);
@@ -690,7 +710,7 @@ struct lsAdjSp {
     switch (N) {
       case 1: case 2: return invSmall(M, Mi, N);
       case 3: return inv3(M, Mi);
-      case 4: return invGJ<4>(M, Mi, N);
+      case 4: return inv4(M, Mi);
       case 5: return invGJ<5>(M, Mi, N);
       case 6: return invGJ<6>(M, Mi, N);
       default: return invGJ<0>(M, Mi, N);
