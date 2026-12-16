@@ -193,16 +193,17 @@ static inline void rk4sBlkApplyJ(const rk4sSpPat &P, const double *Jv, const dou
   }
 }
 
-// Lane form of one explicit-RK step transposed for S sets on the companion's value vectors.  The block-0 vectors of the
-// active sets are the first lanes (lane ai is the ai-th active set; MU, np x A2, holds their F_p^T kb sums, set ai at
-// p * A2 + ai).  The vectors of blocks >= 1 are linear and autonomous (J_x only), so the active (set, block) vectors
-// that are proportional to each other (the FOCEI sets: every Hessian-row set carries the same vector in its block, so those
-// q vectors are one; the full set's blocks join it only where they are multiples of it) are one class: one lane, swept once, after the block-0 lanes.  A member
-// (set, block r, class a, factor c) is c times its class's vector, so its coupling into its set's block 0 (C_r^T) and its
-// F_p^T sum are those of the class's lane, scaled by c, and the vector written back is c times the class's.  State j of
-// lane q is at j * L2 + q (L2 = A2 + number of classes), so one entry of J reads its value once for all lanes.  Equal
-// vectors have c = 1 and are bit-identical to their class's; proportional ones differ by rounding only (the test is
-// rk4sLaneTol).  F_p^T is formed once per step over the stages, so its sums differ from the single-set pass by rounding only.
+// Lane form of one explicit-RK step transposed for S sets on the companion's value vectors.  The block-0 vectors of
+// the active sets are the first lanes (lane ai is the ai-th active set; MU, np x A2, holds their F_p^T kb sums, set ai
+// at p * A2 + ai).  The vectors of blocks >= 1 are linear and autonomous (J_x only), so the active (set, block)
+// vectors that are proportional to each other are one class, one lane swept once, after the block-0 lanes (the FOCEI
+// sets: every Hessian-row set carries the same vector in its block, so those q vectors are one; the full set's
+// blocks join it only where they are multiples of it).  A member (set, block r, class a, factor c) is c times its
+// class's vector: its coupling into its set's block 0 (C_r^T) and its F_p^T sum are those of the class's lane,
+// scaled by c, and the vector written back is c times the class's.  State j of lane q is at j * L2 + q (L2 = A2 +
+// number of classes), so one entry of J reads its value once for all lanes.  Equal vectors have c = 1 and are
+// bit-identical to their class's; proportional ones differ by rounding only (the test is rk4sLaneTol).  F_p^T is
+// formed once per step over the stages, so its sums differ from the single-set pass by rounding only.
 struct rk4sLaneScr {
   std::vector<double> Y, Y0, KB, AB, MU;   // KB: the stage kb of every stage (stage i at i * m)
   struct Mem { int r, cls, ai; double c; };   // a member: block r of the active set ai is c times class cls's vector
