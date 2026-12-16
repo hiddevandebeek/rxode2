@@ -1358,8 +1358,9 @@
 .rxSeShareMemo <- new.env(parent = emptyenv())
 .rxSeShareMemoKeys <- new.env(parent = emptyenv())
 
+# (an environment's names are limited to 10000 bytes: the key of a long table is hashed)
 .rxSeShareKey <- function(exprs, prefix) {
-  paste(
+  digest::digest(paste(
     c(
       prefix,
       isTRUE(getOption("rxode2.symengineC", TRUE)),
@@ -1369,7 +1370,7 @@
       vapply(exprs, function(.e) paste0(symengine::get_type(.e), ":", symengine::get_hash(.e)), "", USE.NAMES = FALSE)
     ),
     collapse = "|"
-  )
+  ))
 }
 
 .rxSeShareMemoPut <- function(key, exprs, res) {
