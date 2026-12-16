@@ -3968,7 +3968,7 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
     } else if (c == r) {
       const int k0 = m0[(size_t)a * n + b];
       if (k0 < 0) return false;
-      if (k0 != k) { P.dgK.push_back(k); P.dgK0.push_back(k0); }   // equal entries in other slots: checked on the values
+      if (k0 != k) { P.dgK.push_back(k); P.dgK0.push_back(k0); }  // other slot: checked on the values
       ++nd;
     } else return false;
   }
