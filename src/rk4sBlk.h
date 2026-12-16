@@ -6,6 +6,7 @@
 #ifndef RK4S_BLK_H
 #define RK4S_BLK_H
 #include <vector>
+#include <algorithm>
 #include <string>
 #include <cmath>
 #include <cstddef>
@@ -192,31 +193,61 @@ static inline void rk4sBlkApplyJ(const rk4sSpPat &P, const double *Jv, const dou
   }
 }
 
-// Lane form of one explicit-RK step transposed for S sets on the companion's value vectors.  A lane is an active
-// (set, block) pair: lanes are ordered by block, within a block by set, and state j of lane q is at j * L2 + q
-// (L2 = L), so one entry of J reads its value once for all lanes.  Block 0 of an active set is always a lane, so the
-// block-0 lanes are the active sets in order: lane ai of block 0 is set ai, and MU (np x A2, A2 = A) holds the F_p^T kb
-// sums of the A active sets (set ai at p * A2 + ai).  Every lane sees the operations of the single-set pass in its
-// order (stage kb, J_x^T over the entries, the coupling into block 0 by block); F_p^T is formed once per step over
-// the stages, so its sums differ from the single-set pass by rounding only.
+// Lane form of one explicit-RK step transposed for S sets on the companion's value vectors.  The block-0 vectors of the
+// active sets are the first lanes (lane ai is the ai-th active set; MU, np x A2, holds their F_p^T kb sums, set ai at
+// p * A2 + ai).  The vectors of blocks >= 1 are linear and autonomous (J_x only), so the active (set, block) vectors
+// that are proportional to each other (the FOCEI sets: every Hessian-row set carries the same vector in its block, so those
+// q vectors are one; the full set's blocks join it only where they are multiples of it) are one class: one lane, swept once, after the block-0 lanes.  A member
+// (set, block r, class a, factor c) is c times its class's vector, so its coupling into its set's block 0 (C_r^T) and its
+// F_p^T sum are those of the class's lane, scaled by c, and the vector written back is c times the class's.  State j of
+// lane q is at j * L2 + q (L2 = A2 + number of classes), so one entry of J reads its value once for all lanes.  Equal
+// vectors have c = 1 and are bit-identical to their class's; proportional ones differ by rounding only (the test is
+// rk4sLaneTol).  F_p^T is formed once per step over the stages, so its sums differ from the single-set pass by rounding only.
 struct rk4sLaneScr {
   std::vector<double> Y, Y0, KB, AB, MU;   // KB: the stage kb of every stage (stage i at i * m)
-  std::vector<int> lset, blkLane, setOf;   // set (index among the active sets) of each lane; first lane of each block
+  struct Mem { int r, cls, ai; double c; };   // a member: block r of the active set ai is c times class cls's vector
+  std::vector<Mem> mem;                       // ordered by block
+  std::vector<int> setOf, clsSet, clsBlk;   // set of each block-0 lane; (set, block) holding each class's vector
+  std::vector<int> gOff;                    // the start of each block's members in mem
+  std::vector<double> clsNorm;
 };
-// the lanes of the active flags act (S x nb, block 0 of an active set is on): lset, blkLane, setOf filled; L returned
-static inline int rk4sLaneBuild(int S, int nb, const char *act, rk4sLaneScr &w, int &A) {
-  w.lset.clear(); w.setOf.clear(); rxMemAssign(adjointSweep, w.blkLane, nb + 1, 0);
+static const double rk4sLaneTol = 1e-14;   // proportional: max |v - c ref| <= tol max |v|
+// the lanes of the active flags act (S x nb, block 0 of an active set is on): setOf, classes and members filled; the
+// number of lanes returned, A the number of active sets
+static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vector<double> *const *lamS, rk4sLaneScr &w, int &A) {
+  w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear(); w.gOff.clear();
+  std::vector<int> &ai = w.gOff; ai.assign((size_t)S, -1);   // (index among the active sets; reused as the group starts below)
   A = 0;
-  for (int k = 0; k < S; ++k) if (act[(size_t)k * nb]) { A++; w.setOf.push_back(k); }
-  for (int r = 0; r < nb; ++r) {
-    w.blkLane[r] = (int)w.lset.size();
-    for (int k = 0, id = 0; k < S; ++k) {   // id: the index of set k among the active sets
-      if (act[(size_t)k * nb + r]) w.lset.push_back(id);
-      id += act[(size_t)k * nb];
+  for (int k = 0; k < S; ++k) if (act[(size_t)k * nb]) { ai[k] = A++; w.setOf.push_back(k); }
+  for (int r = 1; r < nb; ++r) for (int k = 0; k < S; ++k) {
+    if (!act[(size_t)k * nb + r]) continue;
+    const double *v = lamS[k]->data() + (size_t)r * n;
+    double vmax = 0.0;
+    for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
+    int a = -1; double c = 1.0;
+    for (int q = 0; q < (int)w.clsSet.size() && a < 0; ++q) {
+      const double *ref = lamS[w.clsSet[q]]->data() + (size_t)w.clsBlk[q] * n;
+      double d = 0.0;
+      for (int j = 0; j < n; ++j) d += v[j] * ref[j];
+      const double cq = d / w.clsNorm[q];
+      double dev = 0.0;
+      for (int j = 0; j < n; ++j) dev = std::max(dev, std::fabs(v[j] - cq * ref[j]));
+      if (dev <= rk4sLaneTol * vmax) { a = q; c = cq; }
     }
+    if (a < 0) {
+      a = (int)w.clsSet.size(); c = 1.0;
+      double d = 0.0;
+      for (int j = 0; j < n; ++j) d += v[j] * v[j];
+      w.clsSet.push_back(k); w.clsBlk.push_back(r); w.clsNorm.push_back(d);
+    }
+    w.mem.push_back({r, a, ai[k], c});
   }
-  w.blkLane[nb] = (int)w.lset.size();
-  return (int)w.lset.size();
+  w.gOff.clear();   // the members of block r (they are in block order): mem[gOff[r]] .. mem[gOff[r + 1]]
+  for (int r = 0, i = 0; r <= nb; ++r) {
+    while (i < (int)w.mem.size() && w.mem[i].r < r) ++i;
+    w.gOff.push_back(i);
+  }
+  return A + (int)w.clsSet.size();
 }
 // KB = (Y0 ? hb * Y0 : KB) + the first nt terms c[q] * p[q] over m values, each value summed left to right
 // (the order of the pushes)
@@ -278,21 +309,37 @@ static inline void rk4sLaneRunAny(int nt, const int *ra, const int *rj, const in
   fn[cnt >= 1 && cnt <= 32 ? cnt : 0](nt, ra, rj, rk, jv, kb, sk, ab, sa, cnt);
 }
 #undef RK4S_LR
-// the entries of J_x and the coupling of one stage over all lanes: ab += J_x^T kb.  The coupling goes by entry, all
-// lanes of a block at once (each lane's destination sees its entries in row order, as in the lane-by-lane form)
-static inline void rk4sLaneJx(const rk4sSpPat &P, int L2, const double *jv, const rk4sLaneScr &w,
-                              const double *__restrict kb, double *__restrict ab) {
-  const int n = P.n;
-  rk4sLaneRunAny((int)P.fxA.size(), P.fxA.data(), P.fxJ.data(), P.fxK.data(), jv, kb, L2, ab, L2, L2);
+// the entries of J_x and the coupling of one stage over all lanes: ab += J_x^T kb.  The coupling goes by entry for
+// each block: a member's class lane (kb at lane A2 + class) times C_r, with the member's factor, into the block-0 lane
+// of the member's set
+// the members of one block, up to NU at a time: NU > 0 a compile-time count
+template <int NU>
+static inline void rk4sLaneCpl(const rk4sSpPat &P, int L2, int A2, int r, const double *jv, const rk4sLaneScr::Mem *mb,
+                               int nm, const double *__restrict kb, double *__restrict ab) {
+  const int n = P.n, NN = NU > 0 ? NU : nm;
+  int ai[8], cl[8]; double cc[8];
+  for (int u = 0; u < NN; ++u) { ai[u] = mb[u].ai; cl[u] = A2 + mb[u].cls; cc[u] = mb[u].c; }
   const int *cpJ = P.cpJ.data(), *cpK = P.cpK.data(), *cpRow = P.cpRow.data(), *cpRS = P.cpRS.data();
-  const int *lset = w.lset.data();
+  for (int e = cpRS[r * n]; e < cpRS[(r + 1) * n]; ++e) {
+    const double v = jv[cpK[e]];
+    double *__restrict d = ab + (size_t)cpJ[e] * L2;
+    const double *sr = kb + (size_t)(cpRow[e] - r * n) * L2;
+    for (int u = 0; u < NN; ++u) d[ai[u]] += (v * cc[u]) * sr[cl[u]];
+  }
+}
+static inline void rk4sLaneJx(const rk4sSpPat &P, int L2, int A2, const double *jv, const rk4sLaneScr &w,
+                              const double *__restrict kb, double *__restrict ab) {
+  rk4sLaneRunAny((int)P.fxA.size(), P.fxA.data(), P.fxJ.data(), P.fxK.data(), jv, kb, L2, ab, L2, L2);
   for (int r = 1; r < P.nb; ++r) {
-    const int q0 = w.blkLane[r], q1 = w.blkLane[r + 1];
-    for (int e = cpRS[r * n]; e < cpRS[(r + 1) * n]; ++e) {
-      const double v = jv[cpK[e]];
-      double *__restrict d = ab + (size_t)cpJ[e] * L2;
-      const double *__restrict sr = kb + (size_t)(cpRow[e] - r * n) * L2;
-      for (int q = q0; q < q1; ++q) d[lset[q]] += v * sr[q];
+    const rk4sLaneScr::Mem *mb = w.mem.data() + w.gOff[r];
+    const int nm = w.gOff[r + 1] - w.gOff[r];
+    switch (nm) {
+    case 0: break;
+    case 1: rk4sLaneCpl<1>(P, L2, A2, r, jv, mb, nm, kb, ab); break;
+    case 2: rk4sLaneCpl<2>(P, L2, A2, r, jv, mb, nm, kb, ab); break;
+    case 3: rk4sLaneCpl<3>(P, L2, A2, r, jv, mb, nm, kb, ab); break;
+    default:
+      for (int u0 = 0; u0 < nm; u0 += 8) rk4sLaneCpl<0>(P, L2, A2, r, jv, mb + u0, nm - u0 < 8 ? nm - u0 : 8, kb, ab);
     }
   }
 }
@@ -317,25 +364,34 @@ static inline void rk4sLaneFp0(const rk4sSpPat &P, int sN, int L2, int A2, int m
 }
 typedef void (*rk4sLaneFp0Fn)(const rk4sSpPat &, int, int, int, int, const double *const *, const double *, double *);
 #define RK4S_F0(L) rk4sLaneFp0<L>
-static inline void rk4sLaneFpBlk(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
-                                 const rk4sLaneScr &w, const double *KBA, double *mu, int r, int q) {
-  const int np = P.np, e = w.blkLane[r + 1];
+template <int NU>
+static inline void rk4sLaneFpMem(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
+                                 const rk4sLaneScr::Mem *mb, int nm, int r, const double *KBA, double *mu) {
+  const int np = P.np, NN = NU > 0 ? NU : nm;
   const int *fqS = P.fqS.data(), *fqA = P.fqA.data(), *fqK = P.fqK.data();
-  const bool two = q + 1 < e;
-  const int a0 = w.lset[q], a1 = two ? w.lset[q + 1] : 0;
+  int ai[8], cl[8]; double cc[8];
+  for (int u = 0; u < NN; ++u) { ai[u] = mb[u].ai; cl[u] = A2 + mb[u].cls; cc[u] = mb[u].c; }
   for (int p = 0; p < np; ++p) {
-    double c0 = mu[(size_t)p * A2 + a0], c1 = two ? mu[(size_t)p * A2 + a1] : 0.0;
+    double f[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     for (int t = fqS[(size_t)r * np + p]; t < fqS[(size_t)r * np + p + 1]; ++t) {
       const int k = fqK[t];
-      const double *sr = KBA + (size_t)fqA[t] * L2 + q;
+      const double *sr = KBA + (size_t)fqA[t] * L2;
       for (int i = sN - 1; i >= 0; --i) {
         const double v = Jv[i][k];
-        c0 += v * sr[(size_t)i * m];
-        if (two) c1 += v * sr[(size_t)i * m + 1];
+        for (int u = 0; u < NN; ++u) f[u] += v * sr[(size_t)i * m + cl[u]];
       }
     }
-    mu[(size_t)p * A2 + a0] = c0;
-    if (two) mu[(size_t)p * A2 + a1] = c1;
+    for (int u = 0; u < NN; ++u) mu[(size_t)p * A2 + ai[u]] += cc[u] * f[u];
+  }
+}
+static inline void rk4sLaneFpBlk(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
+                                 const rk4sLaneScr::Mem *mb, int nm, int r, const double *KBA, double *mu) {
+  switch (nm) {
+  case 1: rk4sLaneFpMem<1>(P, sN, L2, A2, m, Jv, mb, nm, r, KBA, mu); break;
+  case 2: rk4sLaneFpMem<2>(P, sN, L2, A2, m, Jv, mb, nm, r, KBA, mu); break;
+  case 3: rk4sLaneFpMem<3>(P, sN, L2, A2, m, Jv, mb, nm, r, KBA, mu); break;
+  default:
+    for (int u0 = 0; u0 < nm; u0 += 8) rk4sLaneFpMem<0>(P, sN, L2, A2, m, Jv, mb + u0, nm - u0 < 8 ? nm - u0 : 8, r, KBA, mu);
   }
 }
 static inline void rk4sLaneFp(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
@@ -344,9 +400,8 @@ static inline void rk4sLaneFp(const rk4sSpPat &P, int sN, int L2, int A2, int m,
     RK4S_F0(0), RK4S_F0(1), RK4S_F0(2), RK4S_F0(3), RK4S_F0(4), RK4S_F0(5), RK4S_F0(6), RK4S_F0(7), RK4S_F0(8),
     RK4S_F0(9), RK4S_F0(10), RK4S_F0(11), RK4S_F0(12), RK4S_F0(13), RK4S_F0(14), RK4S_F0(15), RK4S_F0(16)};
   fn[A2 >= 1 && A2 <= 16 ? A2 : 0](P, sN, L2, A2, m, Jv, KBA, mu);
-  for (int r = 1; r < P.nb; ++r) {
-    for (int q = w.blkLane[r]; q < w.blkLane[r + 1]; q += 2) rk4sLaneFpBlk(P, sN, L2, A2, m, Jv, w, KBA, mu, r, q);
-  }
+  for (int r = 1; r < P.nb; ++r)
+    if (w.gOff[r + 1] > w.gOff[r]) rk4sLaneFpBlk(P, sN, L2, A2, m, Jv, w.mem.data() + w.gOff[r], w.gOff[r + 1] - w.gOff[r], r, KBA, mu);
 }
 #undef RK4S_F0
 // the costates of the lanes and the quadratures of the active sets into Y and MU (toLanes) or back out
@@ -354,15 +409,21 @@ static inline void rk4sLaneMove(const rk4sSpPat &P, int L2, int A2, const rk4sLa
                                 std::vector<double> *const *lamS, std::vector<double> *const *muS, double *Y,
                                 double *MU, bool toLanes) {
   const int n = P.n, np = P.np;
-  for (int r = 0; r < P.nb; ++r) {
-    for (int q = w.blkLane[r]; q < w.blkLane[r + 1]; ++q) {
-      double *lam = lamS[w.setOf[w.lset[q]]]->data() + r * n;
-      for (int j = 0; j < n; ++j) {
-        if (toLanes) Y[(size_t)j * L2 + q] = lam[j]; else lam[j] = Y[(size_t)j * L2 + q];
-      }
+  for (int ai = 0; ai < A2; ++ai) {
+    double *lam = lamS[w.setOf[ai]]->data();
+    for (int j = 0; j < n; ++j) {
+      if (toLanes) Y[(size_t)j * L2 + ai] = lam[j]; else lam[j] = Y[(size_t)j * L2 + ai];
     }
   }
-  for (int ai = 0; ai < (int)w.setOf.size(); ++ai) {
+  for (int a = 0; a < (int)w.clsSet.size(); ++a) {   // a class's lane is its first member's vector
+    const double *lam = lamS[w.clsSet[a]]->data() + (size_t)w.clsBlk[a] * n;
+    if (toLanes) for (int j = 0; j < n; ++j) Y[(size_t)j * L2 + A2 + a] = lam[j];
+  }
+  if (!toLanes) for (const rk4sLaneScr::Mem &x : w.mem) {
+    double *lam = lamS[w.setOf[x.ai]]->data() + (size_t)x.r * n;
+    for (int j = 0; j < n; ++j) lam[j] = x.c * Y[(size_t)j * L2 + A2 + x.cls];
+  }
+  for (int ai = 0; ai < A2; ++ai) {
     double *mu = muS[w.setOf[ai]]->data();
     for (int p = 0; p < np; ++p) {
       if (toLanes) MU[(size_t)p * A2 + ai] = mu[p]; else mu[p] = MU[(size_t)p * A2 + ai];
@@ -375,7 +436,7 @@ static inline void rk4sLaneStep(const rk4sSpPat &P, int sN, const double *A, con
                                 const double *const *Jv, int S, const char *act, std::vector<double> *const *lamS,
                                 std::vector<double> *const *muS, rk4sLaneScr &w) {
   int NA = 0;
-  const int L = rk4sLaneBuild(S, P.nb, act, w, NA), L2 = L, A2 = NA, m = P.n * L2;
+  const int L = rk4sLaneBuild(S, P.nb, P.n, act, lamS, w, NA), L2 = L, A2 = NA, m = P.n * L2;
   rxMemAssign(adjointSweep, w.Y, (size_t)m, 0.0); rxMemResize(adjointSweep, w.KB, (size_t)sN * m);
   rxMemResize(adjointSweep, w.Y0, (size_t)m); rxMemResize(adjointSweep, w.AB, (size_t)sN * m);
   rxMemAssign(adjointSweep, w.MU, (size_t)P.np * A2, 0.0);
@@ -386,7 +447,7 @@ static inline void rk4sLaneStep(const rk4sSpPat &P, int sN, const double *A, con
     rk4sLaneKb(sN, i, A, b, h, m, w.Y0.data(), w.AB.data(), kbi);
     double *abi = w.AB.data() + (size_t)i * m;
     for (int j = 0; j < m; ++j) abi[j] = 0.0;
-    rk4sLaneJx(P, L2, Jv[i], w, kbi, abi);
+    rk4sLaneJx(P, L2, A2, Jv[i], w, kbi, abi);
     for (int j = 0; j < m; ++j) w.Y[j] += abi[j];
   }
   rk4sLaneFp(P, sN, L2, A2, m, Jv, w, w.KB.data(), w.MU.data());
