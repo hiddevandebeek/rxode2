@@ -8118,28 +8118,43 @@ static inline double rks_dop853_err(const rksTableau &T, int n, double h, const 
   deno *= (double)n;
   return fabs(h) * e5 * (deno > 1.0 / DBL_MAX ? sqrt(1.0 / deno) : 1.0 / sqrt(deno));
 }
+// stage state a_i = y + dt sum_j A[i][j] k_j into ai, the terms four at a time (each value summed left to right)
+static inline void rks_stage_state(const rksTableau &T, int nAll, int i, double dt, const double *y, const double *kbuf,
+                                   double *ai) {
+  double c[4]; const double *p[4]; int nt = 0;
+  const double *y0 = y;                          // the first group starts from 1.0 * y (exact)
+  for (int j = 0; j < i; ++j) {
+    double aij = T.A[i * T.s + j];
+    if (aij == 0.0) continue;
+    c[nt] = dt * aij; p[nt] = kbuf + j * nAll;
+    if (++nt == 4) { rk4sAddTerms(ai, nAll, nt, c, p, y0, 1.0); y0 = NULL; nt = 0; }
+  }
+  if (nt > 0 || y0 != NULL) rk4sAddTerms(ai, nAll, nt, c, p, y0, 1.0);
+}
+// the new state alone (the caller forms its own error norm, dop853)
+static inline void rks_new_state(const rksTableau &T, int nAll, double dt, const double *y, const double *kbuf,
+                                 double *yhigh) {
+  for (int m = 0; m < nAll; ++m) yhigh[m] = y[m];
+  for (int i = 0; i < T.s; ++i) {
+    double bi = T.b[i]; const double *ki = kbuf + i * nAll;
+    for (int m = 0; m < nAll; ++m) yhigh[m] += dt * bi * ki[m];
+  }
+}
 // One trial step of an adaptive embedded pair: compute all stages a_i (into
 // `stages`) and k_i (into `kbuf`), the high-order (b) and low-order (bhat)
 // solutions, and return the scaled error norm.  Does NOT advance y.
 static inline double rks_try_step(t_dydt dydt, int *neq, const rksTableau &T, int nAll,
                                   double t, double dt, const double *y, double *stages,
                                   double *kbuf, double *yhigh, double *ylow,
-                                  double atol, double rtol, bool k0Ready = false) {
+                                  double atol, double rtol, bool k0Ready = false, bool wantErr = true) {
   int s = T.s;
   for (int i = 0; i < s; ++i) {
     double *ai = stages + i * nAll;
-    for (int m = 0; m < nAll; ++m) ai[m] = y[m];
+    rks_stage_state(T, nAll, i, dt, y, kbuf, ai);
     if (i == 0 && k0Ready) continue;   // kbuf[0] already holds f(t, y) (c[0] = 0)
-    double c[4]; const double *p[4]; int nt = 0;   // the terms four at a time (each value summed left to right)
-    for (int j = 0; j < i; ++j) {
-      double aij = T.A[i * s + j];
-      if (aij == 0.0) continue;
-      c[nt] = dt * aij; p[nt] = kbuf + j * nAll;
-      if (++nt == 4) { rk4sAddTerms(ai, nAll, nt, c, p); nt = 0; }
-    }
-    rk4sAddTerms(ai, nAll, nt, c, p);
     dydt(neq, t + T.c[i] * dt, ai, kbuf + i * nAll);
   }
+  if (!wantErr) { rks_new_state(T, nAll, dt, y, kbuf, yhigh); return 0.0; }
   for (int m = 0; m < nAll; ++m) { yhigh[m] = y[m]; ylow[m] = y[m]; }
   for (int i = 0; i < s; ++i) {
     double bi = T.b[i], bh = T.bhat[i]; const double *ki = kbuf + i * nAll;
@@ -8346,7 +8361,7 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
       dt = rk4s_hist_cap(ind, dt, sign);
       dt = rk4sDdeCap(ind, t, dt, &land, &bp);
       rk4sDelayStep _ds(ind, t, dt);
-      err = rks_try_step(dydt, neq, T, nAll, t, dt, yp, stages, kbuf, yhigh, ylow, atol, rtol, k0Ready);
+      err = rks_try_step(dydt, neq, T, nAll, t, dt, yp, stages, kbuf, yhigh, ylow, atol, rtol, k0Ready, !dopC);
       if (dopC) err = rks_dop853_err(T, nAll, dt, yp, kbuf, yhigh, atol, rtol);
       if (ind->delayHistOn && op->nDelayState > 0 && err <= 1.0)
         errI = rksHermiteErr(ind, op, dydt, neq, nAll, t, dt, yp, kbuf, yhigh, atol, rtol);
