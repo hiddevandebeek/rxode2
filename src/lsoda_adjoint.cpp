@@ -226,7 +226,10 @@ static void lsKeepSetLay(const int *lay) {
 // non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
-  if (what == 0) { rxMemResize(adjointSweep, lsKeepStore, (size_t)sub); rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0); }
+  if (what == 0) {
+    rxMemResize(adjointSweep, lsKeepStore, (size_t)sub);
+    rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0);
+  }
   else if (what == 1) lsKeepSetLay(lay);
   else if (what == 2) lsKeepStashNow = sub != 0;
   else if (what == 3) { if (inRange) lsKeepAllow[(size_t)sub] = lay != NULL; }
@@ -1201,7 +1204,8 @@ static bool lsKeepCanReplay(const lsKeepSlot *K, int cSub, const lsAdjTlsT &T, c
     K->solve.size() == lsKeepSolveN(op, ind);
 }
 // an inner solve keeps its record (a subject lsKeepSimple declines keeps none)
-static void lsKeepPut(lsKeepSlot *K, lsAdjTlsT &T, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
+static void lsKeepPut(lsKeepSlot *K, lsAdjTlsT &T, const rx_solving_options *op, rx_solving_options_ind *ind,
+                      int nBase) {
   if (K == NULL || T.steps.empty() || T.segs.empty() || !lsKeepSimple(op, ind)) return;
   T.segs.back().stepEnd = T.steps.size();
   lsKeepSwap(*K, T);
