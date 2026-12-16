@@ -214,32 +214,35 @@ struct rk4sLaneScr {
 static const double rk4sLaneTol = 1e-14;   // proportional: max |v - c ref| <= tol max |v|
 // the lanes of the active flags act (S x nb, block 0 of an active set is on): setOf, classes and members filled; the
 // number of lanes returned, A the number of active sets
-static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vector<double> *const *lamS, rk4sLaneScr &w, int &A) {
-  w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear(); w.gOff.clear();
-  std::vector<int> &ai = w.gOff; ai.assign((size_t)S, -1);   // (index among the active sets; reused as the group starts below)
+// the class of the vector v of block r of set k among the classes so far (a new one when none fits): its factor in c
+static inline int rk4sLaneClass(int n, int r, int k, const double *v, std::vector<double> *const *lamS, rk4sLaneScr &w,
+                                double &c) {
+  double vmax = 0.0;
+  for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
+  for (int q = 0; q < (int)w.clsSet.size(); ++q) {
+    const double *ref = lamS[w.clsSet[q]]->data() + (size_t)w.clsBlk[q] * n;
+    double d = 0.0, dev = 0.0;
+    for (int j = 0; j < n; ++j) d += v[j] * ref[j];
+    const double cq = d / w.clsNorm[q];
+    for (int j = 0; j < n; ++j) dev = std::max(dev, std::fabs(v[j] - cq * ref[j]));
+    if (dev <= rk4sLaneTol * vmax) { c = cq; return q; }
+  }
+  double d = 0.0;
+  for (int j = 0; j < n; ++j) d += v[j] * v[j];
+  w.clsSet.push_back(k); w.clsBlk.push_back(r); w.clsNorm.push_back(d);
+  c = 1.0;
+  return (int)w.clsSet.size() - 1;
+}
+static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vector<double> *const *lamS,
+                                rk4sLaneScr &w, int &A) {
+  w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear();
+  std::vector<int> &ai = w.gOff; ai.assign((size_t)S, -1);   // (index among the active sets; the block starts below)
   A = 0;
   for (int k = 0; k < S; ++k) if (act[(size_t)k * nb]) { ai[k] = A++; w.setOf.push_back(k); }
   for (int r = 1; r < nb; ++r) for (int k = 0; k < S; ++k) {
     if (!act[(size_t)k * nb + r]) continue;
-    const double *v = lamS[k]->data() + (size_t)r * n;
-    double vmax = 0.0;
-    for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
-    int a = -1; double c = 1.0;
-    for (int q = 0; q < (int)w.clsSet.size() && a < 0; ++q) {
-      const double *ref = lamS[w.clsSet[q]]->data() + (size_t)w.clsBlk[q] * n;
-      double d = 0.0;
-      for (int j = 0; j < n; ++j) d += v[j] * ref[j];
-      const double cq = d / w.clsNorm[q];
-      double dev = 0.0;
-      for (int j = 0; j < n; ++j) dev = std::max(dev, std::fabs(v[j] - cq * ref[j]));
-      if (dev <= rk4sLaneTol * vmax) { a = q; c = cq; }
-    }
-    if (a < 0) {
-      a = (int)w.clsSet.size(); c = 1.0;
-      double d = 0.0;
-      for (int j = 0; j < n; ++j) d += v[j] * v[j];
-      w.clsSet.push_back(k); w.clsBlk.push_back(r); w.clsNorm.push_back(d);
-    }
+    double c = 1.0;
+    const int a = rk4sLaneClass(n, r, k, lamS[k]->data() + (size_t)r * n, lamS, w, c);
     w.mem.push_back({r, a, ai[k], c});
   }
   w.gOff.clear();   // the members of block r (they are in block order): mem[gOff[r]] .. mem[gOff[r + 1]]
@@ -391,7 +394,8 @@ static inline void rk4sLaneFpBlk(const rk4sSpPat &P, int sN, int L2, int A2, int
   case 2: rk4sLaneFpMem<2>(P, sN, L2, A2, m, Jv, mb, nm, r, KBA, mu); break;
   case 3: rk4sLaneFpMem<3>(P, sN, L2, A2, m, Jv, mb, nm, r, KBA, mu); break;
   default:
-    for (int u0 = 0; u0 < nm; u0 += 8) rk4sLaneFpMem<0>(P, sN, L2, A2, m, Jv, mb + u0, nm - u0 < 8 ? nm - u0 : 8, r, KBA, mu);
+    for (int u0 = 0; u0 < nm; u0 += 8)
+      rk4sLaneFpMem<0>(P, sN, L2, A2, m, Jv, mb + u0, nm - u0 < 8 ? nm - u0 : 8, r, KBA, mu);
   }
 }
 static inline void rk4sLaneFp(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
@@ -401,7 +405,8 @@ static inline void rk4sLaneFp(const rk4sSpPat &P, int sN, int L2, int A2, int m,
     RK4S_F0(9), RK4S_F0(10), RK4S_F0(11), RK4S_F0(12), RK4S_F0(13), RK4S_F0(14), RK4S_F0(15), RK4S_F0(16)};
   fn[A2 >= 1 && A2 <= 16 ? A2 : 0](P, sN, L2, A2, m, Jv, KBA, mu);
   for (int r = 1; r < P.nb; ++r)
-    if (w.gOff[r + 1] > w.gOff[r]) rk4sLaneFpBlk(P, sN, L2, A2, m, Jv, w.mem.data() + w.gOff[r], w.gOff[r + 1] - w.gOff[r], r, KBA, mu);
+    if (w.gOff[r + 1] > w.gOff[r])
+      rk4sLaneFpBlk(P, sN, L2, A2, m, Jv, w.mem.data() + w.gOff[r], w.gOff[r + 1] - w.gOff[r], r, KBA, mu);
 }
 #undef RK4S_F0
 // the costates of the lanes and the quadratures of the active sets into Y and MU (toLanes) or back out
