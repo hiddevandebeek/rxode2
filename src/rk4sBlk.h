@@ -237,7 +237,8 @@ static inline int rk4sLaneClass(int n, int r, int k, const double *v, std::vecto
 static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vector<double> *const *lamS,
                                 rk4sLaneScr &w, int &A) {
   w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear();
-  std::vector<int> &ai = w.gOff; ai.assign((size_t)S, -1);   // (index among the active sets; the block starts below)
+  std::vector<int> &ai = w.gOff;   // (index among the active sets; the block starts below)
+  rxMemAssign(adjointSweep, ai, (size_t)S, -1);
   A = 0;
   for (int k = 0; k < S; ++k) if (act[(size_t)k * nb]) { ai[k] = A++; w.setOf.push_back(k); }
   for (int r = 1; r < nb; ++r) for (int k = 0; k < S; ++k) {
