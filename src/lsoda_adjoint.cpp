@@ -154,6 +154,7 @@ struct lsKeepSlot {
 };
 static std::vector<lsKeepSlot> lsKeepStore;
 static std::vector<char> lsKeepAllow;               // the subjects whose next adjoint solve may replay
+static std::vector<char> lsKeepDone;                // the subjects whose last adjoint solve really replayed
 static int lsKeepLay[RXADJ_LAY_N] = {0};
 static bool lsKeepLayOn = false;
 static thread_local bool lsKeepStashNow = false;    // the inner solve now running keeps its record (no sweep)
@@ -223,12 +224,14 @@ static void lsKeepSetLay(const int *lay) {
 }
 // est's control of the kept forward records: what = 0 size to sub subjects, 1 the adjoint layout of the solve (lay,
 // NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub may replay its record (lay
-// non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes
+// non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes,
+// 7 did its last solve really replay (1) or redo the forward (0)
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
   if (what == 0) {
     rxMemResize(adjointSweep, lsKeepStore, (size_t)sub);
     rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0);
+    rxMemAssign(adjointSweep, lsKeepDone, (size_t)sub, 0);
   }
   else if (what == 1) lsKeepSetLay(lay);
   else if (what == 2) lsKeepStashNow = sub != 0;
@@ -236,6 +239,7 @@ extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   else if (what == 4) lsKeepDrop(sub);
   else if (what == 5) return inRange && lsKeepStore[(size_t)sub].valid ? 1 : 0;
   else if (what == 6) return lsKeepBytes(sub);
+  else if (what == 7) return inRange && lsKeepDone[(size_t)sub] ? 1 : 0;   // sub's last solve replayed its record
   else return -1;
   return 0;
 }
@@ -1447,8 +1451,10 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   lsKeepSlot *KS = cSub >= 0 && cSub < (int)lsKeepStore.size() ? &lsKeepStore[(size_t)cSub] : NULL;
   const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(KS, cSub, T, op, ind);
   if (KS != NULL) { KS->valid = false; if (!stash) lsKeepAllow[(size_t)cSub] = 0; }   // spent, or about to be redone
+  if (KS != NULL) lsKeepDone[(size_t)cSub] = 0;
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
     lsKeepSwap(*KS, T);
+    lsKeepDone[(size_t)cSub] = 1;
     std::copy(KS->solve.begin(), KS->solve.end(), ind->solve);
     lsKeepLoadInd(*KS, op, ind, nBase);
     return false;
