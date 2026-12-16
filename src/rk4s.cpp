@@ -10193,6 +10193,12 @@ struct rk4sSsIc {
 
 bool rxAdjSeedActive(void) { return rk4sSeedActive(); }
 
+// Copies the companion's value vector (the stage Jacobian) to dst; false when its values break the block structure.
+static bool rk4sSpCopyJv(void *spH, const rk4sSpPat &spP, int nJ, double *dst) {
+  std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, dst);
+  return rk4sSpDiagEq(spP, rk4sSpJv(spH));
+}
+
 static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                               int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                               int fxOff, int fpOff, int dfOff, int sensOff,
@@ -10231,7 +10237,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   // companion-only text: the stage Jacobians and the second-derivative values are read from the companion's value
   // vectors through the sparse pattern (no dense fill, no per-stage block check, no dense dJ/dtheta, dJ/dy)
   rk4sSpPat spP; rk4sSpTen spT;
-  bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP);
+  bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP, true);
   if (!useSp && blk.n < 3) useBlk = false;
   if (useSp) rk4sSpTenGet(spH, spT);
   const int nJ = useSp ? spP.nJ : 0, nH = useSp ? spT.nH : 0;
@@ -10249,7 +10255,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
         const double *a = &rec.a[(n*s+i)*nBase];
         for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
         calc_lhs(cSub, rec.t0[n] + T.c[i]*h, Ascratch.data(), ind->lhs);
-        std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JV[(n*s+i)*nJ]);
+        useSp &= rk4sSpCopyJv(spH, spP, nJ, &JV[(n*s+i)*nJ]);   // false: values break the block structure (dense path)
         if (i == 0 && nH > 0) std::copy(rk4sSpHv(spH), rk4sSpHv(spH) + nH, &Hs[n*nH]);
       }
       if (ftAt(n)) { rk4sSpSkipFill(spH, false);
@@ -10561,7 +10567,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   // (a compartment switched off in the record, or delay() terms: the dense path)
   bool useBlk = rk4sCtlOn && blk.on() && db.lag() == NULL && !rec.cxOff && op->adjFxdOff < 0;
   rk4sSpPat spP;
-  bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP);
+  bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP, true);
   if (!useSp && blk.n < 3) useBlk = false;
   const int nJ = useSp ? spP.nJ : 0;
   std::vector<double> JV;
@@ -10580,7 +10586,8 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
         const double *a = &rec.a[(nn*s+i)*n];
         for (int j = 0; j < n; ++j) Ascratch[j] = a[j];
         calc_lhs(cSub, rec.t0[nn] + T.c[i]*h, Ascratch.data(), ind->lhs);
-        std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JV[(nn*s+i)*nJ]);
+        const bool eq = rk4sSpCopyJv(spH, spP, nJ, &JV[(nn*s+i)*nJ]);   // false: values break the block structure
+        useSp &= eq; useBlk &= eq;
       }
       double *Mn = &Mf[nn*sbn*sbn];
       for (int i = 0; i < s; ++i) {
@@ -10884,8 +10891,7 @@ static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec 
       for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
       if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
       else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
-      std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JVs[i][n * nJ]);
-      ok = rk4sSpDiagEq(spP, rk4sSpJv(spH));   // not block structured: the dense path
+      ok = rk4sSpCopyJv(spH, spP, nJ, &JVs[i][n * nJ]);   // false: not block structured, the dense path
     }
   }
   rk4sSpSkipFill(spH, false);
