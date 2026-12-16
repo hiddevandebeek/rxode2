@@ -270,10 +270,12 @@ typedef void (*rk4sLaneRunFn)(int, const int *, const int *, const int *, const 
 #define RK4S_LR(L) rk4sLaneRun<L>
 static inline void rk4sLaneRunAny(int nt, const int *ra, const int *rj, const int *rk, const double *jv,
                                   const double *kb, int sk, double *ab, int sa, int cnt) {
-  static const rk4sLaneRunFn fn[17] = {RK4S_LR(0), RK4S_LR(1), RK4S_LR(2), RK4S_LR(3), RK4S_LR(4), RK4S_LR(5),
-    RK4S_LR(6), RK4S_LR(7), RK4S_LR(8), RK4S_LR(9), RK4S_LR(10), RK4S_LR(11), RK4S_LR(12), RK4S_LR(13), RK4S_LR(14),
-    RK4S_LR(15), RK4S_LR(16)};
-  fn[cnt >= 1 && cnt <= 16 ? cnt : 0](nt, ra, rj, rk, jv, kb, sk, ab, sa, cnt);
+  static const rk4sLaneRunFn fn[33] = {
+    RK4S_LR(0), RK4S_LR(1), RK4S_LR(2), RK4S_LR(3), RK4S_LR(4), RK4S_LR(5), RK4S_LR(6), RK4S_LR(7), RK4S_LR(8),
+    RK4S_LR(9), RK4S_LR(10), RK4S_LR(11), RK4S_LR(12), RK4S_LR(13), RK4S_LR(14), RK4S_LR(15), RK4S_LR(16),
+    RK4S_LR(17), RK4S_LR(18), RK4S_LR(19), RK4S_LR(20), RK4S_LR(21), RK4S_LR(22), RK4S_LR(23), RK4S_LR(24),
+    RK4S_LR(25), RK4S_LR(26), RK4S_LR(27), RK4S_LR(28), RK4S_LR(29), RK4S_LR(30), RK4S_LR(31), RK4S_LR(32)};
+  fn[cnt >= 1 && cnt <= 32 ? cnt : 0](nt, ra, rj, rk, jv, kb, sk, ab, sa, cnt);
 }
 #undef RK4S_LR
 // the entries of J_x and the coupling of one stage over all lanes: ab += J_x^T kb.  The coupling goes by entry, all
@@ -338,9 +340,10 @@ static inline void rk4sLaneFpBlk(const rk4sSpPat &P, int sN, int L2, int A2, int
 }
 static inline void rk4sLaneFp(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
                               const rk4sLaneScr &w, const double *KBA, double *mu) {
-  static const rk4sLaneFp0Fn fn[9] = {RK4S_F0(0), RK4S_F0(1), RK4S_F0(2), RK4S_F0(3), RK4S_F0(4), RK4S_F0(5),
-    RK4S_F0(6), RK4S_F0(7), RK4S_F0(8)};
-  fn[A2 >= 1 && A2 <= 8 ? A2 : 0](P, sN, L2, A2, m, Jv, KBA, mu);
+  static const rk4sLaneFp0Fn fn[17] = {
+    RK4S_F0(0), RK4S_F0(1), RK4S_F0(2), RK4S_F0(3), RK4S_F0(4), RK4S_F0(5), RK4S_F0(6), RK4S_F0(7), RK4S_F0(8),
+    RK4S_F0(9), RK4S_F0(10), RK4S_F0(11), RK4S_F0(12), RK4S_F0(13), RK4S_F0(14), RK4S_F0(15), RK4S_F0(16)};
+  fn[A2 >= 1 && A2 <= 16 ? A2 : 0](P, sN, L2, A2, m, Jv, KBA, mu);
   for (int r = 1; r < P.nb; ++r) {
     for (int q = w.blkLane[r]; q < w.blkLane[r + 1]; q += 2) rk4sLaneFpBlk(P, sN, L2, A2, m, Jv, w, KBA, mu, r, q);
   }
