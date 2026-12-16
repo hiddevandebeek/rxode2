@@ -169,7 +169,17 @@ struct rk4sSpPat {
   // F_p of the blocks >= 1 by parameter: block r, parameter p has the entries fqS[r * np + p] .. fqS[r * np + p + 1]
   // of fqA (row within the block) and fqK (value slot), rows ascending
   std::vector<int> fqS, fqA, fqK;
+  // diagonal-block entries of blocks >= 1 that sit in another slot than block 0's equal entry (dgK[i] against dgK0[i]):
+  // the sweep uses block 0's slot for every block, so the values are compared when the stage Jacobians are read
+  std::vector<int> dgK, dgK0;
 };
+static inline bool rk4sSpDiagEq(const rk4sSpPat &P, const double *Jv) {
+  for (size_t i = 0; i < P.dgK.size(); ++i) {
+    const double v = Jv[P.dgK[i]], w = Jv[P.dgK0[i]];
+    if (std::fabs(v - w) > 1e-9 * (1.0 + std::fabs(w))) return false;
+  }
+  return true;
+}
 // the companion's second-derivative entries (stiff methods): dJ/dtheta entry q = (i*nB + u)*np + p, dJ/dy entry
 // q = (i*nB + u)*nB + r, each with its slot k in the companion's second-derivative values (nH of them)
 struct rk4sSpTen { int nH = 0; std::vector<int> jpQ, jpK, jyQ, jyK; };

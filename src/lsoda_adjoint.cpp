@@ -3966,7 +3966,9 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
       if (r == 0) { P.fxA.push_back(i); P.fxJ.push_back(b); P.fxK.push_back(k); }
       else { P.cpRow.push_back(i); P.cpJ.push_back(b); P.cpK.push_back(k); P.cpB.push_back(r); }
     } else if (c == r) {
-      if (m0[(size_t)a * n + b] != k) return false;
+      const int k0 = m0[(size_t)a * n + b];
+      if (k0 < 0) return false;
+      if (k0 != k) { P.dgK.push_back(k); P.dgK0.push_back(k0); }   // equal entries in other slots: checked on the values
       ++nd;
     } else return false;
   }
@@ -3994,7 +3996,7 @@ static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
 }
 // the block pattern of a companion-only z = (x, dx/deta) model (n plain states, nb blocks, np parameters) from the
 // companion's rows, or false when the entries are not block structured with shared value slots
-bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P) {
+bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue) {
   if (p == NULL) return false;
   const lsAdjSp &sp = ((rk4sSpHold *)p)->sp;
   if (sp.nB != n * nb || sp.np != np || sp.rowPtr.size() != (size_t)sp.nB + 1) return false;
@@ -4009,6 +4011,7 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P) {
   for (int r = 0; r < nb; ++r) for (int a = 0; a < n; ++a) {
     if (!rk4sSpBlkRow(sp, n, r, a, m0, P)) return false;
   }
+  if (!diagByValue && !P.dgK.empty()) return false;
   rk4sSpRowPtr(P, (size_t)sp.nB);
   return true;
 }

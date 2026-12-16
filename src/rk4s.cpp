@@ -20,7 +20,7 @@
 #include <R_ext/Lapack.h>  // dgetrf / dgetrs (robust LU for the Rosenbrock W)
 
 // the companion-only block sweep's readers of the Jacobian companion (end of lsoda_adjoint.cpp)
-bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P);   // (lsoda_adjoint.cpp)
+bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue = false);   // (lsoda_adjoint.cpp)
 const double *rk4sSpJv(void *p);
 void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
@@ -10930,7 +10930,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // companion-only text: the stage Jacobians are the companion's value vectors (nJ per stage), read through the
   // sparse pattern (no dense fill, no per-step block check)
   rk4sSpPat spP;
-  const bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP);
+  bool useSp = useBlk && spH != NULL && rk4sSpBlkPattern(spH, blk.n, blk.nb, np, spP, true);
   if (!useSp && blk.n < 3) useBlk = false;   // (n = 2 stays dense without the pattern)
   const int nJ = useSp ? spP.nJ : 0;
   // Precompute each step's per-stage Jacobians: FXs[i] holds stage i for all
@@ -10950,10 +10950,14 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
         if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
         else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
         std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JVs[i][n * nJ]);
+        if (!rk4sSpDiagEq(spP, rk4sSpJv(spH))) { useSp = false; break; }   // not block structured: the dense path
       }
+      if (!useSp) break;
     }
     rk4sSpSkipFill(spH, false);
-  } else {
+    if (!useSp && blk.n < 3) useBlk = false;
+  }
+  if (!useSp) {
   for (int i = 0; i < sN; ++i) { rxMemResize(adjointSweep, FPs[i], nStep * nfp); if (useBlk) rxMemResize(adjointSweep, FCs[i], nStep * nfc); else rxMemResize(adjointSweep, FXs[i], nStep * nfx); }
   std::vector<double> FXtmp(useBlk ? nfx : 0);
   for (size_t n = 0; n < nStep && useBlk; ++n) {
