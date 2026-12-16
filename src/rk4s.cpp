@@ -10865,6 +10865,33 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   rk4sObsSweeps(op, ind, cSub, nStep, n, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin);
 }
 
+// The stage Jacobians of every step as the companion's value vectors (JVs[i][n * nJ ..]); false when a stage's values
+// break the block structure (the caller then takes the dense path).
+static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec &rec, const rksTableau &T, void *spH,
+                          const rk4sSpPat &spP, int nBase, int nJ, std::vector<double> &Ascratch,
+                          std::vector<std::vector<double> > &JVs) {
+  const int sN = T.s;
+  const size_t nStep = rec.h.size();
+  for (int i = 0; i < sN; ++i) rxMemResize(adjointSweep, JVs[i], nStep * nJ);
+  rk4sSpSkipFill(spH, true);
+  bool ok = true;
+  for (size_t n = 0; n < nStep && ok; ++n) {
+    double h = rec.h[n], t0 = rec.t0[n];
+    rxAdjCovStepScope _cs(t0, h);
+    rk4sCtxScope _cx(&rec, n, ind);   // the dose history step n was integrated with
+    for (int i = 0; i < sN && ok; ++i) {
+      const double *a = &rec.a[(n * sN + i) * nBase];
+      for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
+      if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
+      else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
+      std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JVs[i][n * nJ]);
+      ok = rk4sSpDiagEq(spP, rk4sSpJv(spH));   // not block structured: the dense path
+    }
+  }
+  rk4sSpSkipFill(spH, false);
+  return ok;
+}
+
 static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                                int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                                int fxOff, int fpOff, int dfOff, int sensOff,
@@ -10938,23 +10965,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // &rec.a[(n*sN + i)*nBase], time t0 + c_i*h.  The block form keeps FCs[i] (the first n
   // columns, nBase x n) instead of FXs[i] and checks the block structure on the way.
   if (useSp) {
-    for (int i = 0; i < sN; ++i) rxMemResize(adjointSweep, JVs[i], nStep * nJ);
-    rk4sSpSkipFill(spH, true);
-    for (size_t n = 0; n < nStep; ++n) {
-      double h = rec.h[n], t0 = rec.t0[n];
-      rxAdjCovStepScope _cs(t0, h);
-      rk4sCtxScope _cx(&rec, n, ind);   // the dose history step n was integrated with
-      for (int i = 0; i < sN; ++i) {
-        const double *a = &rec.a[(n * sN + i) * nBase];
-        for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
-        if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
-        else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
-        std::copy(rk4sSpJv(spH), rk4sSpJv(spH) + nJ, &JVs[i][n * nJ]);
-        if (!rk4sSpDiagEq(spP, rk4sSpJv(spH))) { useSp = false; break; }   // not block structured: the dense path
-      }
-      if (!useSp) break;
-    }
-    rk4sSpSkipFill(spH, false);
+    useSp = rk4sSpStageJv(cSub, ind, rec, T, spH, spP, nBase, nJ, Ascratch, JVs);
     if (!useSp && blk.n < 3) useBlk = false;
   }
   if (!useSp) {
