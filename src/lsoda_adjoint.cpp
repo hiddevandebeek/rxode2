@@ -346,7 +346,7 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   s.nq = _rxC(nqu);
   // el for the USED order from the fixed elco table (el[i] = elco[nq][i]); _rxC(el)
   // has already been reset to the next step's order by resetcoeff.
-  { const double *ec = _rxC(elco)[s.nq]; for (int j = 1; j <= s.nq + 1 && j < 14; ++j) s.el[j] = ec[j]; }
+  memcpy(s.el, _rxC(elco)[s.nq], sizeof(s.el));   // (the whole row of 14: cheaper than a loop over nq + 1)
   s.yOff = T.yArena.size();
   T.yArena.insert(T.yArena.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + T.nbase);
   s.nqNext = _rxC(nq);
@@ -647,14 +647,26 @@ struct lsAdjSp {
     Mi[0] = M[3] * d; Mi[1] = -M[1] * d; Mi[2] = -M[2] * d; Mi[3] = M[0] * d;
     return true;
   }
+  // closed-form inverse of a 3x3 block (cofactors)
+  static bool inv3(const double *M, double *Mi) {
+    const double c0 = M[4] * M[8] - M[5] * M[7], c1 = M[5] * M[6] - M[3] * M[8], c2 = M[3] * M[7] - M[4] * M[6];
+    const double det = M[0] * c0 + M[1] * c1 + M[2] * c2;
+    if (det == 0.0) return false;
+    const double d = 1.0 / det;
+    Mi[0] = c0 * d; Mi[1] = (M[2] * M[7] - M[1] * M[8]) * d; Mi[2] = (M[1] * M[5] - M[2] * M[4]) * d;
+    Mi[3] = c1 * d; Mi[4] = (M[0] * M[8] - M[2] * M[6]) * d; Mi[5] = (M[2] * M[3] - M[0] * M[5]) * d;
+    Mi[6] = c2 * d; Mi[7] = (M[1] * M[6] - M[0] * M[7]) * d; Mi[8] = (M[0] * M[4] - M[1] * M[3]) * d;
+    return true;
+  }
   // the row p >= k with the largest |M[p][k]|; mx its magnitude
   static int pivot(const double *M, int N, int k, double &mx) {
     int p = k; mx = fabs(M[k * N + k]);
     for (int i = k + 1; i < N; ++i) { const double v = fabs(M[i * N + k]); if (v > mx) { mx = v; p = i; } }
     return p;
   }
-  static bool inv(double *M, double *Mi, int N) {
-    if (N <= 2) return invSmall(M, Mi, N);
+  // Gauss-Jordan with row pivoting; NN > 0: the size at compile time (the loops unroll), 0: n at run time
+  template <int NN> static bool invGJ(double *M, double *Mi, int n) {
+    const int N = NN > 0 ? NN : n;
     for (int i = 0; i < N * N; ++i) Mi[i] = 0.0;
     for (int i = 0; i < N; ++i) Mi[i * N + i] = 1.0;
     for (int k = 0; k < N; ++k) {
@@ -673,6 +685,16 @@ struct lsAdjSp {
       }
     }
     return true;
+  }
+  static bool inv(double *M, double *Mi, int N) {
+    switch (N) {
+      case 1: case 2: return invSmall(M, Mi, N);
+      case 3: return inv3(M, Mi);
+      case 4: return invGJ<4>(M, Mi, N);
+      case 5: return invGJ<5>(M, Mi, N);
+      case 6: return invGJ<6>(M, Mi, N);
+      default: return invGJ<0>(M, Mi, N);
+    }
   }
 };
 
