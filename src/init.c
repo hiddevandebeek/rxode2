@@ -342,6 +342,8 @@ int rxode2AdjCheckStat(int nsub, int *status);
 void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef);
 // its slot in the pointer table (140 - 142 are left to other branches: NULL placeholders; renumber here and in rxode2ptr.h)
 #define RXODE2_SLOT_ADJXCOMB 143
+#define RXODE2_SLOT_ADJKEEPCTL 147   /* RXODE2_PEER_SOLVE_SLOT + 3 */
+int rxode2AdjKeepCtl(int what, int sub, const int *lay);
 void rxode2AdjCheckSet(const int *tan, const int *par, int nE, int nB);
 SEXP _rxode2_rxAdjPairFixedGet(void);
 SEXP _rxode2_rxAdjOutHvpFixed(SEXP, SEXP, SEXP);
@@ -800,7 +802,7 @@ SEXP _rxode2_rxode2Ptr(void) {
 
 // slot 145 (RXODE2_PEER_SOLVE_SLOT + 1) is rxode2LinCmtSolveErr
 // slot 146 (RXODE2_PEER_SOLVE_SLOT + 2) is rxPeerSolvable
-#define nVec (RXODE2_PEER_SOLVE_SLOT + 3)
+#define nVec (RXODE2_PEER_SOLVE_SLOT + 4)
   SEXP ret = rxP(Rf_allocVector(VECSXP, nVec));
   SET_VECTOR_ELT(ret, 0, rxode2rxRmvnSEXP);
   SET_VECTOR_ELT(ret, 1, rxode2rxParProgress);
@@ -949,6 +951,8 @@ SEXP _rxode2_rxode2Ptr(void) {
   }
   SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJXCOMB, rxode2AdjXCombPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT, rxode2IndSolvePeerPtr);
+  SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJKEEPCTL,
+                 rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2AdjKeepCtl, R_NilValue, R_NilValue)));
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 1, rxode2LinCmtSolveErrPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 2, rxPeerSolvablePtr);
 
@@ -1112,6 +1116,7 @@ SEXP _rxode2_rxode2Ptr(void) {
   // rxode2lincmt finds this one by name
   SET_STRING_ELT(retN, RXODE2_PEER_SOLVE_SLOT + 1, Rf_mkChar("rxode2LinCmtSolveErr"));
   SET_STRING_ELT(retN, RXODE2_PEER_SOLVE_SLOT + 2, Rf_mkChar("rxPeerSolvable"));
+  SET_STRING_ELT(retN, RXODE2_SLOT_ADJKEEPCTL, Rf_mkChar("rxode2AdjKeepCtl"));
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
   // check that fails takes them all down at once and they cannot be patched
