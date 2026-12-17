@@ -360,7 +360,8 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
   const double tn = _rxC(tn), hu = _rxC(hu);
   const size_t nb = (size_t)T.nbase;   // (the rows go where Accept keeps them: a's tail, the committed steps' k)
-  if (R.a.size() < R.ac + nb) rxMemResize(adjointSweep, R.a, std::max(R.ac + nb, std::max(lsAHint, R.a.size() + R.a.size() / 4)));
+  if (R.a.size() < R.ac + nb)
+    rxMemResize(adjointSweep, R.a, std::max(R.ac + nb, std::max(lsAHint, R.a.size() + R.a.size() / 4)));
   memcpy(R.a.data() + R.ac, _rxC(yh)[1] + 1, nb * sizeof(double));
   R.ac += nb; R.t0.push_back(tn - hu); R.h.push_back(hu);
   const size_t k0 = lsKPos(R) + (size_t)T.curN * nb;
