@@ -4453,7 +4453,7 @@ extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBas
   return h.release();
 }
 // row a of block r into the pattern P (m0: block 0's x-x slots), or false when it is not block structured
-static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vector<int> &m0, rk4sSpPat &P) {
+static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vector<int> &m0, rk4sSpPat &P, bool sgOk) {
   const int i = r * n + a;
   int nd = 0;
   for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
@@ -4468,6 +4468,8 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
       if (k0 < 0) return false;
       if (k0 != k) { P.dgK.push_back(k); P.dgK0.push_back(k0); }  // other slot: checked on the values
       ++nd;
+    } else if (sgOk && r == P.nb - 1 && c < P.nb - 1) {   // the sigma block reads the other blocks
+      P.sgRow.push_back(i); P.sgJ.push_back(b); P.sgK.push_back(k); P.sgB.push_back(c); P.sgBlk[c] = 1;
     } else return false;
   }
   if (r >= 1) { int n0 = 0; for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0; if (nd != n0) return false; }
@@ -4494,11 +4496,12 @@ static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
 }
 // the block pattern of a companion-only z = (x, dx/deta) model (n plain states, nb blocks, np parameters) from the
 // companion's rows, or false when the entries are not block structured with shared value slots
-bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue) {
+bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue, bool sgOk) {
   if (p == NULL) return false;
   const lsAdjSp &sp = ((rk4sSpHold *)p)->sp;
   if (sp.nB != n * nb || sp.np != np || sp.rowPtr.size() != (size_t)sp.nB + 1) return false;
   P = rk4sSpPat(); P.n = n; P.nb = nb; P.np = np; P.nJ = sp.nJ;
+  P.sgBlk.assign((size_t)nb, 0);
   // block 0's x-x entries (a, b) -> slot; every other block's diagonal entries must be the same set
   std::vector<int> m0((size_t)n * n, -1);
   for (int i = 0; i < n; ++i) for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
@@ -4507,7 +4510,7 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByV
     else if (t < sp.nB) return false;   // block 0 couples to no sensitivity block
   }
   for (int r = 0; r < nb; ++r) for (int a = 0; a < n; ++a) {
-    if (!rk4sSpBlkRow(sp, n, r, a, m0, P)) return false;
+    if (!rk4sSpBlkRow(sp, n, r, a, m0, P, rk4sSgAllow(sgOk))) return false;
   }
   if (!diagByValue && !P.dgK.empty()) return false;
   rk4sSpRowPtr(P, (size_t)sp.nB);

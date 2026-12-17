@@ -9618,16 +9618,36 @@ bool rxIsCurrent(RObject obj){
   }
 }
 
+#include <array>
+#include <map>
 #include "rk4sBlk.h"
 extern int rxRos4BlkN;
 extern int rxRos4BlkMax;
 
 // the z = (x, dx/deta) block layout of the one-step adjoint (src/rk4sBlk.h)
-int rxAdjBlkN = 0, rxAdjBlkNb = 0;
-static void rxAdjBlkLayout(CharacterVector state) {
+int rxAdjBlkN = 0, rxAdjBlkNb = 0, rxAdjBlkSg = 0;
+// (the layouts of the models assigned so far, by model-vars string)
+static std::map<std::string, std::array<int, 3> > rxAdjBlkMap;
+static void rxAdjBlkLayout(CharacterVector state, const std::string &key) {
   std::vector<std::string> st(state.size());
   for (int i = 0; i < state.size(); i++) st[i] = std::string(state[i]);
-  rk4sBlkLayoutFromNames(st, rxAdjBlkN, rxAdjBlkNb);
+  rk4sBlkLayoutFromNames(st, rxAdjBlkN, rxAdjBlkNb, rxAdjBlkSg);
+  rxAdjBlkMap[key] = {rxAdjBlkN, rxAdjBlkNb, rxAdjBlkSg};
+}
+// The layout for a sweep of nBase base states: the solve's own model is not the swept (contracted) one, and the
+// global layout is the last assigned model's, so take the layout of the assigned models whose blocks fill nBase (when
+// they agree).  A wrong pick only declines the block form: the sweep checks the structure.
+extern "C" void rxAdjBlkSelect(int nBase) {
+  if (rxAdjBlkN > 0 && rxAdjBlkN * rxAdjBlkNb == nBase) return;
+  const std::array<int, 3> *got = NULL;
+  for (const auto &kv : rxAdjBlkMap) {
+    const std::array<int, 3> &l = kv.second;
+    if (l[0] <= 0 || l[0] * l[1] != nBase) continue;
+    if (got != NULL && *got != l) return;
+    got = &l;
+  }
+  if (got == NULL) return;
+  rxAdjBlkN = (*got)[0]; rxAdjBlkNb = (*got)[1]; rxAdjBlkSg = (*got)[2];
 }
 
 extern "C" {
@@ -9994,7 +10014,7 @@ void rxAssignPtr(SEXP object = R_NilValue){
   rxCompileJoinPending(trans);
   rxode2_assign_fn_pointers_((as<std::string>(trans[RxMvTrans_model_vars])).c_str());
   rxUpdateFuns(as<SEXP>(trans));
-  rxAdjBlkLayout(mv[RxMv_state]);
+  rxAdjBlkLayout(mv[RxMv_state], as<std::string>(trans[RxMvTrans_model_vars]));
   rxSensLayInstall(mv[RxMv_state]);
   getRxSolve_();
   // Update rxModels environment.

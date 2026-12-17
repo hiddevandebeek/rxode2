@@ -18,22 +18,31 @@
 #pragma GCC optimize("O3")
 
 extern int rxAdjBlkN, rxAdjBlkNb;   // set at model load (rxData.cpp); 0 = not a block layout
+extern int rxAdjBlkSg;   // 1: the last block is the Laplace sigma block (rx_sg_<x>), which also reads every other block
 
 struct rk4sBlkLay {
   int n = 0, nb = 0;
   bool on() const { return n > 0 && nb > 1; }
 };
-static inline rk4sBlkLay rk4sBlkDetect(int nBase, bool sparse = false) {
+static inline rk4sBlkLay rk4sBlkDetect(int nBase, bool sparse = false, bool sgOk = false) {
   rk4sBlkLay l;
+  if (rxAdjBlkSg && !(sparse && sgOk)) return l;   // the sigma block's cross couplings: the sparse explicit sweep only
   // n = 2 stays dense: the block bookkeeping costs more than the n^2 products it saves
   // (the companion-only route reads the pattern and shares its value slots: n = 2 is cheap there too)
   if (rxAdjBlkN >= (sparse ? 2 : 3) && rxAdjBlkNb > 1 && rxAdjBlkN * rxAdjBlkNb == nBase) { l.n = rxAdjBlkN; l.nb = rxAdjBlkNb; }
   return l;
 }
+// the Laplace sigma block (rx_sg_<x>, after the nb blocks of n states): its rows read x, its own block and every
+// sensitivity block
+static inline int rk4sBlkSgTail(const std::vector<std::string> &st, int n, int nb) {
+  if ((int)st.size() < n * (nb + 1)) return 0;
+  for (int i = 0; i < n; i++) if (st[n * nb + i] != "rx_sg_" + st[i]) return 0;
+  return 1;
+}
 // the model's state names -> (n, nb): leading plain states, then whole blocks named
 // rx__sens_<x>_BY_<p>__ or rx_as_<x>_<p> (same <p> through a block)
-static inline void rk4sBlkLayoutFromNames(const std::vector<std::string> &st, int &nOut, int &nbOut) {
-  nOut = nbOut = 0;
+static inline void rk4sBlkLayoutFromNames(const std::vector<std::string> &st, int &nOut, int &nbOut, int &sgOut) {
+  nOut = nbOut = sgOut = 0;
   const int ns = (int)st.size();
   auto isSens = [](const std::string &s) { return s.rfind("rx__sens_", 0) == 0 || s.rfind("rx_as_", 0) == 0; };
   int n = 0;
@@ -57,7 +66,8 @@ static inline void rk4sBlkLayoutFromNames(const std::vector<std::string> &st, in
     if (!ok) break;
   }
   if (nb < 2) return;
-  nOut = n; nbOut = nb;
+  sgOut = rk4sBlkSgTail(st, n, nb);
+  nOut = n; nbOut = nb + sgOut;
 }
 
 // the dense nBase x nBase Jacobian j (row-major) has the block form: every diagonal block is
@@ -172,6 +182,11 @@ struct rk4sSpPat {
   // diagonal-block entries of blocks >= 1 that sit in another slot than block 0's equal entry (dgK[i] against dgK0[i]):
   // the sweep uses block 0's slot for every block, so the values are compared when the stage Jacobians are read
   std::vector<int> dgK, dgK0;
+  // the sigma block (the last one, Laplace model) also reads the blocks 1 .. nb - 2: its entries (row, column
+  // within the block, slot, block read), rows ascending; sgBlk[c]: block c is read
+  std::vector<int> sgRow, sgJ, sgK, sgB;
+  std::vector<char> sgBlk;
+  bool sg() const { return !sgRow.empty(); }
 };
 static inline bool rk4sSpDiagEq(const rk4sSpPat &P, const double *Jv) {
   for (size_t i = 0; i < P.dgK.size(); ++i) {
@@ -183,6 +198,10 @@ static inline bool rk4sSpDiagEq(const rk4sSpPat &P, const double *Jv) {
 // the companion's second-derivative entries (stiff methods): dJ/dtheta entry q = (i*nB + u)*np + p, dJ/dy entry
 // q = (i*nB + u)*nB + r, each with its slot k in the companion's second-derivative values (nH of them)
 struct rk4sSpTen { int nH = 0; std::vector<int> jpQ, jpK, jyQ, jyK; };
+// the sigma costate feeds the blocks it reads: they are active with it
+static inline void rk4sSgAct(const rk4sSpPat &P, char *ac, bool on) {
+  if (on && P.sg() && ac[P.nb - 1]) for (int b = 1; b < P.nb - 1; ++b) if (P.sgBlk[b]) ac[b] = 1;
+}
 // abar = J^T kb over the active blocks; mu += F_p^T kb  (same order of terms as rk4sBlkApply)
 static inline void rk4sBlkApplyJ(const rk4sSpPat &P, const double *Jv, const double *kb,
                                  const char *act, double *abar, double *mu) {
@@ -196,6 +215,9 @@ static inline void rk4sBlkApplyJ(const rk4sSpPat &P, const double *Jv, const dou
   const size_t ncp = P.cpRow.size();
   for (size_t t = 0; t < ncp; ++t) {
     if (act[P.cpB[t]]) abar[P.cpJ[t]] += Jv[P.cpK[t]] * kb[P.cpRow[t]];
+  }
+  for (size_t t = 0; t < P.sgRow.size(); ++t) {
+    if (act[P.nb - 1] && act[P.sgB[t]]) abar[P.sgB[t] * n + P.sgJ[t]] += Jv[P.sgK[t]] * kb[P.sgRow[t]];
   }
   const size_t nfp = P.fpRow.size();
   for (size_t t = 0; t < nfp; ++t) {
@@ -221,16 +243,19 @@ struct rk4sLaneScr {
   std::vector<int> setOf, clsSet, clsBlk;   // set of each block-0 lane; (set, block) holding each class's vector
   std::vector<int> gOff;                    // the start of each block's members in mem
   std::vector<double> clsNorm;
+  std::vector<char> clsEx;   // a class of one vector that no other joins (a block that the sigma block feeds)
+  std::vector<int> sgOf;     // by active set: the member holding its sigma block, or -1
 };
 static const double rk4sLaneTol = 1e-14;   // proportional: max |v - c ref| <= tol max |v|
 // the lanes of the active flags act (S x nb, block 0 of an active set is on): setOf, classes and members filled; the
 // number of lanes returned, A the number of active sets
 // the class of the vector v of block r of set k among the classes so far (a new one when none fits): its factor in c
 static inline int rk4sLaneClass(int n, int r, int k, const double *v, std::vector<double> *const *lamS, rk4sLaneScr &w,
-                                double &c) {
+                                double &c, bool ex) {
   double vmax = 0.0;
   for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
-  for (int q = 0; q < (int)w.clsSet.size(); ++q) {
+  for (int q = 0; q < (int)w.clsSet.size() && !ex; ++q) {
+    if (w.clsEx[q]) continue;
     const double *ref = lamS[w.clsSet[q]]->data() + (size_t)w.clsBlk[q] * n;
     double d = 0.0, dev = 0.0;
     for (int j = 0; j < n; ++j) d += v[j] * ref[j];
@@ -240,13 +265,20 @@ static inline int rk4sLaneClass(int n, int r, int k, const double *v, std::vecto
   }
   double d = 0.0;
   for (int j = 0; j < n; ++j) d += v[j] * v[j];
-  w.clsSet.push_back(k); w.clsBlk.push_back(r); w.clsNorm.push_back(d);
+  w.clsSet.push_back(k); w.clsBlk.push_back(r); w.clsNorm.push_back(d); w.clsEx.push_back(ex);
   c = 1.0;
   return (int)w.clsSet.size() - 1;
 }
+// whether block r of set k is fed by its set's sigma costate: those vectors are no multiples of the others
+static inline bool rk4sSgAllow(bool ok) { return ok && rxAdjBlkSg; }
+// no pattern: n = 2 stays dense, so does the sigma block
+static inline bool rk4sSpDense(int n) { return n < 3 || rxAdjBlkSg; }
+static inline bool rk4sLaneExcl(const rk4sSpPat &P, const char *act, int k, int r) {
+  return P.sg() && r < P.nb - 1 && P.sgBlk[r] && act[(size_t)k * P.nb + P.nb - 1];
+}
 static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vector<double> *const *lamS,
-                                rk4sLaneScr &w, int &A) {
-  w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear();
+                                rk4sLaneScr &w, int &A, const rk4sSpPat &P) {
+  w.setOf.clear(); w.mem.clear(); w.clsSet.clear(); w.clsBlk.clear(); w.clsNorm.clear(); w.clsEx.clear();
   std::vector<int> &ai = w.gOff;   // (index among the active sets; the block starts below)
   rxMemAssign(adjointSweep, ai, (size_t)S, -1);
   A = 0;
@@ -254,7 +286,7 @@ static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vect
   for (int r = 1; r < nb; ++r) for (int k = 0; k < S; ++k) {
     if (!act[(size_t)k * nb + r]) continue;
     double c = 1.0;
-    const int a = rk4sLaneClass(n, r, k, lamS[k]->data() + (size_t)r * n, lamS, w, c);
+    const int a = rk4sLaneClass(n, r, k, lamS[k]->data() + (size_t)r * n, lamS, w, c, rk4sLaneExcl(P, act, k, r));
     w.mem.push_back({r, a, ai[k], c});
   }
   w.gOff.clear();   // the members of block r (they are in block order): mem[gOff[r]] .. mem[gOff[r + 1]]
@@ -262,6 +294,8 @@ static inline int rk4sLaneBuild(int S, int nb, int n, const char *act, std::vect
     while (i < (int)w.mem.size() && w.mem[i].r < r) ++i;
     w.gOff.push_back(i);
   }
+  w.sgOf.assign((size_t)A, -1);
+  if (P.sg()) for (int i = 0; i < (int)w.mem.size(); ++i) if (w.mem[i].r == nb - 1) w.sgOf[w.mem[i].ai] = i;
   return A + (int)w.clsSet.size();
 }
 // KB = (Y0 ? hb * Y0 : KB) + the first nt terms c[q] * p[q] over m values, each value summed left to right
@@ -342,6 +376,22 @@ static inline void rk4sLaneCpl(const rk4sSpPat &P, int L2, int A2, int r, const 
     for (int u = 0; u < NN; ++u) d[ai[u]] += (v * cc[u]) * sr[cl[u]];
   }
 }
+// the sigma block's reads of the blocks 1 .. nb - 2 (after the diagonal entries of those blocks, as in the dense
+// order): a read block that is a class of its own gets its set's sigma vector
+static inline void rk4sLaneSg(const rk4sSpPat &P, int L2, int A2, const double *jv, const rk4sLaneScr &w,
+                              const double *__restrict kb, double *__restrict ab) {
+  const int n = P.n, r0 = (P.nb - 1) * n;
+  for (size_t e = 0; e < P.sgRow.size(); ++e) {
+    const double v = jv[P.sgK[e]];
+    const int c = P.sgB[e];
+    for (int u = w.gOff[c]; u < w.gOff[c + 1]; ++u) {
+      const rk4sLaneScr::Mem &m = w.mem[u];
+      if (!w.clsEx[m.cls] || w.sgOf[m.ai] < 0) continue;
+      const rk4sLaneScr::Mem &g = w.mem[w.sgOf[m.ai]];
+      ab[(size_t)P.sgJ[e] * L2 + A2 + m.cls] += (v * g.c) * kb[(size_t)(P.sgRow[e] - r0) * L2 + A2 + g.cls];
+    }
+  }
+}
 static inline void rk4sLaneJx(const rk4sSpPat &P, int L2, int A2, const double *jv, const rk4sLaneScr &w,
                               const double *__restrict kb, double *__restrict ab) {
   rk4sLaneRunAny((int)P.fxA.size(), P.fxA.data(), P.fxJ.data(), P.fxK.data(), jv, kb, L2, ab, L2, L2);
@@ -357,6 +407,7 @@ static inline void rk4sLaneJx(const rk4sSpPat &P, int L2, int A2, const double *
       for (int u0 = 0; u0 < nm; u0 += 8) rk4sLaneCpl<0>(P, L2, A2, r, jv, mb + u0, nm - u0 < 8 ? nm - u0 : 8, kb, ab);
     }
   }
+  if (P.sg()) rk4sLaneSg(P, L2, A2, jv, w, kb, ab);
 }
 // mu += F_p^T kb of every stage of a step (KBA: stage i's kb at i * m; Jv[i]: its companion values).  F_p only
 // feeds mu, so it is formed after the stage recursion: each entry's indices are read once for all stages and
@@ -453,7 +504,7 @@ static inline void rk4sLaneStep(const rk4sSpPat &P, int sN, const double *A, con
                                 const double *const *Jv, int S, const char *act, std::vector<double> *const *lamS,
                                 std::vector<double> *const *muS, rk4sLaneScr &w) {
   int NA = 0;
-  const int L = rk4sLaneBuild(S, P.nb, P.n, act, lamS, w, NA), L2 = L, A2 = NA, m = P.n * L2;
+  const int L = rk4sLaneBuild(S, P.nb, P.n, act, lamS, w, NA, P), L2 = L, A2 = NA, m = P.n * L2;
   rxMemAssign(adjointSweep, w.Y, (size_t)m, 0.0); rxMemResize(adjointSweep, w.KB, (size_t)sN * m);
   rxMemResize(adjointSweep, w.Y0, (size_t)m); rxMemResize(adjointSweep, w.AB, (size_t)sN * m);
   rxMemAssign(adjointSweep, w.MU, (size_t)P.np * A2, 0.0);
