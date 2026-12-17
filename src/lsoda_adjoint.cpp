@@ -4513,6 +4513,29 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByV
   rk4sSpRowPtr(P, (size_t)sp.nB);
   return true;
 }
+// The distinct places of the dense F_X (columns < nB) and F_p the hooked companion scatters into the lhs, by row (each
+// once): the dense sweep may skip the rest, exact zeros.  False without a hooked companion (the model's own dense lhs
+// then holds values at places the companion does not list).
+bool rk4sSpRowPlaces(void *p, std::vector<int> &xRS, std::vector<int> &xC, std::vector<int> &pRS,
+                      std::vector<int> &pC) {
+  if (p == NULL || !((rk4sSpHold *)p)->hooked) return false;
+  const lsAdjSp &sp = ((rk4sSpHold *)p)->sp;
+  if (sp.rowPtr.size() != (size_t)sp.nB + 1) return false;
+  const int nB = sp.nB, W = nB + sp.np;
+  std::vector<char> seen((size_t)nB * W, 0);
+  xRS.assign((size_t)nB + 1, 0); pRS.assign((size_t)nB + 1, 0); xC.clear(); pC.clear();
+  for (int i = 0; i < nB; ++i) {
+    for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
+      const int t = sp.rw[e].a;
+      if (t >= W || seen[(size_t)i * W + t]) continue;
+      seen[(size_t)i * W + t] = 1;
+    }
+    for (int t = 0; t < nB; ++t) if (seen[(size_t)i * W + t]) xC.push_back(t);
+    for (int t = nB; t < W; ++t) if (seen[(size_t)i * W + t]) pC.push_back(t - nB);
+    xRS[i + 1] = (int)xC.size(); pRS[i + 1] = (int)pC.size();
+  }
+  return true;
+}
 // the second-derivative entries (dJ/dtheta, dJ/dy) as lhs-style indices with their value slots
 void rk4sSpTenGet(void *p, rk4sSpTen &T) {
   const rk4sSpHold *h = (rk4sSpHold *)p;

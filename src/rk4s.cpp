@@ -27,6 +27,8 @@ void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
 const double *rk4sSpHv(void *p);
+bool rk4sSpRowPlaces(void *p, std::vector<int> &xRS, std::vector<int> &xC, std::vector<int> &pRS,
+                      std::vector<int> &pC);
 
 // The adjoint engines' calc_lhs (to the end of lsoda_adjoint.cpp).  An expansion whose derivative blocks are rows of
 // a Jacobian companion (layout adjoint = 2, liblsodaadj) fills them into the lhs right after it: fn(ctx, t, y, lhs).
@@ -10900,6 +10902,39 @@ static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec 
   return ok;
 }
 
+// The places of F_X (columns < nBase) and F_p a hooked companion can make nonzero, by row; on = false: all of them
+struct rk4sPlaces {
+  bool on = false;
+  std::vector<int> xRS, xC, pRS, pC;
+  void open(void *spH) { on = rk4sSpRowPlaces(spH, xRS, xC, pRS, pC); }
+};
+// abar = F_X^T kb and muR += F_p^T kb of one stage.  With the places: those entries of the nonzero costate rows only (a
+// zero row adds zeros, as the block form skips it); the sums keep the dense order (ascending row for each column).
+static void rk4sStageT(const rk4sPlaces &pl, const double *fx, const double *fp, const double *kb, int nBase, int np,
+                       std::vector<double> &abar, std::vector<double> &muS, std::vector<double> &muR) {
+  if (!pl.on) {
+    for (int j = 0; j < nBase; ++j) {
+      double s = 0;
+      for (int i = 0; i < nBase; ++i) s += fx[i * nBase + j] * kb[i];
+      abar[j] = s;
+    }
+    for (int p = 0; p < np; ++p) {
+      double s = 0;
+      for (int i = 0; i < nBase; ++i) s += fp[i * np + p] * kb[i];
+      muR[p] += s;
+    }
+    return;
+  }
+  std::fill(abar.begin(), abar.end(), 0.0);
+  std::fill(muS.begin(), muS.end(), 0.0);
+  for (int i = 0; i < nBase; ++i) {
+    if (kb[i] == 0.0) continue;
+    for (int e = pl.xRS[i]; e < pl.xRS[i + 1]; ++e) abar[pl.xC[e]] += fx[i * nBase + pl.xC[e]] * kb[i];
+    for (int e = pl.pRS[i]; e < pl.pRS[i + 1]; ++e) muS[pl.pC[e]] += fp[i * np + pl.pC[e]] * kb[i];
+  }
+  for (int p = 0; p < np; ++p) muR[p] += muS[p];
+}
+
 static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                                int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                                int fxOff, int fpOff, int dfOff, int sensOff,
@@ -11028,7 +11063,9 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   dde.initExact(op, ind, cSub, fxOff, fpOff, eff, Ascratch, [&](size_t){ return sN; }, [&](size_t, int i){ return T.c[i]; },
                 [&](size_t n, int i){ return (const double *)&rec.a[(n * sN + i) * nBase]; });
 
-  std::vector<double> Ybar(nBase), abar(nBase), kbar(sN * nBase);
+  std::vector<double> Ybar(nBase), abar(nBase), kbar(sN * nBase), muS(np);
+  rk4sPlaces pl;
+  pl.open(useBlk ? NULL : spH);
 
   // The shared table-driven explicit-RK reverse-mode transpose (DRY): reverse of
   // one forward step under tableau T.  Given the incoming costate lamR
@@ -11104,8 +11141,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
-      for (int j = 0; j < nBase; ++j) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fx[ii * nBase + j] * kb[ii]; abar[j] = s; }
-      for (int p = 0; p < np; ++p) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fp[ii * np + p] * kb[ii]; muR[p] += s; }
+      rk4sStageT(pl, fx, fp, kb, nBase, np, abar, muS, muR);
       dde.stage(n, i, kb, muR);
       // infusion forcing: in-window steps add F_p[ci] += dR/dtheta to the quadrature.
       infM.forcing(n, kb, muR);   // and the bioavailability forcing
