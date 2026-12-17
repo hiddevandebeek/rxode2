@@ -76,7 +76,8 @@ static inline double _div0_(double denom, rx_solve *rx) {
 // R_pow_di's own loop (R's arithmetic.c), inline: the same multiplications in the same order, so the same bits; a
 // constant small exponent (the generated code's x^2, x^-2) then compiles to a few multiplications, not a library call
 static inline double Rx_pow_di_inl(double x, int n) {
-  if (n == 0 || !R_FINITE(x)) return R_pow_di(x, n);
+  // (the compiler's own finite test: R_FINITE is a call into libR for every power)
+  if (n == 0 || !__builtin_isfinite(x)) return R_pow_di(x, n);
   double xn = 1.0;
   const int neg = n < 0;
   if (neg) n = -n;
