@@ -93,8 +93,8 @@ struct lsAdjPs {
 struct lsAdjEv { int type, cmt; double factor, amt, amtF; int ni = 2; double pre = 0.0; bool ss2 = false; int rec = -1; double amtFt = 0.0; };   // ss2: an ss = 2 bolus (read as the bolus it is here)
 
 struct lsAdjSeg {
-  const rxStepSeg *g = NULL;  // the record's segment: start time, [begin, end) range of steps (set when the sweep starts)
-  const rxStepSeg *g = NULL;  // the record's segment: start time, [begin, end) range of steps (set when the sweep starts)
+  // the record's segment: start time, [begin, end) range of steps (set when the sweep starts)
+  const rxStepSeg *g = NULL;
   double h0;                  // the initial step h0
   double t0() const { return g->x0; }
   size_t stepBegin() const { return g->n0; }
@@ -2164,10 +2164,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   };
   // the state before event E from y, the state after it: the record's own when the solve kept it, else undone from its map
   auto preState = [&](const lsAdjEv &E, std::vector<double> &y) {
-    if (E.rec >= 0) for (size_t i = 0; i < Ax.preI.size(); ++i) if (Ax.preI[i] == E.rec && (int)Ax.preY[i].size() >= nBase) {
-      std::copy(Ax.preY[i].begin(), Ax.preY[i].begin() + nBase, y.begin());
-      return;
-    }
+    if (E.rec >= 0) for (size_t i = 0; i < Ax.preI.size(); ++i)
+      if (Ax.preI[i] == E.rec && (int)Ax.preY[i].size() >= nBase) {
+        std::copy(Ax.preY[i].begin(), Ax.preY[i].begin() + nBase, y.begin());
+        return;
+      }
     if (E.cmt < 0 || E.cmt >= nBase) return;
     if (E.type == 0) y[E.cmt] -= E.amtF; else if (E.type == 5 || E.type == 6) y[E.cmt] = E.pre;
   };
