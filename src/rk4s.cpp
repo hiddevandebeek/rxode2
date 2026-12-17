@@ -8556,9 +8556,10 @@ static thread_local rxStepReplay *rk4sReplayCur = NULL;
 // step started from (the interval's start, then the previous step's third stage)
 static inline bool rks_replay_take(rxStepReplay &rp, const rksTableau &T, rx_solving_options_ind *ind,
                                    rx_solving_options *op, int *neq, int nAll, int nRec, double *yp, double xp,
-                                   double xout, rk4s_rec *rec) {
+                                   double xout, rk4s_rec *rec, const double *yStart = NULL) {
   const size_t n0 = rec->nStep();
-  std::vector<double> y0; if (T.implicitRK) y0.assign(yp, yp + nAll);
+  const double *ys = yStart != NULL ? yStart : yp;   // the interval's start state (a plain solve has moved yp already)
+  std::vector<double> y0; if (T.implicitRK) y0.assign(ys, ys + nAll);
   struct { int s, nq; std::vector<double> &t0, &h, &a, &J, &k; } dst = {
     T.s, nRec, rec->t0, rec->h, rec->a, rec->J, rec->k};
   if (!rp.take(dst, xp, xout, yp, nAll)) return false;
@@ -8607,10 +8608,12 @@ static inline void rks_plain_take(const rksTableau &T, rx_solving_options_ind *i
   if (rec != NULL && rk4sReplayCur != NULL &&
       rks_replay_take(*rk4sReplayCur, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec)) return;
   if (rec != NULL) rxStepRecBegin(nRec, T.s);
+  std::vector<double> yStart; if (rec != NULL && T.implicitRK) yStart.assign(yp, yp + nAll);
   const bool ok = rks_plain_solve(T, ind, op, dydt, neq, nAll, yp, xp, xout) && ind->err == 0 && ind->rc[0] >= 0;
   rxStepReplay rp; rp.R = rec != NULL ? rxStepScratchEnd(ok) : NULL;
   if (ok && (rec == NULL ||
-             (rp.R != NULL && rks_replay_take(rp, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec)))) return;
+             (rp.R != NULL && rks_replay_take(rp, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec,
+                                              yStart.empty() ? NULL : yStart.data())))) return;
   if (ind->rc[0] == 0) ind->rc[0] = -2019;   // the plain solve or its replay failed
   rxSolverFail(ind);
 }

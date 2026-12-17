@@ -227,7 +227,6 @@ rxTest({
               method = .m,
               atol = .tol,
               rtol = .tol,
-              hmin = if (.m == "radauiia5s") 1e-3 else 0,
               maxSS = 100000L
             )
             expect_equal(as.integer(.r$ok), 1L)
@@ -235,9 +234,9 @@ rxTest({
           },
           numeric(1)
         )
-        # (radauiia5s takes the fixed step hmin: its error does not follow the tolerance)
-        .lim <- if (.m == "radauiia5s") c(1e-5, 1e-5, 1e-5) else c(2e-6, 2e-8, 2e-9)
-        for (.i in 1:3) expect_lt(.errs[[.i]], .lim[[.i]], label = paste(.m, .n))
+        expect_lt(.errs[[1]], 2e-6, label = paste(.m, .n))
+        expect_lt(.errs[[2]], 2e-8, label = paste(.m, .n))
+        expect_lt(.errs[[3]], 2e-9, label = paste(.m, .n))
       }
     }
   })
