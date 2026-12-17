@@ -56,7 +56,10 @@ void rxStepRecEnd(int sub, int ok) {
 // est's control (rxode2AdjKeepCtl): 0 size, 2 this thread's solves keep their record, 3 subject may replay, 4 drop
 void rxStepKeepCtl(int what, int sub, const int *lay) {
   const bool in = sub >= 0 && sub < (int)rxKeepSlots.size();
-  if (what == 0) { rxKeepSlots.clear(); rxMemResize(adjointSweep, rxKeepSlots, (size_t)std::max(sub, 0)); }
+  if (what == 0) {   // (the slots keep their buffers from one objective to the next: no allocation per solve)
+    rxMemResize(adjointSweep, rxKeepSlots, (size_t)std::max(sub, 0));
+    for (rxStepKeepSlot &K : rxKeepSlots) K.valid = K.allow = K.done = false;
+  }
   else if (what == 1) rxRecNq = lay != NULL ? lay[1] : 0;
   else if (what == 2) rxRecStash = sub != 0;
   else if (what == 3) { if (in) rxKeepSlots[(size_t)sub].allow = lay != NULL; }
