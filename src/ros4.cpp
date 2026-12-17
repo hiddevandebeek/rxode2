@@ -27,6 +27,22 @@ rxRos4System(rx_solving_options_ind *ind, t_dydt c_dydt, int *neq, int neqOde) {
   return sys;
 }
 
+// The adjoint's step record (rxStepRec.h) of one ros4 solve: its accepted steps, a segment per solver call; also the
+// accept callback of rxIntegrateAdaptive.  Not kept for a dense solve.
+struct ros4Rec {
+  void *h = NULL;
+  ros4Rec(const rx_solving_options *op, rx_solving_options_ind *ind, int eff) {
+    if (!op->useDense) rxStepRecDop(op, ind, eff, 6);
+    h = rxStepRecHandle();
+  }
+  template <class S> void operator()(S &st, double t, double dt) const {
+    if (h == NULL) return;
+    st.stepper().recExtra(h);
+    rxStepRecAccept(h, t, dt);
+  }
+  void begin(double x0) const { if (h != NULL) rxStepRecSegBegin(h, x0); }
+  void end(double x1, const double *y, int n, bool ok) const { if (h != NULL) rxStepRecSegEnd(h, x1, y, n, ok); }
+};
 extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
                             t_dydt c_dydt, t_update_inis u_inis) {
   // delay() models solve on the dense segment driver, which records the
@@ -72,6 +88,7 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   keep.acrossDoses = false;
 
   auto sys = rxRos4System(ind, c_dydt, neq, neqOde);
+  const ros4Rec srec(op, ind, eff);   // est's inner solve asks for this solve's accepted steps (rxStepRec.h)
   
   double *yp;
   
@@ -106,9 +123,12 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
                   sys.second.nonAuto = implicit_nonautonomous(ind, op, xp, ind->extraDoseNewXout);
                   try {
                       std::copy(yp, yp + neqOde, state.begin());
+                      srec.begin(xp);
                       rxIntegrateAdaptive(
 
-                          stepper, sys, state, xp, ind->extraDoseNewXout, dt, error_checker(ind, ind->rc, op->mxstep));
+                          stepper, sys, state, xp, ind->extraDoseNewXout, dt, error_checker(ind, ind->rc, op->mxstep),
+                          srec);
+                      srec.end(ind->extraDoseNewXout, &state[0], neqOde, !ind->err);
                       stepper_initialized = false;
                       keep.solved(fabs(dt));
                       if (!ind->err) std::copy(state.begin(), state.end(), yp);
@@ -173,9 +193,11 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
 
                   } else {
                       std::copy(yp, yp + neqOde, state.begin());
+                      srec.begin(xp);
                       rxIntegrateAdaptive(
 
-                          stepper, sys, state, xp, xout, dt, error_checker(ind, ind->rc, op->mxstep));
+                          stepper, sys, state, xp, xout, dt, error_checker(ind, ind->rc, op->mxstep), srec);
+                      srec.end(xout, &state[0], neqOde, !ind->err);
                       stepper_initialized = false;
                       keep.solved(fabs(dt));
                       if (!ind->err) std::copy(state.begin(), state.end(), yp);
@@ -218,6 +240,7 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   // after the solve (rxode2_df), so an lhs reading delay() still needs to
   // interpolate it.  rxFreeInd() releases it with the other per-subject
   // buffers; the next solve resets delayHistN and reuses the allocation.
+  rxStepRecDopEnd(solveid, ind, localBadSolve);
   ind->solveTime += rxSolveClock() - t0;
 }
 

@@ -719,7 +719,7 @@ struct rksTableau { int s; int adaptive; int errOrder;
                     double rd[36];
                     // rosenbrock=1 with rosAdapt=1: the last stage vector g_s is the embedded error estimate (Rodas)
                     int rosAdapt;
-                    int dopCtl;   // dop853: the plain solver's error estimate and controller
+                    int dopCtl;   // dop853, ros4: the plain solver's error estimate and controller, and its record
                     // implicitRK=1: fully-implicit RK (Radau IIA).  A is the FULL
                     // s x s coefficient matrix; k_i = f(y + h sum_j A_ij k_j) solved
                     // by Newton; y_new = y + h sum_i b_i k_i.  Exact adjoint needs
@@ -966,7 +966,7 @@ static void rksTableauF78(rksTableau &T) {
 // solution by local extrapolation (m6 = 1, and stage-6 argument u6 = u5 + g5).
 // Non-autonomous: stage times c and df/dt weights rd as ros4 (rxRosenbrock4).
 static void rksTableauRos4(rksTableau &T) {
-  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3;
+  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3; T.dopCtl = 1;
   double *A = T.A, *G = T.gam;
   double a21=1.544, a31=0.9466785280815826, a32=0.2557011698983284,
          a41=3.314825187068521, a42=2.896124015972201, a43=0.9986419139977817,
@@ -8793,8 +8793,14 @@ static inline void rks_run_method(const rksTableau &T, rx_solving_options_ind *i
     rk4sDsDydt = prev; rk4sDsRec = prevRec; rk4sDsNq = prevNq;
     return;
   }
-  if (rec != NULL && rk4sReplayCur != NULL && T.dopCtl && !rec->composite &&
-      rk4sReplayCur->take(*rec, xp, xout, yp, nAll)) return;
+  if (rec != NULL && rk4sReplayCur != NULL && T.dopCtl && !rec->composite) {
+    if (rk4sReplayCur->take(*rec, xp, xout, yp, nAll)) {
+      // a replayed Rosenbrock step carried the df/dt term as an interval it was taken over would
+      const bool ft = rksHasFt(T) && implicit_nonautonomous(ind, op, xp, xout);
+      if (T.rosenbrock) rec->ftOn.resize(rec->nStep(), ft ? 1 : 0);
+      return;
+    }
+  }
   if (T.implicitRK)      radau_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.rosenbrock) ros_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.adaptive)   rks_do_steps_adaptive(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);

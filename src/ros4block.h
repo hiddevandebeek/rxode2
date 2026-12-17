@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cfloat>
 #include "../inst/include/rxMemAlloc.h"
+#include "rxStepRec.h"
 
 // Boost's rosenbrock4 coefficients (Hairer & Wanner's RODAS4, rodas.f
 // METH=1) with d4, the stage-4 weight of the df/dt term, as Hairer & Wanner
@@ -71,8 +72,13 @@ public:
     auto &jacobi_func = sys.second;
     const size_t n = x.size();
     resize(n);
+    // the adjoint asked for this solve's steps (rxStepRec.h): the trial's stage states, Jacobian and stage vectors
+    int nq = 0;
+    double *rs = recTrial(n, &nq);
+    recStage(rs, nq, 0, x);
     deriv_func(x, m_dxdt, t);
     jacobi_func(x, m_jac, t, m_dfdt);
+    recJac(rs, nq, n);
     if (jacobi_func.nonAuto) dfdtFd(deriv_func, jacobi_func.ind, x, t, n);
     if (!blockSetup(jacobi_func.blkN, jacobi_func.blkMax, n, dt)) {
       // one dense block
@@ -82,38 +88,48 @@ public:
     for (size_t i = 0; i < n; ++i)
       m_g1[i] = m_dxdt[i] + dt * m_coef.d1 * m_dfdt[i];
     solve(m_g1);
+    recK(rs, nq, 0, m_g1);
     for (size_t i = 0; i < n; ++i)
       m_xtmp[i] = x[i] + m_coef.a21 * m_g1[i];
+    recStage(rs, nq, 1, m_xtmp);
     deriv_func(m_xtmp, m_dxdtnew, t + m_coef.c2 * dt);
     for (size_t i = 0; i < n; ++i)
       m_g2[i] = m_dxdtnew[i] + dt * m_coef.d2 * m_dfdt[i] + m_coef.c21 * m_g1[i] / dt;
     solve(m_g2);
+    recK(rs, nq, 1, m_g2);
     for (size_t i = 0; i < n; ++i)
       m_xtmp[i] = x[i] + m_coef.a31 * m_g1[i] + m_coef.a32 * m_g2[i];
+    recStage(rs, nq, 2, m_xtmp);
     deriv_func(m_xtmp, m_dxdtnew, t + m_coef.c3 * dt);
     for (size_t i = 0; i < n; ++i)
       m_g3[i] = m_dxdtnew[i] + dt * m_coef.d3 * m_dfdt[i] + (m_coef.c31 * m_g1[i] + m_coef.c32 * m_g2[i]) / dt;
     solve(m_g3);
+    recK(rs, nq, 2, m_g3);
     for (size_t i = 0; i < n; ++i)
       m_xtmp[i] = x[i] + m_coef.a41 * m_g1[i] + m_coef.a42 * m_g2[i] + m_coef.a43 * m_g3[i];
+    recStage(rs, nq, 3, m_xtmp);
     deriv_func(m_xtmp, m_dxdtnew, t + m_coef.c4 * dt);
     for (size_t i = 0; i < n; ++i)
       m_g4[i] = m_dxdtnew[i] + dt * m_coef.d4 * m_dfdt[i] + (m_coef.c41 * m_g1[i] + m_coef.c42 * m_g2[i] + m_coef.c43 * m_g3[i]) / dt;
     solve(m_g4);
+    recK(rs, nq, 3, m_g4);
     for (size_t i = 0; i < n; ++i)
       m_xtmp[i] = x[i] + m_coef.a51 * m_g1[i] + m_coef.a52 * m_g2[i] + m_coef.a53 * m_g3[i] + m_coef.a54 * m_g4[i];
+    recStage(rs, nq, 4, m_xtmp);
     deriv_func(m_xtmp, m_dxdtnew, t + dt);
     for (size_t i = 0; i < n; ++i)
       m_g5[i] = m_dxdtnew[i] + (m_coef.c51 * m_g1[i] + m_coef.c52 * m_g2[i] + m_coef.c53 * m_g3[i] + m_coef.c54 * m_g4[i]) / dt;
     solve(m_g5);
+    recK(rs, nq, 4, m_g5);
     for (size_t i = 0; i < n; ++i)
       m_xtmp[i] += m_g5[i];
+    recStage(rs, nq, 5, m_xtmp);
     deriv_func(m_xtmp, m_dxdtnew, t + dt);
     for (size_t i = 0; i < n; ++i)
       xerr[i] = m_dxdtnew[i] + (m_coef.c61 * m_g1[i] + m_coef.c62 * m_g2[i] + m_coef.c63 * m_g3[i] + m_coef.c64 * m_g4[i] + m_coef.c65 * m_g5[i]) / dt;
     solve(xerr);
-    for (size_t i = 0; i < n; ++i)
-      xout[i] = m_xtmp[i] + xerr[i];
+    recK(rs, nq, 5, xerr);
+    addTo(xout, m_xtmp, xerr);
   }
 
   template <class System>
@@ -131,6 +147,11 @@ public:
   void do_step(System system, state_type &x, time_type t, time_type dt) {
     if (m_x_err.size() != x.size()) rxMemResize(ros4Work, m_x_err, x.size(), false);
     do_step(system, x, t, dt, m_x_err);
+  }
+
+  // the step just taken was accepted: its Jacobian and stage vectors go to the record (rxStepRec.h)
+  void recExtra(void *rec) const {
+    rxStepRecExtra(rec, m_recJ.data(), (size_t)m_recNq * m_recNq, m_recK.data(), (size_t)6 * m_recNq);
   }
 
   void prepare_dense_output() {
@@ -170,6 +191,33 @@ private:
     for (size_t i = 0; i < n; ++i) m_dfdt[i] = (m_dxdtnew[i] - m_dxdt[i]) / h;
     if (ind->err != 0)
       for (size_t i = 0; i < n; ++i) m_dfdt[i] = 0.0;
+  }
+
+  // xout = a + b
+  static void addTo(state_type &xout, const state_type &a, const state_type &b) {
+    for (size_t i = 0; i < a.size(); ++i) xout[i] = a[i] + b[i];
+  }
+  // the record's stage buffer of this trial (NULL: nothing is kept)
+  static double *recTrial(size_t n, int *nq) {
+    void *rec = rxStepRecHandle();
+    double *rs = rec ? rxStepRecTrial(rec, nq) : NULL;
+    return (rs != NULL && (size_t)*nq > n) ? NULL : rs;
+  }
+  // a trial's stage state (index st of the six) into the record's buffer rs, nq base states
+  static void recStage(double *rs, int nq, int st, const state_type &v) {
+    if (rs) std::copy(&v[0], &v[0] + nq, rs + (size_t)st * nq);
+  }
+  void recK(double *rs, int nq, int i, const state_type &v) {
+    if (rs) std::copy(&v[0], &v[0] + nq, m_recK.begin() + (size_t)i * nq);
+  }
+  // the trial's frozen Jacobian (nq x nq of the n x n one) and room for its stage vectors
+  void recJac(double *rs, int nq, size_t n) {
+    if (!rs) return;
+    m_recNq = nq;
+    rxMemResize(ros4Work, m_recJ, (size_t)nq * nq, false);
+    rxMemResize(ros4Work, m_recK, (size_t)6 * nq, false);
+    const double *J = &m_jac.data()[0];
+    for (int r = 0; r < nq; ++r) std::copy(J + r * n, J + r * n + nq, m_recJ.begin() + (size_t)r * nq);
   }
 
   void resize(size_t n) {
@@ -309,7 +357,9 @@ private:
   const rosenbrock_coefficients m_coef;
   size_t m_n;
   size_t m_bn;
+  int m_recNq = 0;
   std::vector<double> m_M;
+  std::vector<double> m_recJ, m_recK;   // the trial's record extras (rxStepRec.h)
   std::vector<size_t> m_piv;
   std::vector<size_t> m_lowStart, m_lowCol;
   std::vector<double> m_lowVal;
