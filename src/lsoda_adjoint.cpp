@@ -257,8 +257,9 @@ extern "C" void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef) 
 
 // the record's k as an arena (its size is its capacity, kEnd.back() the end of the committed steps): room for n doubles
 static inline size_t lsKPos(const rxStepRec &R) { return R.kEnd.empty() ? 0 : R.kEnd.back(); }
+static thread_local size_t lsKHint = 0, lsAHint = 0;   // the size of the recent solves: the arenas grow to it at once
 static inline double *lsKArena(rxStepRec &R, size_t n) {
-  if (R.k.size() < n) rxMemResize(adjointSweep, R.k, std::max(n, 2 * R.k.size()));
+  if (R.k.size() < n) rxMemResize(adjointSweep, R.k, std::max(n, std::max(lsKHint, R.k.size() + R.k.size() / 4)));
   return R.k.data();
 }
 // the corrector's function evaluations of the step being tried (a new corrector, m = 0, drops the last one's)
@@ -359,7 +360,7 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
   const double tn = _rxC(tn), hu = _rxC(hu);
   const size_t nb = (size_t)T.nbase;   // (the rows go where Accept keeps them: a's tail, the committed steps' k)
-  if (R.a.size() < R.ac + nb) rxMemResize(adjointSweep, R.a, std::max(R.ac + nb, 2 * R.a.size()));
+  if (R.a.size() < R.ac + nb) rxMemResize(adjointSweep, R.a, std::max(R.ac + nb, std::max(lsAHint, R.a.size() + R.a.size() / 4)));
   memcpy(R.a.data() + R.ac, _rxC(yh)[1] + 1, nb * sizeof(double));
   R.ac += nb; R.t0.push_back(tn - hu); R.h.push_back(hu);
   const size_t k0 = lsKPos(R) + (size_t)T.curN * nb;
@@ -1536,6 +1537,8 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   T.ind = NULL;
   // this subject's failure, not op->badSolve, which any subject's sets
   const bool bad = ind->rc[0] < 0 || ind->err != 0;
+  lsKHint = std::max(lsKPos(R) + lsKPos(R) / 16, lsKHint - lsKHint / 8);
+  lsAHint = std::max(R.ac + R.ac / 16, lsAHint - lsAHint / 8);
   lsAdjSegClose(T, R.nStep() > 0 ? R.t0.back() + R.h.back() : 0.0);
   // an inner solve keeps its record
   if (!bad && stash && !R.h.empty() && !T.A->segs.empty() && lsKeepSimple(op, ind)) {
