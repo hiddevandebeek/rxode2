@@ -615,6 +615,7 @@
 - The optional helpers of the generated model C (`_max()`, `_min()`, the
   transit and `delay()` helpers, ...) are now `static`, so the compiler drops
   the ones a model does not call and compiling a small model is faster.
+- A model text is parsed fewer times: the `rxOptExpr()` passes after the first read the previous pass's text, and `rxode2()` of a plain model skips its second parse.
 
 ## Bug fixes
 
