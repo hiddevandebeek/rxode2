@@ -1503,7 +1503,7 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
 static const lsAux *lsKeepCanReplay(int cSub, const lsAdjTlsT &T, const rx_solving_options *op,
                                     const rx_solving_options_ind *ind) {
   const rxStepRec *K = rxStepKeepGet(cSub);
-  const lsAux *A = K != NULL ? dynamic_cast<const lsAux *>(K->aux.get()) : NULL;
+  const lsAux *A = K != NULL && K->auxOn ? dynamic_cast<const lsAux *>(K->aux.get()) : NULL;
   return A != NULL && A->passes == T.passes && A->keepPre == T.keepPre &&
     A->solve.size() == lsKeepSolveN(op, ind) ? A : NULL;
 }
@@ -1516,7 +1516,8 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   const bool stash = lsKeepStashNow;
   const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(cSub, T, op, ind) != NULL;
   rxStepRec &R = *(rxStepRec *)rxStepRecBegin(nBase, 1);
-  if (!R.aux) R.aux.reset(new lsAux());
+  if (!dynamic_cast<lsAux *>(R.aux.get())) R.aux.reset(new lsAux());
+  R.auxOn = true;
   T.R = &R; T.A = static_cast<lsAux *>(R.aux.get());
   T.A->passes = T.passes; T.A->keepPre = T.keepPre;
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)

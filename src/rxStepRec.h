@@ -31,9 +31,10 @@ struct rxStepRec {
   std::vector<size_t> kEnd;               // where step n's extras end in k (a solver whose extras vary in width)
   std::vector<rxStepSeg> seg;
   std::unique_ptr<rxStepAux> aux;
+  bool auxOn = false;                     // this record's solver fills aux (the buffer may hold an earlier solver's)
   void clear() {
     ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear();
-    seg.clear(); bad = false;
+    seg.clear(); bad = false; auxOn = false;
     if (aux) aux->clear();
   }
   size_t nStep() const { return h.size(); }
@@ -47,7 +48,7 @@ struct rxStepReplay {
   const rxStepRec *R = nullptr; size_t seg = 0; bool failed = false;
   // the next segment must be [xp, xout] and ny states wide; its steps and end state go to dst / y
   template <class D> bool take(D &dst, double xp, double xout, double *y, int ny) {
-    if (R == nullptr || failed || R->aux) return false;   // (a record with an aux is read by its own solver)
+    if (R == nullptr || failed || R->auxOn) return false;   // (a record with an aux is read by its own solver)
     if (seg >= R->seg.size() || R->seg[seg].x0 != xp || R->seg[seg].x1 != xout || R->ny != ny || R->s != dst.s ||
         R->nq != dst.nq) { failed = true; return false; }
     const rxStepSeg &g = R->seg[seg];
