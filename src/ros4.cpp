@@ -35,6 +35,7 @@ struct ros4Rec {
     if (!op->useDense) rxStepRecDop(op, ind, eff, 6);
     h = rxStepRecHandle();
   }
+  explicit ros4Rec(void *open) : h(open) {}   // a record the caller opened (the adjoint's own interval solve)
   template <class S> void operator()(S &st, double t, double dt) const {
     if (h == NULL) return;
     st.stepper().recExtra(h);
@@ -281,33 +282,31 @@ extern "C" void par_ros4(rx_solve *rx){
   setRxSeedFinal(seed0 + (uint32_t)nsolve);
 }
 
-extern "C" void ros4_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate, rx_solving_options *op, rx_solving_options_ind *ind) {
+// One ros4 solve of [xp, xout] from the step *dt0 (0: the default start): *dt0 becomes the step to take next.  Its
+// accepted steps go to the step record the caller has open (rxStepRec.h), if any.
+extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, double xout, double *dt0, int *istate,
+                               rx_solving_options *op, rx_solving_options_ind *ind) {
   int eff = rxEffNeq(ind, op);
   int neqOde = eff - op->numLin - op->numLinSens - op->numLinCarry;
-
-  
-
   typedef boost::numeric::ublas::vector<double> state_type;
-  typedef boost::numeric::ublas::matrix<double> matrix_type;
   typedef rxRosenbrock4 stepper_base_type;
   typedef boost::numeric::odeint::rosenbrock4_controller<stepper_base_type> error_stepper_type;
   error_stepper_type stepper(ind->atol2[0], ind->rtol2[0], stepper_base_type());
-  
-  auto sys = rxRos4System(ind, dydt, neq, neqOde);
-  
-  
+  auto sys = rxRos4System(ind, c_dydt, neq, neqOde);
   if (neqOde > 0) {
       state_type state(neqOde);
-      double dt = (ind->autoHcur > 0.0) ? ind->autoHcur
+      double dt = *dt0 > 0.0 ? *dt0 : (ind->autoHcur > 0.0) ? ind->autoHcur
                   : (op->HMIN > 0.0) ? op->HMIN : 1e-4;
       if (xout < *xp) dt = -dt;
       sys.first.xout_ = xout;
       sys.first.sign_ = (dt > 0) ? 1 : -1;
       sys.second.nonAuto = implicit_nonautonomous(ind, op, *xp, xout);
+      const ros4Rec srec(rxStepRecHandle());
       try {
           std::copy(yp, yp + neqOde, state.begin());
-          boost::numeric::odeint::integrate_adaptive(
-              stepper, sys, state, *xp, xout, dt, error_checker(ind, ind->rc, op->mxstep));
+          srec.begin(*xp);
+          rxIntegrateAdaptive(stepper, sys, state, *xp, xout, dt, error_checker(ind, ind->rc, op->mxstep), srec);
+          srec.end(xout, &state[0], neqOde, !ind->err);
           if (!ind->err) std::copy(state.begin(), state.end(), yp);
       } catch(const std::exception& e) {
           if (ind->rc[0] == 0) ind->rc[0] = -2019;
@@ -319,9 +318,16 @@ extern "C" void ros4_solveWith1Pt(int *neq, double *yp, double *xp, double xout,
           *istate = -1;
           return;
       }
+      *dt0 = std::fabs(dt);
   }
   *xp = xout;
   *istate = 1;
+}
+
+extern "C" void ros4_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate,
+                                  rx_solving_options *op, rx_solving_options_ind *ind) {
+  double dt0 = 0.0;
+  rxRos4Interval(neq, dydt, yp, xp, xout, &dt0, istate, op, ind);
 }
 
 // Solve one dense segment [xp, xout] with ros4 (see rxOdeintDenseSegment).

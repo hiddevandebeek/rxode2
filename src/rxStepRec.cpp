@@ -113,6 +113,14 @@ int rxStepKeepAsk(int what, int sub) {
   return what == 6 ? (int)std::min<size_t>(K.rec.bytes(), 2000000000u) : K.done;
 }
 }
+// the solve opened with rxStepRecBegin was not one to keep (the adjoint's own interval solve): its record, null when
+// the solve failed
+const rxStepRec *rxStepScratchEnd(bool ok) {
+  rxStepThread *t = rxTh;
+  if (t == NULL || !t->on) return nullptr;
+  t->on = false;
+  return ok && !t->cur.bad && !t->cur.seg.empty() ? &t->cur : nullptr;
+}
 const rxStepRec *rxStepKeepGet(int sub) {
   if (sub < 0 || sub >= (int)rxKeepSlots.size()) return nullptr;
   rxStepKeepSlot &K = rxKeepSlots[(size_t)sub];

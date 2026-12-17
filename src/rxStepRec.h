@@ -57,6 +57,8 @@ struct rxStepReplay {
 // the subject's kept record (est's inner solve wrote it, the gradient's solve replays it): null when none may be used
 const rxStepRec *rxStepKeepGet(int sub);
 void rxStepKeepSpend(int sub, bool replayed);
+// the record of a solve opened with rxStepRecBegin that nobody keeps (an adjoint's interval solve), null on failure
+const rxStepRec *rxStepScratchEnd(bool ok);
 extern "C" {
 #endif
 void rxStepRecBegin(int nq, int s);
