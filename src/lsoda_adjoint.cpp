@@ -226,6 +226,12 @@ static void lsKeepSetLay(const int *lay) {
 // NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub may replay its record (lay
 // non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes,
 // 7 did its last solve really replay (1) or redo the forward (0)
+static int lsKeepAsk(int what, int sub) {
+  const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
+  if (what == 6) return lsKeepBytes(sub);
+  if (!inRange) return 0;
+  return (what == 5 ? lsKeepStore[(size_t)sub].valid : lsKeepDone[(size_t)sub]) ? 1 : 0;
+}
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
   if (what == 0) {
@@ -237,9 +243,7 @@ extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   else if (what == 2) lsKeepStashNow = sub != 0;
   else if (what == 3) { if (inRange) lsKeepAllow[(size_t)sub] = lay != NULL; }
   else if (what == 4) lsKeepDrop(sub);
-  else if (what == 5) return inRange && lsKeepStore[(size_t)sub].valid ? 1 : 0;
-  else if (what == 6) return lsKeepBytes(sub);
-  else if (what == 7) return inRange && lsKeepDone[(size_t)sub] ? 1 : 0;   // sub's last solve replayed its record
+  else if (what >= 5 && what <= 7) return lsKeepAsk(what, sub);
   else return -1;
   return 0;
 }
