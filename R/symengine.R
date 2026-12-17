@@ -3977,6 +3977,27 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
   )
 }
 
+# memo of the R-path `.rxFromSEtxt()` (linCmtB() texts): key -> text; dropped when it grows past 2000 entries
+.rxFromSEtxtMemo <- new.env(parent = emptyenv())
+
+# (the text and what its writing depends on: the unknown-derivative and step-derivative modes, the C user functions)
+.rxFromSEtxtMemoKey <- function(txt) {
+  digest::digest(list(
+    txt,
+    .rxSEstate$fromNumDer,
+    isTRUE(.rxSEstate$stepZeroD),
+    isTRUE(getOption("rxode2.symengineC", TRUE)),
+    .udfRegPortable()
+  ))
+}
+
+.rxFromSEtxtMemoPut <- function(key, res) {
+  if (length(.rxFromSEtxtMemo) > 2000L) {
+    rm(list = ls(.rxFromSEtxtMemo, all.names = TRUE), envir = .rxFromSEtxtMemo)
+  }
+  assign(key, res, envir = .rxFromSEtxtMemo)
+}
+
 ## Translate symengine text (one string) the way rxFromSE() does: the C
 ## emitter (with the cache) first, then -- only for what it declines -- the
 ## .rxUnXi()/tuple-Subs rewrites and the R walker, whose answer is cached too.
@@ -3988,6 +4009,16 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
   ## reads back as their state names (see .rxLinCmtBrawName)
   .useC <- .rxFromSEuseC() && !grepl("linCmtB(", txt, fixed = TRUE)
   .why <- 0L
+  # (a linCmtB() text goes the R way, ~0.1 s for a second-order Subs(Derivative(linCmtB(...))): the same text, written
+  # under the same settings, is written once)
+  .mk <- NULL
+  if (!.useC && .rxSEcallerFree(txt)) {
+    .mk <- .rxFromSEtxtMemoKey(txt)
+    .hit <- .rxFromSEtxtMemo[[.mk]]
+    if (!is.null(.hit)) {
+      return(.hit)
+    }
+  }
   if (.useC) {
     .c <- .rxFromSEC(txt)
     if (!is.na(.c)) {
@@ -4006,6 +4037,9 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
     .why <- attr(.c, "why")
   }
   .ret <- .rxFromSE(eval(parse(text = paste0("quote({", .x2, "})"))))
+  if (!is.null(.mk) && is.character(.ret) && length(.ret) == 1L && !is.na(.ret)) {
+    .rxFromSEtxtMemoPut(.mk, .ret)
+  }
   if (
     .useC && is.character(.ret) && length(.ret) == 1L && !identical(.why, .rxSEwhyUnknownFn) && .rxSEcallerFree(txt)
   ) {
