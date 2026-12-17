@@ -618,6 +618,9 @@
 
 ## Bug fixes
 
+- The discrete-adjoint expansion and its vector-Jacobian companion are compiled at `rxode2.compile.O`'s
+  default level like every other model, instead of forcing `-O1`.  Objective and gradient are identical.
+
 - The adjoint methods `abs` and `cvodesadj` gave a wrong sensitivity to the parameters of a modeled `alag()`: `abs` for a
   bolus when the model is nonlinear in the dosed compartment, and both for a lagged replace (`evid = 5`) or multiply
   (`evid = 6`) record.  They now use the exact jump, as the one-step methods do.
