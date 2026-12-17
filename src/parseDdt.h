@@ -194,8 +194,10 @@ static inline void appendDdtHead(const char *v) {
     sAppend(&sb, "__DDtStateVar__[__DDT%d__] = (", tb.id);
     sAppend(&sbDt, "__DDtStateVar_%d__ = (", tb.id);
   } else if (sensBase >= 0) {
-    sAppend(&sb, "__DDtStateVar__[__DDT%d__] = ((double)(_ON[__DDT%d__]))*((double)(_ON[__DDT%d__]))*(", tb.id, tb.id, sensBase);
-    sAppend(&sbDt, "__DDtStateVar_%d__ = ((double)(_ON[__DDT%d__]))*((double)(_ON[__DDT%d__]))*(", tb.id, tb.id, sensBase);
+    sAppend(&sb, "__DDtStateVar__[__DDT%d__] = ((double)(_ON[__DDT%d__]))*((double)(_ON[__DDT%d__]))*(",
+            tb.id, tb.id, sensBase);
+    sAppend(&sbDt, "__DDtStateVar_%d__ = ((double)(_ON[__DDT%d__]))*((double)(_ON[__DDT%d__]))*(",
+            tb.id, tb.id, sensBase);
     if (tb.idu[tb.id] == 0) {
       sAppend(&sb, "_IR[__DDT%d__] ", tb.id);
       sAppend(&sbDt, "_IR[__DDT%d__] ", tb.id);
