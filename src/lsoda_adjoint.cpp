@@ -341,10 +341,8 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   rxStepRec &R = *T.R;
   const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
   const double tn = _rxC(tn), hu = _rxC(hu);
-  int nqb;
-  double *y = rxStepRecTrial(&R, &nqb);
-  memcpy(y, _rxC(yh)[1] + 1, (size_t)T.nbase * sizeof(double));
-  rxStepRecAccept(&R, tn - hu, hu);
+  R.a.insert(R.a.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + T.nbase);   // (the record's own rows, as Accept keeps them)
+  R.ac += (size_t)T.nbase; R.t0.push_back(tn - hu); R.h.push_back(hu);
   double m[lsMeta];
   memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);   // the transition and the method used
