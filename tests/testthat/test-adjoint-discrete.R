@@ -1303,7 +1303,7 @@ rxTest({
     expect_true(ex$stiff)
     expect_gt(ex$jpOff, 0)
     madj <- rxode2::rxode2(ex$text)
-    sd <- as.data.frame(rxode2::rxSolve(madj, ev, params = p, method = "ros4s", hmin = 0.01, cores = 1))
+    sd <- as.data.frame(rxode2::rxSolve(madj, ev, params = p, method = "ros4s", hmin = 0.01, atol = 1e-10, rtol = 1e-10, cores = 1))
     solveB <- function(pp) {
       as.matrix(as.data.frame(rxode2::rxSolve(
         madj,
@@ -1311,6 +1311,8 @@ rxTest({
         params = pp,
         method = "ros4s",
         hmin = 0.01,
+        atol = 1e-10,
+        rtol = 1e-10,
         cores = 1
       ))[, c("depot", "center")])
     }
@@ -1338,7 +1340,7 @@ rxTest({
     ex <- rxode2::.rxAdjointExpand(nlText, ncs, stiff = TRUE)
     expect_gt(ex$jyOff, ex$jpOff)
     madj <- rxode2::rxode2(ex$text)
-    sd <- as.data.frame(rxode2::rxSolve(madj, ev, params = np9, method = "ros4s", hmin = 0.005, cores = 1))
+    sd <- as.data.frame(rxode2::rxSolve(madj, ev, params = np9, method = "ros4s", hmin = 0.005, atol = 1e-10, rtol = 1e-10, cores = 1))
     solveB <- function(pp) {
       as.matrix(as.data.frame(rxode2::rxSolve(
         madj,
@@ -1346,6 +1348,8 @@ rxTest({
         params = pp,
         method = "ros4s",
         hmin = 0.005,
+        atol = 1e-10,
+        rtol = 1e-10,
         cores = 1
       ))[, c("depot", "center")])
     }
@@ -1897,7 +1901,7 @@ rxTest({
     madjC <- rxode2::rxode2(exC$text)
     chk <- function(times) {
       ev <- et(amt = 100, cmt = "depot") %>% et(times)
-      sc <- as.data.frame(rxode2::rxSolve(madjC, ev, params = pC, method = "dop853s+ros4s", hmin = 0.002, cores = 1))
+      sc <- as.data.frame(rxode2::rxSolve(madjC, ev, params = pC, method = "dop853s+ros4s", hmin = 0.002, atol = 1e-10, rtol = 1e-10, cores = 1))
       sl <- as.data.frame(rxode2::rxSolve(madjC, ev, params = pC, method = "liblsoda", cores = 1))
       expect_lt(max(abs(sc$center - sl$center), abs(sc$depot - sl$depot)), 1e-3) # primal
       solveB <- function(pp) {
@@ -1907,6 +1911,8 @@ rxTest({
           params = pp,
           method = "dop853s+ros4s",
           hmin = 0.002,
+          atol = 1e-10,
+          rtol = 1e-10,
           cores = 1
         ))[, c("depot", "center")])
       }
@@ -3186,7 +3192,7 @@ rxTest({
       returnType = "data.frame",
       addDosing = FALSE
     ))
-    for (.tol in c(1e-6, 1e-10, 1e-12)) {
+    for (.tol in c(1e-8, 1e-10, 1e-12)) {
       .a <- rxSolveAdjointRk4(
         rxode2(.txt),
         .ev,
