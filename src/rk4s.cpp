@@ -719,7 +719,8 @@ struct rksTableau { int s; int adaptive; int errOrder;
                     double rd[36];
                     // rosenbrock=1 with rosAdapt=1: the last stage vector g_s is the embedded error estimate (Rodas)
                     int rosAdapt;
-                    int dopCtl;   // dop853, ros4: the plain solver's error estimate and controller, and its record
+                    int dopCtl;   // dop853, ros4: the plain solver's error estimate and controller
+                    int keptRec;  // the plain solver writes its accepted steps (rxStepRec.h)
                     // implicitRK=1: fully-implicit RK (Radau IIA).  A is the FULL
                     // s x s coefficient matrix; k_i = f(y + h sum_j A_ij k_j) solved
                     // by Newton; y_new = y + h sum_i b_i k_i.  Exact adjoint needs
@@ -818,7 +819,7 @@ static void rksTableauDop5(rksTableau &T) {
 // controller's (yhigh - ylow) equal h*sum er_j k_j (the DOP853 5th-order error).
 // Nodes c are the A row sums (consistent explicit RK).
 static void rksTableauDop853(rksTableau &T) {
-  const int s = 12; T.s = s; T.adaptive = 1; T.errOrder = 7; T.dopCtl = 1;
+  const int s = 12; T.s = s; T.adaptive = 1; T.errOrder = 7; T.dopCtl = 1; T.keptRec = 1;
   double *A = T.A;
   A[1*s+0]=5.26001519587677318785587544488E-2;
   A[2*s+0]=1.97250569845378994544595329183E-2; A[2*s+1]=5.91751709536136983633785987549E-2;
@@ -966,7 +967,7 @@ static void rksTableauF78(rksTableau &T) {
 // solution by local extrapolation (m6 = 1, and stage-6 argument u6 = u5 + g5).
 // Non-autonomous: stage times c and df/dt weights rd as ros4 (rxRosenbrock4).
 static void rksTableauRos4(rksTableau &T) {
-  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3; T.dopCtl = 1;
+  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3; T.dopCtl = 1; T.keptRec = 1;
   double *A = T.A, *G = T.gam;
   double a21=1.544, a31=0.9466785280815826, a32=0.2557011698983284,
          a41=3.314825187068521, a42=2.896124015972201, a43=0.9986419139977817,
@@ -995,6 +996,7 @@ static void rksTableauRos4(rksTableau &T) {
 // Fully-implicit: A is the full 3x3 matrix; b = last A row (stiffly accurate).
 static void rksTableauRadau5(rksTableau &T) {
   const int s = 3; T.s = s; T.implicitRK = 1; T.rosAdapt = 1; T.errOrder = 3;   // rosAdapt: Hairer-Wanner Radau5 error estimate
+  T.keptRec = 1;
   double q = sqrt(6.0);
   T.c[0]=(4.0-q)/10.0; T.c[1]=(4.0+q)/10.0; T.c[2]=1.0;
   T.A[0*s+0]=(88.0-7.0*q)/360.0;    T.A[0*s+1]=(296.0-169.0*q)/1800.0; T.A[0*s+2]=(-2.0+3.0*q)/225.0;
@@ -8605,6 +8607,17 @@ static inline void ros_do_steps(rx_solving_options_ind *ind, rx_solving_options 
   ros_do_steps_fixed(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch, ft, W, piv, y0h, check, chk, sign, dt);
 }
 
+// df/dy at a step's start state, kept for what the jump of a moving infusion stop transposes through
+static inline void radau_push_fx0(int cSub, double t, double *y, int fxOff, int n, rx_solving_options_ind *ind,
+                                  rk4s_rec *rec) {
+  calc_lhs(cSub, t, y, ind->lhs);
+  rec->fxN = (size_t)n*n; rec->fx0.insert(rec->fx0.end(), ind->lhs + fxOff, ind->lhs + fxOff + (size_t)n*n);
+  // a switched-off compartment has d/dt = 0: its row is zero
+  if (ind->on != NULL)
+    for (int i = 0; i < n; ++i)
+      if (!ind->on[i]) std::fill(rec->fx0.end() - (size_t)(n - i)*n, rec->fx0.end() - (size_t)(n - i - 1)*n, 0.0);
+}
+
 // Fully-implicit RK (Radau IIA) forward step.  Newton-solves the coupled stage
 // system G_i = k_i - f(u_i) = 0, u_i = y + h sum_j A_ij k_j, with the exact
 // Jacobian M_{ij} = delta_ij I - h A_ij J(u_i) (an (s*n)x(s*n) linear solve per
@@ -8647,10 +8660,7 @@ static inline void radau_step_record(t_dydt dydt, int *neq, const rksTableau &T,
       rec->a.insert(rec->a.end(), u.begin(), u.begin() + nRec);
     }
     rec->t0.push_back(t); rec->h.push_back(dt);
-    calc_lhs(cSub, t, y, ind->lhs);   // df/dy at the step's start state: what the jump of a moving infusion stop transposes through
-    rec->fxN = (size_t)n*n; rec->fx0.insert(rec->fx0.end(), ind->lhs + fxOff, ind->lhs + fxOff + (size_t)n*n);
-    // a switched-off compartment has d/dt = 0: its row is zero
-    if (ind->on != NULL) for (int i = 0; i < n; ++i) if (!ind->on[i]) std::fill(rec->fx0.end() - (size_t)(n - i)*n, rec->fx0.end() - (size_t)(n - i - 1)*n, 0.0);
+    radau_push_fx0(cSub, t, y, fxOff, n, ind, rec);
   }
   for (int i = 0; i < s; ++i) { double bi = T.b[i]; for (int m = 0; m < n; ++m) y[m] += dt*bi*K[i*n+m]; }
 }
@@ -8782,6 +8792,25 @@ static inline void radau_do_steps(rx_solving_options_ind *ind, rx_solving_option
 // The kept record of the objective's own solve (rxStepRec.h) this subject's reversal takes its steps from, instead of
 // integrating them again (set by ind_rk4s_0; a record that stops matching is left, the solver steps itself from there)
 static thread_local rxStepReplay *rk4sReplayCur = NULL;
+// The steps of the objective's own solve for [xp, xout] (rxStepRec.h) go into the reversal's record, yp becomes the
+// state at xout.  The plain Radau solve does not write the frozen df/dy at each step's start: it is evaluated here,
+// on the state the step started from (the interval's start, then the previous step's third stage)
+static inline bool rks_replay_take(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op, int *neq,
+                                   int nAll, int nRec, double *yp, double xp, double xout, rk4s_rec *rec) {
+  const size_t n0 = rec->nStep();
+  std::vector<double> y0; if (T.implicitRK) y0.assign(yp, yp + nAll);
+  if (!rk4sReplayCur->take(*rec, xp, xout, yp, nAll)) return false;
+  for (size_t k = n0; T.implicitRK && k < rec->nStep(); ++k) {
+    if (k > n0) std::copy_n(&rec->a[((k - 1) * T.s + T.s - 1) * nRec], nRec, y0.begin());
+    radau_push_fx0(neq[1], rec->t0[k], y0.data(), op->adjFxOff, op->adjNbase, ind, rec);
+  }
+  if (T.rosenbrock) {   // a replayed Rosenbrock step carried the df/dt term as an interval it was taken over would
+    const bool ft = rksHasFt(T) && implicit_nonautonomous(ind, op, xp, xout);
+    rec->ftOn.resize(rec->nStep(), ft ? 1 : 0);
+  }
+  return true;
+}
+
 static inline void rks_run_method(const rksTableau &T, rx_solving_options_ind *ind,
                                   rx_solving_options *op, t_dydt dydt, int *neq,
                                   int nAll, int nRec, double *yp, double xp, double xout,
@@ -8793,14 +8822,8 @@ static inline void rks_run_method(const rksTableau &T, rx_solving_options_ind *i
     rk4sDsDydt = prev; rk4sDsRec = prevRec; rk4sDsNq = prevNq;
     return;
   }
-  if (rec != NULL && rk4sReplayCur != NULL && T.dopCtl && !rec->composite) {
-    if (rk4sReplayCur->take(*rec, xp, xout, yp, nAll)) {
-      // a replayed Rosenbrock step carried the df/dt term as an interval it was taken over would
-      const bool ft = rksHasFt(T) && implicit_nonautonomous(ind, op, xp, xout);
-      if (T.rosenbrock) rec->ftOn.resize(rec->nStep(), ft ? 1 : 0);
-      return;
-    }
-  }
+  if (rec != NULL && rk4sReplayCur != NULL && T.keptRec && !rec->composite &&
+      rks_replay_take(T, ind, op, neq, nAll, nRec, yp, xp, xout, rec)) return;
   if (T.implicitRK)      radau_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.rosenbrock) ros_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.adaptive)   rks_do_steps_adaptive(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);

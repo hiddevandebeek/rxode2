@@ -13,8 +13,10 @@
 #include <cmath>
 #include <type_traits>
 #include "ode/ode_rodas5p.h"
+#include "ode/ode_radau_iia_5.h"
 
 #include "ode_nonautonomous.h"
+#include "rxStepRec.h"
 
 template <class OdeSolver>
 class RxImplicit : public OdeSolver {
@@ -28,8 +30,12 @@ class RxImplicit : public OdeSolver {
     double                  jac_eval_time_;
     bool                    has_ode_eval_time_;
     bool                    has_jac_eval_time_;
+    void                   *rec_ = nullptr;   // radauiia5: the adjoint's step record of this solve (rxStepRec.h)
+    std::vector<double>     y0_;
 
 public:
+    // the accepted steps of this call go to the record (the stage states of every step, as the Newton solve left them)
+    void set_record(void *rec, unsigned long nq) { rec_ = rec; y0_.assign(nq, 0.0); }
     RxImplicit(t_dydt dydt, t_calc_jac jac, int *full_neq, int neqOde,
                rx_solving_options_ind *ind, double *yp, long unsigned max_steps)
         : OdeSolver((unsigned long)neqOde),
@@ -57,6 +63,17 @@ public:
     // concrete solver's step logic runs with dt_ correctly primed.
     void step_(double dt) override {
         this->dt_ = dt;
+        if constexpr (std::is_same<OdeSolver, ode::OdeRadauIIA5>::value) {
+            if (rec_ != nullptr) {
+                const double t0 = this->t_;
+                for (size_t m = 0; m < y0_.size(); m++) y0_[m] = this->sol_[m];
+                OdeSolver::step_(dt);
+                int nq = 0;
+                this->stage_states(y0_.data(), dt, y0_.size(), rxStepRecTrial(rec_, &nq));
+                rxStepRecAccept(rec_, t0, dt);
+                return;
+            }
+        }
         OdeSolver::step_(dt);
     }
 
@@ -123,6 +140,35 @@ protected:
 
 // -- Template helpers ---------------------------------------------------------
 
+// The adjoint's step record (rxStepRec.h) of the plain radauiia5 solve: est's inner solve asks for the accepted steps
+// when the gradient will reverse them; every other implicit solver writes none
+template <class OdeSolver>
+static inline void implicit_rec_open(const rx_solving_options *op, rx_solving_options_ind *ind, int eff) {
+    if constexpr (std::is_same<OdeSolver, ode::OdeRadauIIA5>::value) rxStepRecDop(op, ind, eff, 3);
+}
+template <class OdeSolver>
+static inline void implicit_rec_close(int solveid, const rx_solving_options_ind *ind, int localBadSolve) {
+    if constexpr (std::is_same<OdeSolver, ode::OdeRadauIIA5>::value) rxStepRecDopEnd(solveid, ind, localBadSolve);
+}
+// one call of the solver over [xp, xp + tint] is one segment of the record
+template <class OdeSolver>
+static inline void *implicit_rec_begin(RxImplicit<OdeSolver> &solver, double xp, double tint) {
+    void *rec = nullptr;
+    if constexpr (std::is_same<OdeSolver, ode::OdeRadauIIA5>::value) {
+        rec = tint > 0.0 ? rxStepRecHandle() : nullptr;
+        if (rec == nullptr) return nullptr;
+        int nq = 0;
+        rxStepRecTrial(rec, &nq);
+        rxStepRecSegBegin(rec, xp);
+        solver.set_record(rec, (unsigned long)nq);
+    }
+    return rec;
+}
+static inline void implicit_rec_end(void *rec, double xout, const double *yp, int n,
+                                    const rx_solving_options_ind *ind) {
+    if (rec != nullptr) rxStepRecSegEnd(rec, xout, yp, n, ind->err == 0 && ind->rc[0] >= 0);
+}
+
 template <class OdeSolver>
 static inline void implicit_do_steps(rx_solving_options_ind *ind, rx_solving_options *op,
                                       t_dydt c_dydt, t_calc_jac c_jac, int *neq, double *yp,
@@ -139,6 +185,7 @@ static inline void implicit_do_steps(rx_solving_options_ind *ind, rx_solving_opt
 
     RxImplicit<OdeSolver> solver(c_dydt, c_jac, neq, neqOde, ind, yp, (long unsigned)op->mxstep);
     solver.set_quiet(true);
+    void *rec = implicit_rec_begin<OdeSolver>(solver, xp, tint);
     solver.set_t(xp);
     solver.prime_dt(std::fabs(dt));
     solver.set_abstol(ind->atol2 != NULL ? ind->atol2[0] : op->ATOL);
@@ -156,6 +203,7 @@ static inline void implicit_do_steps(rx_solving_options_ind *ind, rx_solving_opt
     // set_sol_external to avoid Newton bridge cache staleness).
     double *result = solver.get_sol();
     for (int i = 0; i < neqOde; i++) yp[i] = result[i];
+    implicit_rec_end(rec, xout, yp, neqOde, ind);
 }
 
 template <class OdeSolver>
@@ -175,6 +223,7 @@ static void ind_implicit_0(rx_solve *rx, rx_solving_options *op, int solveid, in
     int localBadSolve = 0;
 
     if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
+    implicit_rec_open<OdeSolver>(op, ind, eff);
 
     double xp = getAllTimes(ind, 0);
     ind->solvedIdx = 0;
@@ -242,6 +291,7 @@ static void ind_implicit_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         rxNewindAfterRecord(ind, i);
         ind->solvedIdx = i;
     }
+    implicit_rec_close<OdeSolver>(solveid, ind, localBadSolve);
     ind->solveTime += rxSolveClock() - t0;
 }
 
