@@ -651,6 +651,11 @@ struct rx_solving_options_ind_s {
   double covCT0;
   double covCT1;
   double covCV[2][32][4];
+  // The covariate read set (_rxRd of a compiled dydt/jac) whose constant covariates
+  // are already in par_ptr; _update_par_ptr_rd() then returns without a scan.  NULL
+  // after every subject initialization.
+  const unsigned char *covSetRd;
+  int     covSetNrd;
   // Extended solve-error reasons (rxExtErr* bits, rxode2dataErr.h); set with
   // rxErrSetExt(), which also sets err's rxErrExt bit, and cleared with err.
   int    errExt;
