@@ -113,4 +113,9 @@ rxTest({
     expect_equal(lengths(.x1$jacComp[c("row", "col", "val")]), lengths(.x0$jacComp[c("row", "col", "val")]))
     expect_equal(.x1$jacComp$h2, .x0$jacComp$h2)
   })
+
+  test_that("an expansion keeps a constant right-hand side (d/dt(x) = 1)", {
+    .x <- .rxAdjointExpand(rxModelVars("d/dt(x) = 1\nd/dt(z) = x*tau"), "tau", slots = FALSE)
+    expect_true(grepl("d/dt(x)=1", .x$text, fixed = TRUE))
+  })
 })
