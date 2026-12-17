@@ -18,8 +18,8 @@
 #include <cstddef>
 #include <cstring>
 #include <memory>
-// what a solver keeps with its record besides the steps (liblsoda: segments, corrector matrices, events' states): cleared
-// and swapped with the record, never read by the generic replay
+// what a solver keeps with its record besides the steps (liblsoda: segments, corrector matrices, events' states):
+// cleared and swapped with the record, never read by the generic replay
 struct rxStepAux { virtual ~rxStepAux() {} virtual void clear() = 0; virtual size_t bytes() const { return 0; } };
 struct rxStepSeg { double x0, x1; size_t n0, n1; };
 struct rxStepRec {
@@ -28,7 +28,7 @@ struct rxStepRec {
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
   std::vector<double> t0, h, a, J, k, yEnd;
-  std::vector<size_t> kEnd;               // for a solver whose extras vary in width (liblsoda): where step n's extras end in k
+  std::vector<size_t> kEnd;               // where step n's extras end in k (a solver whose extras vary in width)
   std::vector<rxStepSeg> seg;
   std::unique_ptr<rxStepAux> aux;
   void clear() {
