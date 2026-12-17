@@ -23,18 +23,12 @@
 // The steps live in the solver-independent record (rxStepRec.h), one set of rows per step: a = the converged base states
 // at tn, t0 / h = the step start and the size USED (hu), k = [the corrector's iterates, lsMeta metadata], kEnd = where
 // the step's k ends.  lsAdjRec builds this view from them (no copy of the states).
-struct lsAdjSpan {
-  const double *p = NULL; size_t n = 0;
-  const double *data() const { return p; }
-  size_t size() const { return n; }
-  const double &operator[](size_t i) const { return p[i]; }
-};
 struct lsAdjStep {
   double tn, h;               // end-time and step size actually USED (hu)
   int nq;                     // order USED (nqu)
   const double *el;           // el[1..nq+1] for the USED order (from the elco table, NOT _rxC(el), which is already
                               // reset for the next step)
-  lsAdjSpan y;                // converged base states at tn (yh[1][1..nBase])
+  const double *y;            // converged base states at tn (yh[1][1..nBase])
   // transition applied AFTER update, BEFORE step n+1 (and before any obs interp):
   //   dOrder = nq_next - nq  (+1 order increase adds a Nordsieck row = acor*rInc,
   //            -1 decrease drops the top row, 0 none; a method switch capped by
@@ -50,7 +44,7 @@ struct lsAdjStep {
   // it[0] the predicted state); chord: Newton passes through the matrix P of snapshot pIdx (else
   // functional iteration)
   int nIt = 0, pIdx = -1; bool chord = false;
-  lsAdjSpan it;
+  const double *it;
 };
 // the metadata after a step's iterates in its k: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord
 static const size_t lsMeta = 23;
@@ -65,10 +59,10 @@ struct lsAdjRec {
     const double *m = meta(n);
     lsAdjStep s;
     s.tn = m[14]; s.h = R.h[n]; s.nq = (int)m[15]; s.el = m;
-    s.y.p = R.a.data() + n * nb; s.y.n = nb;
+    s.y = R.a.data() + n * nb;
     s.nqNext = (int)m[16]; s.hNext = m[17]; s.meth = (int)m[18]; s.seg = (int)m[19];
     s.nIt = (int)m[20]; s.pIdx = (int)m[21]; s.chord = m[22] != 0.0;
-    s.it.p = m - (size_t)s.nIt * nb; s.it.n = (size_t)s.nIt * nb;
+    s.it = m - (size_t)s.nIt * nb;
     s.dOrder = s.nqNext - s.nq; s.rh = s.hNext / s.h;
     s.rInc = s.dOrder == 1 ? s.el[s.nq + 1] / (double)(s.nq + 1) : 0.0;
     return s;
@@ -1614,7 +1608,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   auto preAt = [&](double t, size_t nStepBefore) -> const double * {
     if (nStepBefore == 0 || nStepBefore > LSs.size()) return NULL;
     const lsAdjStep &st = LSs[nStepBefore - 1];
-    return fabs(st.tn - t) <= 1e-8 * std::max(1.0, fabs(t)) ? st.y.data() : NULL;
+    return fabs(st.tn - t) <= 1e-8 * std::max(1.0, fabs(t)) ? st.y : NULL;
   };
   // A replace loses the state it overwrote: replay the events forward from the state before them (preState) and keep
   // each replace's / multiply's pre-event y[cmt] in E.pre, when the replay ends at y (else it stays as it was)
@@ -2289,7 +2283,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       if (!R_FINITE(a)) continue;
       lsEnter(st.seg);
       const double *fx, *fp;
-      evalJ(st.tn, st.y.data(), &fx, &fp);
+      evalJ(st.tn, st.y, &fx, &fp);
       for (int c = 0; c < nBase && !unstable; ++c) {
         const double x = st.h * fx[c * nBase + c];
         if (x < -a) { grow[c] += log(lsAdjStepRho(st.nq, st.el, x, 10)); unstable = grow[c] > log(lsAdjGrowMax); }
@@ -3774,7 +3768,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         const double h = st.h, hl = st.h * st.el[1], el1 = st.el[1];
         const lsAdjSeg &Sw = LSg[st.seg];
         const bool inf = (op->adjDrateOff >= 0 && !Sw.infDurMult.empty()) || (op->adjDfOff >= 0 && !Sw.infDfMult.empty());
-        evalD(st.tn, st.y.data(), inf);
+        evalD(st.tn, st.y, inf);
         const double *Jv = sp.J();
         lsUns.clear();
         const double aLim = lsAdjStabLimit(st.nq, st.el, limCache);
@@ -3828,9 +3822,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           #pragma omp simd
           for (int c = 0; c < T; ++c) { p1[c] += (w[c] - a[c]) * r1; p2[c] -= w[c]; } }
         quadX(P1, h, w, Jv, muK);
-        if (prOn) { pr.setW(st.y.data()); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
+        if (prOn) { pr.setW(st.y); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
         if (inf) infX(Sw, h, w);
-        if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y.data(), w, h);
+        if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y, w, h);
         lsAdjRowsOut(st, (ns == Sw.stepBegin()) ? Sw.h0 : LSs.hNext(ns - 1), c0, T);
       };
       // a segment's head (on the vectors): the costate of its start state into carry, the start's quadrature
@@ -4127,7 +4121,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
       for (size_t n = Sg.stepBegin(); n < Sg.stepEnd(); ++n) {
         const lsAdjStep &st = LSs[n]; int nq = st.nq; double h = st.h, el1 = st.el[1];
-        const double *fx, *fp; evalJ(st.tn, st.y.data(), &fx, &fp);
+        const double *fx, *fp; evalJ(st.tn, st.y, &fx, &fp);
         // BRIDGE scaleh (segment-aware hPrevEnd)
         { double hPrevEnd = (n == Sg.stepBegin()) ? Sg.h0 : LSs.hNext(n - 1);
           double rhB = h / hPrevEnd;
@@ -4244,7 +4238,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       int nA = 0, nBd = 0, nAc = 0, nBf = 0, it1 = 0, it2 = 0, it3 = 0; double xA = 0.0, xB = 0.0;
       for (size_t n = 0; n < nStep; ++n) {
         const lsAdjStep &st = LSs[n];
-        const double *fxk, *fpk; evalJ(st.tn, st.y.data(), &fxk, &fpk);
+        const double *fxk, *fpk; evalJ(st.tn, st.y, &fxk, &fpk);
         double xm = 0.0; for (int c = 0; c < nBase; ++c) xm = std::max(xm, fabs(st.h * st.el[1] * fxk[c * nBase + c]));
         if (st.meth == 1) { ++nA; if (st.chord) ++nAc; xA = std::max(xA, xm); } else { ++nBd; if (!st.chord) ++nBf; xB = std::max(xB, xm); }
         if (st.nIt <= 1) ++it1; else if (st.nIt == 2) ++it2; else ++it3;
