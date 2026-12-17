@@ -335,6 +335,7 @@ some-times optional <code>params</code> and <code>inits</code>.</p>
 <span>  compileCores <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  lsodaSensBlock <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  band <span class="op">=</span> <span class="st">"auto"</span>,</span>
+<span>  ssReset <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -543,7 +544,7 @@ parallel thread-based solving and honors <code>cores</code>.</p></li>
 <li><p><code>"ab"</code> – Adams-Bashforth multi-step solver with a direct implementation
 (order 1-8, default 5). Uses RK4 to initialize the derivative history and
 then applies the Adams-Bashforth extrapolation formula. Is a fixed-step
-method (step size controlled by <code>hmin</code>).</p></li>
+method (step size controlled by <code>hmin</code>).  Supports <code><a href="delay.html">delay()</a></code>.</p></li>
 <li><p><code>"abm"</code> – Adams-Bashforth-Moulton solver using Boost's odeint library.</p></li>
 <li><p><code>"dop5"</code> – DOPRI5 solver using Boost's odeint library (supports dense output).</p></li>
 <li><p><code>"bs"</code> – Bulirsch-Stoer solver using Boost's odeint library (supports dense output).</p></li>
@@ -978,7 +979,9 @@ subject's solution does not depend on the other subjects in the data.
 The <code>hmaxSd</code> is a user specified parameter and which defaults to zero.  When
 <code>hmax=NULL</code> rxode2 uses the maximum difference in times in
 your sampling and events.  The value 0 is equivalent to infinite
-maximum absolute step size.</p>
+maximum absolute step size.  Either computed value is raised, when
+needed, so the longest gap between records or dosing interval takes at
+most half of <code>maxsteps</code>.</p>
 <p>Note that for dense output methods (<code>"dop853"</code>, <code>"dop5"</code>, <code>"bs"</code>,
 <code>"ros4"</code>, <code>"cvode"</code>, <code>"liblsoda"</code>), <code>hmax</code> defaults to <code>NULL</code> to allow the solvers to
 determine the step size when <code>dense=TRUE</code></p>
@@ -1710,7 +1713,11 @@ than its record's (an additional dosing item or a dose moved by
 <code>alag()</code>) takes the time-varying covariates imputed at its actual
 dosing time (<code>FALSE</code>) or keeps the covariates at the record of the
 dose (<code>TRUE</code>, as NONMEM does).  By default <code>FALSE</code>, or <code>TRUE</code> with
-<code>nonmem = TRUE</code>.</p></dd>
+<code>nonmem = TRUE</code>.  With <code>FALSE</code> under <code>nocb</code>, an <code>addl</code> repeat's
+<code>alag()</code> reads the dose record it repeats, which schedules the repeat
+(NONMEM's <code>ALAG1</code>), while its <code>f()</code>, <code>dur()</code> and <code>rate()</code> read the
+record where it is given, as <code>F1</code>, <code>D1</code> and <code>R1</code> do, so they can read
+different records.</p></dd>
 
 
 <dt id="arg-addldropss">addlDropSs<a class="anchor" aria-label="anchor" href="#arg-addldropss"></a></dt>
@@ -1847,8 +1854,10 @@ delivered: the rate read at a record holds until the next one, or with
 <code>nonmem = TRUE</code> the rate read with a record applies to the interval it
 ends.  A re-read rate changes the rate and moves the end of the infusion
 so the dose amount is kept.  Steady-state doses, doses added while
-solving and event sensitivities always keep the rate of the dose.  The
-adjoint reads a modeled rate at the dose, so an adjoint solve stops when the
+solving and event sensitivities always keep the rate of the dose (a solve
+of a model with forward sensitivities then differs from the same model
+without them when the rate can change during an infusion).  The adjoint
+reads a modeled rate at the dose, so an adjoint solve stops when the
 rate can change (it reads time, a state, <code>newind</code>, a covariate or a statement
 that does) and the data request a modeled rate, unless <code>rateAtDoseTime = TRUE</code>.</p></dd>
 
@@ -1904,7 +1913,8 @@ default (<code>NULL</code>) every compartment is advanced.</p></dd>
 <dd><p>When <code>TRUE</code> (default), a reset (<code>evid</code> 3 or
 4) cancels the doses of the records processed before it that have not
 yet entered: the remaining <code>addl</code> repeats and lagged (<code>alag()</code>) doses,
-as NONMEM does.  When <code>FALSE</code> they are given after the reset.  A dose
+as NONMEM does; an <code>ss = 1</code> dose cancels the lagged doses too.  When
+<code>FALSE</code> they are given after the reset.  A dose
 added while solving is cancelled only when it is lagged past the reset,
 a reset added while solving cancels lagged doses but not <code>addl</code>
 repeats, and an event table already translated by <code><a href="etTrans.html">etTrans()</a></code> keeps the
@@ -2440,7 +2450,10 @@ solution is the same within the solver tolerance.  It needs far fewer
 right-hand side calls and a smaller factorization for models with many
 sensitivities, at the price of more corrector work (more steps on small
 stiff systems).  Models that are not in the sensitivity layout, and the
-other methods, ignore it.  Default <code>FALSE</code> (the dense iteration matrix).</p></dd>
+other methods, ignore it.  Default <code>FALSE</code>: the full iteration matrix,
+factored by its block lower-triangular structure when the sensitivity
+names give it (one LU of the original states' Jacobian, block forward
+substitution), else dense.</p></dd>
 
 
 <dt id="arg-band">band<a class="anchor" aria-label="anchor" href="#arg-band"></a></dt>
@@ -2452,6 +2465,15 @@ band is at most a quarter of them wide, such as method-of-lines PDEs
 (see <code><a href="rxPde.html">rxPde()</a></code>); <code>TRUE</code> uses it whenever it is narrower than the system;
 <code>FALSE</code> keeps the dense Jacobian; <code>c(ml, mu)</code> gives the lower and upper
 bandwidth directly (too narrow a band gives a wrong Jacobian).</p></dd>
+
+
+<dt id="arg-ssreset">ssReset<a class="anchor" aria-label="anchor" href="#arg-ssreset"></a></dt>
+<dd><p>When <code>TRUE</code>, an <code>ss = 1</code> dose starts its steady-state search
+from the initial conditions, as NONMEM does; <code>ss = 3</code> always starts from
+the current state.  When <code>FALSE</code> (default) <code>ss = 1</code> also starts from the
+current state.  The two differ only for a nonlinear model whose steady
+state depends on where the search starts.  The ODE states of a <code>linCmt()</code>
+model are reset; its linear compartments are not.</p></dd>
 
 
 <dt id="arg-envir">envir<a class="anchor" aria-label="anchor" href="#arg-envir"></a></dt>
