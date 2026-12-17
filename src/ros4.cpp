@@ -290,7 +290,8 @@ extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, 
   typedef boost::numeric::ublas::vector<double> state_type;
   typedef rxRosenbrock4 stepper_base_type;
   typedef boost::numeric::odeint::rosenbrock4_controller<stepper_base_type> error_stepper_type;
-  error_stepper_type stepper(ind->atol2[0], ind->rtol2[0], stepper_base_type());
+  const double maxdt = ind->HMAX > 0.0 && std::isfinite(ind->HMAX) ? ind->HMAX : 0.0;   // the step cap (hmax)
+  error_stepper_type stepper(ind->atol2[0], ind->rtol2[0], maxdt, stepper_base_type());
   auto sys = rxRos4System(ind, c_dydt, neq, neqOde);
   if (neqOde > 0) {
       state_type state(neqOde);
