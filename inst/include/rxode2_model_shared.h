@@ -75,7 +75,16 @@ static inline double _div0_(double denom, rx_solve *rx) {
 #define sign_exp(sgn, x)(((sgn) > 0.0) ? exp(x) : (((sgn) < 0.0) ? -exp(x) : 0.0))
 // R_pow_di's own loop (R's arithmetic.c), inline: the same multiplications in the same order, so the same bits; a
 // constant small exponent (the generated code's x^2, x^-2) then compiles to a few multiplications, not a library call
+static inline double Rx_pow_di_small(double x, int n) {
+  const int a = n < 0 ? -n : n;
+  const double x2 = x * x;
+  const double p = (a == 1) ? x : (a == 2) ? x2 : (a == 3) ? x * x2 : x2 * x2;
+  return n < 0 ? 1.0 / p : p;
+}
 static inline double Rx_pow_di_inl(double x, int n) {
+  // a constant exponent of -4 .. 4 (the derivative code's x^-2, x^3): the loop's multiplications written out, so
+  // that even a -O1 build has no loop left; a non-finite x gives the same value as R_pow_di's pow()
+  if (__builtin_constant_p(n) && n != 0 && n >= -4 && n <= 4) return Rx_pow_di_small(x, n);
   // (the compiler's own finite test: R_FINITE is a call into libR for every power)
   if (n == 0 || !__builtin_isfinite(x)) return R_pow_di(x, n);
   double xn = 1.0;

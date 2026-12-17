@@ -907,6 +907,7 @@ void trans_internal(const char* parse_file, int isStr){
     gBufFree=1;
     err_msg((intptr_t) gBuf, "error: empty buf for FILE_to_parse\n", -2);
   }
+  adjCompModel = isAdjCompText(gBuf);
   sFree(&sbNrm);
   sFree(&sbExtra);
   sIniTo(&sbNrm, SBUF_MXBUF);

@@ -185,12 +185,20 @@ static inline int isAdjCompSlot(const char *v) {
   return strncmp(v, "rx__jac_", 8) == 0 || strncmp(v, "rx__h2_", 7) == 0;
 }
 
+// Is the model a Jacobian companion (it declares rx__jac_ / rx__h2_ slots)?  Set once per parse, in trans_internal()
+static int adjCompModel = 0;
+static inline int isAdjCompText(const char *txt) {
+  return strstr(txt, "rx__jac_") != NULL || strstr(txt, "rx__h2_") != NULL;
+}
+
 // The left-hand side and opening of the code line of d/dt(v) (the right-hand side follows)
 static inline void appendDdtHead(const char *v) {
   int sensBase = sensBaseDe(v);
-  if (isAdjCompSlot(v)) {
+  if (isAdjCompSlot(v) || adjCompModel) {
     // a Jacobian / second-derivative slot of an adjoint companion is a plain output: the engine evaluates the
-    // companion with every such slot on and no infusion, so the on / infusion-rate wrapper only costs
+    // companion with every such slot on and no infusion, so the on / infusion-rate wrapper only costs;
+    // the companion's base states (d/dt = 0) are written the same way: the engine reads the slots from the first
+    // one on
     sAppend(&sb, "__DDtStateVar__[__DDT%d__] = (", tb.id);
     sAppend(&sbDt, "__DDtStateVar_%d__ = (", tb.id);
   } else if (sensBase >= 0) {
