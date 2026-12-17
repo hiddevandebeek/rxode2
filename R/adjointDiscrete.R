@@ -2085,9 +2085,6 @@
     .hz$lines <- .rxAdjointGate(.hz$lines, .gate, .gst)
   }
   .txt <- paste(c(sprintf("param(%s)", paste(.par, collapse = ", ")), .hz$defs, .hz$lines), collapse = "\n")
-  # long straight-line code: -O1 compiles faster and runs as fast as the default -O3 (debug info stays: never -g0)
-  .op <- options(rxode2.compile.O = getOption("rxode2.compile.O", "1"))
-  on.exit(options(.op), add = TRUE)
   .m <- rxode2(.txt)
   .p2 <- rxModelVars(.m)$params
   if (!identical(.p2[seq_along(.par)], .par)) {
@@ -2109,11 +2106,7 @@
 
 .rxAdjointModelCache <- new.env(parent = emptyenv())
 
-# The expanded model is one long straight-line C function (megabytes for a model with several random
-# effects); gcc -O3 needs many minutes and GBs on it, -O1 a fraction, and it runs as fast.
 .rxAdjointCompile <- function(text) {
-  .op <- options(rxode2.compile.O = getOption("rxode2.compile.O", "1"))
-  on.exit(options(.op), add = TRUE)
   rxode2::rxode2(text)
 }
 
@@ -2516,9 +2509,6 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
       character(1)
     )
     writeLines(c(sprintf("PKG_CPPFLAGS=-I\"%s\"", .rxGpuIncludeDir())), file.path(.bdir, "Makevars"))
-    # long straight-line code: -O1 compiles faster and runs as fast as -O3
-    .op <- options(rxode2.compile.O = getOption("rxode2.compile.O", "1"))
-    on.exit(options(.op), add = TRUE)
     .mk <- .rxCompileOMakevars()
     if (!is.null(.mk)) {
       .om <- Sys.getenv("R_MAKEVARS_USER", NA)
