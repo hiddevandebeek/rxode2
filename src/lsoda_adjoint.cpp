@@ -1496,6 +1496,8 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(cSub, T, op, ind) != NULL;
   rxStepRec &R = *(rxStepRec *)rxStepRecBegin(nBase, 1);
   if (!R.aux) R.aux.reset(new lsAux());
+  static thread_local size_t kHint = 0, aHint = 0;   // the size of the recent solves: the record's buffers start there
+  R.k.reserve(kHint); R.a.reserve(aHint);
   T.R = &R; T.A = static_cast<lsAux *>(R.aux.get());
   T.A->passes = T.passes; T.A->keepPre = T.keepPre;
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
@@ -1515,6 +1517,7 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   T.ind = NULL;
   // this subject's failure, not op->badSolve, which any subject's sets
   const bool bad = ind->rc[0] < 0 || ind->err != 0;
+  kHint = std::max(R.k.size() + R.k.size() / 8, kHint - kHint / 16); aHint = std::max(R.a.size(), aHint - aHint / 16);
   if (!bad && stash && !R.h.empty() && !T.A->segs.empty() && lsKeepSimple(op, ind)) {   // an inner solve keeps its record
     T.A->segs.back().stepEnd = R.nStep();
     rxMemAssign(adjointSweep, T.A->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
