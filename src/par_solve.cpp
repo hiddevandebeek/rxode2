@@ -42,6 +42,7 @@
 extern "C" uint32_t getRxSeed1(int ncores);
 extern "C" void setSeedEng1(uint32_t seed);
 extern "C" void setRxSeedFinal(uint32_t seed);
+#include "rxStepRec.h"
 
 extern "C" {
 #include "dop853.h"
@@ -9217,6 +9218,16 @@ static void *rxGenericCtxInit(rx_solving_options *op, rx_solving_options_ind *in
                           rxGenericCvodeRhs, (void *)neq, lin);
 }
 
+static bool lsKeepSimpleEvents(const rx_solving_options *op, rx_solving_options_ind *ind);   // (lsoda_adjoint.cpp)
+// est's inner solve asks for this solve's accepted steps (rxStepRec.h) when the adjoint's gradient will reverse them
+static void rxStepRecDop(const rx_solving_options *op, rx_solving_options_ind *ind, int eff) {
+  const int nq = rxStepRecWant();
+  if (nq > 0 && nq <= eff - op->numLin - op->numLinSens - op->numLinCarry && op->stiff2 <= 0 && !op->hasDelay &&
+      op->numLin == 0 && lsKeepSimpleEvents(op, ind)) rxStepRecBegin(nq, 12);
+}
+static void rxStepRecDopEnd(int solveid, const rx_solving_options_ind *ind, int localBadSolve) {
+  rxStepRecEnd(solveid, !localBadSolve && ind->rc[0] >= 0 && ind->err == 0);
+}
 extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
                          t_dydt c_dydt,
                          t_update_inis u_inis) {
@@ -9289,6 +9300,8 @@ extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int 
     neq[0] = eff;
     copyLinCmt(neq, ind, op, y);
   };
+  // est's inner solve asks for this solve's accepted steps (rxStepRec.h) when the adjoint's gradient will reverse them
+  rxStepRecDop(op, ind, eff);
   rxStepKeeper keep; // how each segment starts
   // dop853 restarts after a dose: hinit() already starts near the capped
   // kept step, and growing from the cap costs it more steps than hinit()
@@ -9386,6 +9399,7 @@ extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int 
   }
   _tte.finish(ind, xp, yp);
   if (ctx != NULL && rxBaseMethod(op) == 21) cvode_ctx_destroy((cvode_ctx_t *)ctx);
+  rxStepRecDopEnd(solveid, ind, localBadSolve);
   ind->solveTime += rxSolveClock() - t0;
 }
 

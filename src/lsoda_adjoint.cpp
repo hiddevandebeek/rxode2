@@ -195,8 +195,8 @@ static size_t lsKeepSolveN(const rx_solving_options *op, const rx_solving_option
   return (size_t)ind->n_all_times * (size_t)(eff + op->numLin);
 }
 // a subject with steady state, modeled lag / rate / duration or extra doses is not kept (its forward reorders events)
-static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *ind) {
-  if (op->adjDlagOff >= 0 || !_lsSsAll.empty() || _lsSsKind != 0 || ind->extraDoseN[0] > 0) return false;
+static bool lsKeepSimpleEvents(const rx_solving_options *op, rx_solving_options_ind *ind) {
+  if (op->adjDlagOff >= 0 || ind->extraDoseN[0] > 0) return false;
   for (int i = 0; i < ind->n_all_times; ++i) {
     int ev = getEvid(ind, ind->ix[i]);
     if (!isDose(ev)) continue;
@@ -206,6 +206,9 @@ static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *i
     if (_whI == EVIDF_INF_RATE && getIi(ind, ind->ix[i]) < 0.0) return false;
   }
   return true;
+}
+static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *ind) {
+  return _lsSsAll.empty() && _lsSsKind == 0 && lsKeepSimpleEvents(op, ind);
 }
 static int lsKeepBytes(int sub) {
   if (sub < 0 || sub >= (int)lsKeepStore.size()) return 0;
@@ -228,12 +231,13 @@ static void lsKeepSetLay(const int *lay) {
 // 7 did its last solve really replay (1) or redo the forward (0)
 static int lsKeepAsk(int what, int sub) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
-  if (what == 6) return lsKeepBytes(sub);
+  if (what == 6) return lsKeepBytes(sub) + rxStepKeepAsk(6, sub);
   if (!inRange) return 0;
-  return (what == 5 ? lsKeepStore[(size_t)sub].valid : lsKeepDone[(size_t)sub]) ? 1 : 0;
+  return ((what == 5 ? lsKeepStore[(size_t)sub].valid : lsKeepDone[(size_t)sub]) || rxStepKeepAsk(what, sub)) ? 1 : 0;
 }
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
+  rxStepKeepCtl(what, sub, lay);   // the plain solvers' kept step records (rxStepRec.h) follow the same controls
   if (what == 0) {
     rxMemResize(adjointSweep, lsKeepStore, (size_t)sub);
     rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0);

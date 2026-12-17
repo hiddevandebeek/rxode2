@@ -16,6 +16,7 @@
 // (-O2 does not vectorize before gcc 12; the reversal and the recorded forward are plain double loops, results as scalar)
 #pragma GCC push_options
 #pragma GCC optimize("O3")
+#include "rxStepRec.h"
 #include "dop853Step.h"   // (dop853.h, with dop853Hinit, comes in with par_solve.cpp)
 #include <R_ext/RS.h>      // F77_CALL, FCONE
 #include <R_ext/Lapack.h>  // dgetrf / dgetrs (robust LU for the Rosenbrock W)
@@ -8778,6 +8779,9 @@ static inline void radau_do_steps(rx_solving_options_ind *ind, rx_solving_option
   }
 }
 
+// The kept record of the objective's own solve (rxStepRec.h) this subject's reversal takes its steps from, instead of
+// integrating them again (set by ind_rk4s_0; a record that stops matching is left, the solver steps itself from there)
+static thread_local rxStepReplay *rk4sReplayCur = NULL;
 static inline void rks_run_method(const rksTableau &T, rx_solving_options_ind *ind,
                                   rx_solving_options *op, t_dydt dydt, int *neq,
                                   int nAll, int nRec, double *yp, double xp, double xout,
@@ -8789,6 +8793,8 @@ static inline void rks_run_method(const rksTableau &T, rx_solving_options_ind *i
     rk4sDsDydt = prev; rk4sDsRec = prevRec; rk4sDsNq = prevNq;
     return;
   }
+  if (rec != NULL && rk4sReplayCur != NULL && T.dopCtl && !rec->composite &&
+      rk4sReplayCur->take(*rec, xp, xout, yp, nAll)) return;
   if (T.implicitRK)      radau_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.rosenbrock) ros_do_steps(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
   else if (T.adaptive)   rks_do_steps_adaptive(ind, op, dydt, neq, T, nAll, nRec, yp, xp, xout, rec, scratch);
@@ -11245,6 +11251,15 @@ extern "C" void rk4sSpClose(void *h);
 extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 struct rk4sSpGuard { void *h = NULL; ~rk4sSpGuard() { rk4sSpClose(h); } };
 
+// The kept steps of the objective's own solve (est's inner solve) for this subject's reversal, until the solve is over
+struct rk4sReplayScope {
+  rxStepReplay r; int sub;
+  rk4sReplayScope(const rx_solving_options *op, int sub_) : sub(sub_) {
+    if (op->adjoint != 0 && op->stiff2 <= 0 && !op->hasDelay) r.R = rxStepKeepGet(sub);
+    if (r.R != NULL) rk4sReplayCur = &r;
+  }
+  ~rk4sReplayScope() { if (r.R != NULL) { rk4sReplayCur = NULL; rxStepKeepSpend(sub, r.complete()); } }
+};
 extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
                            t_dydt c_dydt, t_update_inis u_inis) {
   rxAdjArenaScope _adjArena(op->cores);   // this subject's backward work (src/rxAdjArena.h)
@@ -11271,6 +11286,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
       return;
     }
   }
+  rk4sReplayScope _replayScope(op, neq[1]);   // the steps of the objective's own solve, when it kept them
   rk4sSpGuard coverGuard;   // output seeds on an expansion with its dense lhs: the companion only forms their covers
   if (op->adjoint == 1 && rk4sAdj().pairSeedCover) coverGuard.h = rk4sSpCoverOpen(ind, neq[1], op->adjNbase, op->adjNp, eff);
 

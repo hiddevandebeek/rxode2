@@ -11,6 +11,7 @@
 #include <memory.h>
 /* #include <malloc.h> */
 #include "dop853.h"
+#include "rxStepRec.h"
 #include "dop853Tab.h"
 #include <R.h>
 #include <Rinternals.h>
@@ -206,6 +207,30 @@ static void dopStiffEnd (dop853_stiff_t *st, double hlamb, long int iasti,
 #endif
 #include "dop853Step.h"
 
+/* The adjoint asked for this solve's steps (rxStepRec.h): a trial's stage states go to rs, an accepted step is kept */
+static inline void dopRecStage(double *rs, int nq, int stage, const double *state)
+{
+  if (!rs) return;
+  double *dst = rs + (size_t)(stage - 1) * nq;
+  for (int i = 0; i < nq; i++) dst[i] = state[i];
+}
+static inline double *dopRecTrial(void *rec, int *nq)
+{
+  return rec ? rxStepRecTrial (rec, nq) : NULL;
+}
+static inline void dopRecSegBegin(void *rec, double x)
+{
+  if (rec) rxStepRecSegBegin (rec, x);
+}
+static inline void dopRecSegEnd(void *rec, double x, const double *y, int n, int ok)
+{
+  if (rec) rxStepRecSegEnd (rec, x, y, n, ok);
+}
+static inline void dopRecAccept(void *rec, double x, double h)
+{
+  if (rec) rxStepRecAccept (rec, x, h);
+}
+
 /* Sets dopPairsMin and returns its previous value.  Internal: the test that
    compares the paired and the plain loops forces the plain one with it. */
 SEXP _rxode2_dop853PairsMin(SEXP nSEXP) {
@@ -222,6 +247,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
                    dop853_stiff_t *st)
 {
   int n = nptr[0];
+  void *rec = rxStepRecHandle ();
   double   facold, expo1, facc1, facc2, posneg, xph;
   double   hlamb, err, hnew, ydiff, bspl;
   double   stnum, stden, sqr;
@@ -430,28 +456,42 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
 
       /* the twelve stages (stage 11 and 12 reuse k2 and k3) */
       const double *kk[12] = {k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k2, k3};
+      int nrq = 0;
+      double *rs = dopRecTrial (rec, &nrq);   /* the adjoint asked for this solve's steps */
+      dopRecStage (rs, nrq, 1, y);
       dopStageAt(2, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 2, yy1);
       fcn (nptr, x+c2*h, yy1, k2);
       dopStageAt(3, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 3, yy1);
       fcn (nptr, x+c3*h, yy1, k3);
       dopStageAt(4, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 4, yy1);
       fcn (nptr, x+c4*h, yy1, k4);
       dopStageAt(5, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 5, yy1);
       fcn (nptr, x+c5*h, yy1, k5);
       dopStageAt(6, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 6, yy1);
       fcn (nptr, x+c6*h, yy1, k6);
       dopStageAt(7, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 7, yy1);
       fcn (nptr, x+c7*h, yy1, k7);
       dopStageAt(8, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 8, yy1);
       fcn (nptr, x+c8*h, yy1, k8);
       dopStageAt(9, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 9, yy1);
       fcn (nptr, x+c9*h, yy1, k9);
       dopStageAt(10, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 10, yy1);
       fcn (nptr, x+c10*h, yy1, k10);
       dopStageAt(11, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 11, yy1);
       fcn (nptr, x+c11*h, yy1, k2);
       xph = x + h;
       dopStageAt(12, n, yy1, y, h, kk);
+      dopRecStage (rs, nrq, 12, yy1);
       fcn (nptr, xph, yy1, k3);
       ctx->nfcn += 11;
       dopSolStep(n, k4, k5, y, h, kk);
@@ -463,6 +503,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
       if (err <= 1.0)
         {
           /* step accepted */
+          dopRecAccept (rec, x, h);
 
           facold = max_d (err, 1.0E-4);
           ctx->naccpt++;
@@ -908,9 +949,12 @@ int dop853Next
     }
   else
     {
+      void *rec = rxStepRecHandle ();
+      dopRecSegBegin (rec, x);
       idid = dopcor (&ctx, nptr, fcn, x, y, xend, hmax, h, rtoler, atoler, itoler, fileout,
                      solout, iout, nmax, uround, meth, nstiff, safe, beta, fac1, fac2, icont,
                      stiffState);
+      dopRecSegEnd (rec, xend, y, n, idid > 0);
       if (hNext != NULL && idid > 0) *hNext = fmax(fabs(ctx.hout), fabs(ctx.hcut));
       R_Free (ctx.yy1);
       if (ctx.indir)
