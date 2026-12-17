@@ -343,12 +343,13 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   const double tn = _rxC(tn), hu = _rxC(hu);
   R.a.insert(R.a.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + T.nbase);   // (the record's own rows, as Accept keeps them)
   R.ac += (size_t)T.nbase; R.t0.push_back(tn - hu); R.h.push_back(hu);
-  double m[lsMeta];
+  const size_t k0 = R.k.size();
+  rxMemResize(adjointSweep, R.k, k0 + lsMeta);
+  double *m = R.k.data() + k0;
   memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);   // the transition and the method used
   m[19] = T.A->segs.empty() ? 0 : (double)(T.A->segs.size() - 1);
   m[20] = T.curN; m[21] = (double)((int)T.A->ps.size() - 1); m[22] = T.curMiter != 0;
-  R.k.insert(R.k.end(), m, m + lsMeta);
   R.kEnd.push_back(R.k.size());
 }
 
