@@ -967,7 +967,8 @@ static void rksTableauF78(rksTableau &T) {
 // solution by local extrapolation (m6 = 1, and stage-6 argument u6 = u5 + g5).
 // Non-autonomous: stage times c and df/dt weights rd as ros4 (rxRosenbrock4).
 static void rksTableauRos4(rksTableau &T) {
-  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3; T.dopCtl = 1; T.keptRec = 1;
+  const int s = 6; T.s = s; T.rosenbrock = 1; T.gamma = 0.25; T.rosAdapt = 1; T.errOrder = 3;
+  T.dopCtl = 1; T.keptRec = 1;
   double *A = T.A, *G = T.gam;
   double a21=1.544, a31=0.9466785280815826, a32=0.2557011698983284,
          a41=3.314825187068521, a42=2.896124015972201, a43=0.9986419139977817,
