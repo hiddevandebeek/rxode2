@@ -214,6 +214,11 @@ static inline void dopRecStage(double *rs, int nq, int stage, const double *stat
   double *dst = rs + (size_t)(stage - 1) * nq;
   for (int i = 0; i < nq; i++) dst[i] = state[i];
 }
+/* where stage s of a trial is computed: straight into the record when it holds all n states (no copy), else yy1 */
+static inline double *dopStageDst(double *rs, int nq, int n, int stage, double *yy1)
+{
+  return rs && nq == n ? rs + (size_t)(stage - 1) * nq : yy1;
+}
 static inline double *dopRecTrial(void *rec, int *nq)
 {
   return rec ? rxStepRecTrial (rec, nq) : NULL;
@@ -459,40 +464,51 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
       int nrq = 0;
       double *rs = dopRecTrial (rec, &nrq);   /* the adjoint asked for this solve's steps */
       dopRecStage (rs, nrq, 1, y);
-      dopStageAt(2, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 2, yy1);
-      fcn (nptr, x+c2*h, yy1, k2);
-      dopStageAt(3, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 3, yy1);
-      fcn (nptr, x+c3*h, yy1, k3);
-      dopStageAt(4, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 4, yy1);
-      fcn (nptr, x+c4*h, yy1, k4);
-      dopStageAt(5, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 5, yy1);
-      fcn (nptr, x+c5*h, yy1, k5);
-      dopStageAt(6, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 6, yy1);
-      fcn (nptr, x+c6*h, yy1, k6);
-      dopStageAt(7, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 7, yy1);
-      fcn (nptr, x+c7*h, yy1, k7);
-      dopStageAt(8, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 8, yy1);
-      fcn (nptr, x+c8*h, yy1, k8);
-      dopStageAt(9, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 9, yy1);
-      fcn (nptr, x+c9*h, yy1, k9);
-      dopStageAt(10, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 10, yy1);
-      fcn (nptr, x+c10*h, yy1, k10);
-      dopStageAt(11, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 11, yy1);
-      fcn (nptr, x+c11*h, yy1, k2);
+      double *ys2 = dopStageDst (rs, nrq, n, 2, yy1);
+      dopStageAt(2, n, ys2, y, h, kk);
+      if (ys2 == yy1) dopRecStage (rs, nrq, 2, yy1);
+      fcn (nptr, x+c2*h, ys2, k2);
+      double *ys3 = dopStageDst (rs, nrq, n, 3, yy1);
+      dopStageAt(3, n, ys3, y, h, kk);
+      if (ys3 == yy1) dopRecStage (rs, nrq, 3, yy1);
+      fcn (nptr, x+c3*h, ys3, k3);
+      double *ys4 = dopStageDst (rs, nrq, n, 4, yy1);
+      dopStageAt(4, n, ys4, y, h, kk);
+      if (ys4 == yy1) dopRecStage (rs, nrq, 4, yy1);
+      fcn (nptr, x+c4*h, ys4, k4);
+      double *ys5 = dopStageDst (rs, nrq, n, 5, yy1);
+      dopStageAt(5, n, ys5, y, h, kk);
+      if (ys5 == yy1) dopRecStage (rs, nrq, 5, yy1);
+      fcn (nptr, x+c5*h, ys5, k5);
+      double *ys6 = dopStageDst (rs, nrq, n, 6, yy1);
+      dopStageAt(6, n, ys6, y, h, kk);
+      if (ys6 == yy1) dopRecStage (rs, nrq, 6, yy1);
+      fcn (nptr, x+c6*h, ys6, k6);
+      double *ys7 = dopStageDst (rs, nrq, n, 7, yy1);
+      dopStageAt(7, n, ys7, y, h, kk);
+      if (ys7 == yy1) dopRecStage (rs, nrq, 7, yy1);
+      fcn (nptr, x+c7*h, ys7, k7);
+      double *ys8 = dopStageDst (rs, nrq, n, 8, yy1);
+      dopStageAt(8, n, ys8, y, h, kk);
+      if (ys8 == yy1) dopRecStage (rs, nrq, 8, yy1);
+      fcn (nptr, x+c8*h, ys8, k8);
+      double *ys9 = dopStageDst (rs, nrq, n, 9, yy1);
+      dopStageAt(9, n, ys9, y, h, kk);
+      if (ys9 == yy1) dopRecStage (rs, nrq, 9, yy1);
+      fcn (nptr, x+c9*h, ys9, k9);
+      double *ys10 = dopStageDst (rs, nrq, n, 10, yy1);
+      dopStageAt(10, n, ys10, y, h, kk);
+      if (ys10 == yy1) dopRecStage (rs, nrq, 10, yy1);
+      fcn (nptr, x+c10*h, ys10, k10);
+      double *ys11 = dopStageDst (rs, nrq, n, 11, yy1);
+      dopStageAt(11, n, ys11, y, h, kk);
+      if (ys11 == yy1) dopRecStage (rs, nrq, 11, yy1);
+      fcn (nptr, x+c11*h, ys11, k2);
       xph = x + h;
-      dopStageAt(12, n, yy1, y, h, kk);
-      dopRecStage (rs, nrq, 12, yy1);
-      fcn (nptr, xph, yy1, k3);
+      double *ys12 = dopStageDst (rs, nrq, n, 12, yy1);
+      dopStageAt(12, n, ys12, y, h, kk);
+      if (ys12 == yy1) dopRecStage (rs, nrq, 12, yy1);
+      fcn (nptr, xph, ys12, k3);
       ctx->nfcn += 11;
       dopSolStep(n, k4, k5, y, h, kk);
 
@@ -521,7 +537,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
                 {
                   sqr = k4[i] - k3[i];
                   stnum += sqr*sqr;
-                  sqr = k5[i] - yy1[i];
+                  sqr = k5[i] - ys12[i];
                   stden += sqr*sqr;
                 }
               if (stden > 0.0)
