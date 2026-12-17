@@ -149,11 +149,6 @@ public:
     do_step(system, x, t, dt, m_x_err);
   }
 
-  // the step just taken was accepted: its Jacobian and stage vectors go to the record (rxStepRec.h)
-  void recExtra(void *rec) const {
-    rxStepRecExtra(rec, m_recJ.data(), (size_t)m_recNq * m_recNq, m_recK.data(), (size_t)6 * m_recNq);
-  }
-
   void prepare_dense_output() {
     const size_t n = m_g1.size();
     for (size_t i = 0; i < n; ++i) {
@@ -208,16 +203,16 @@ private:
     if (rs) std::copy(&v[0], &v[0] + nq, rs + (size_t)st * nq);
   }
   void recK(double *rs, int nq, int i, const state_type &v) {
-    if (rs) std::copy(&v[0], &v[0] + nq, m_recK.begin() + (size_t)i * nq);
+    if (rs) std::copy(&v[0], &v[0] + nq, m_tailK + (size_t)i * nq);
   }
-  // the trial's frozen Jacobian (nq x nq of the n x n one) and room for its stage vectors
+  // the trial's frozen Jacobian (nq x nq of the n x n one) goes straight into the record's tail, with room for its
+  // stage vectors (taken with the step by rxStepRecAccept)
   void recJac(double *rs, int nq, size_t n) {
     if (!rs) return;
-    m_recNq = nq;
-    rxMemResize(ros4Work, m_recJ, (size_t)nq * nq, false);
-    rxMemResize(ros4Work, m_recK, (size_t)6 * nq, false);
+    double *tj = NULL;
+    rxStepRecTrialJK(rxStepRecHandle(), (size_t)nq * nq, (size_t)6 * nq, &tj, &m_tailK);
     const double *J = &m_jac.data()[0];
-    for (int r = 0; r < nq; ++r) std::copy(J + r * n, J + r * n + nq, m_recJ.begin() + (size_t)r * nq);
+    for (int r = 0; r < nq; ++r) std::copy(J + r * n, J + r * n + nq, tj + (size_t)r * nq);
   }
 
   void resize(size_t n) {
@@ -357,9 +352,8 @@ private:
   const rosenbrock_coefficients m_coef;
   size_t m_n;
   size_t m_bn;
-  int m_recNq = 0;
+  double *m_tailK = NULL;   // the trial's stage vectors in the record's tail (rxStepRec.h)
   std::vector<double> m_M;
-  std::vector<double> m_recJ, m_recK;   // the trial's record extras (rxStepRec.h)
   std::vector<size_t> m_piv;
   std::vector<size_t> m_lowStart, m_lowCol;
   std::vector<double> m_lowVal;

@@ -53,13 +53,18 @@ double *rxStepRecTrial(void *h, int *nq) {
   if (r->a.size() < r->ac + sq) rxMemResize(adjointSweep, r->a, std::max(r->ac + sq, 2 * r->a.size()));   // (doublings)
   return r->a.data() + r->ac;
 }
-void rxStepRecExtra(void *h, const double *J, size_t nJ, const double *k, size_t nk) {
+// the trial's Jacobian and stage vectors: the tails of J and k (a rejected trial is overwritten by the next)
+void rxStepRecTrialJK(void *h, size_t nJ, size_t nk, double **J, double **k) {
   rxStepRec *r = (rxStepRec *)h;
-  r->J.insert(r->J.end(), J, J + nJ); r->k.insert(r->k.end(), k, k + nk);
+  if (r->J.size() < r->jc + nJ) rxMemResize(adjointSweep, r->J, std::max(r->jc + nJ, 2 * r->J.size()));   // (doublings)
+  if (r->k.size() < r->kc + nk) rxMemResize(adjointSweep, r->k, std::max(r->kc + nk, 2 * r->k.size()));
+  r->tj = nJ; r->tk = nk;
+  *J = r->J.data() + r->jc; *k = r->k.data() + r->kc;
 }
 void rxStepRecAccept(void *h, double t, double dt) {
   rxStepRec *r = (rxStepRec *)h;
   r->ac += (size_t)r->s * (size_t)r->nq;
+  r->jc += r->tj; r->kc += r->tk; r->tj = r->tk = 0;
   r->t0.push_back(t); r->h.push_back(dt);
 }
 void rxStepRecSegBegin(void *h, double x0) { rxStepRec *r = (rxStepRec *)h; r->sx0 = x0; r->sn0 = r->nStep(); }
@@ -77,7 +82,8 @@ void rxStepRecEnd(int sub, int ok) {
   t->on = false;
   if (t->pendSub == sub) t->pendSub = -1;   // (this solve replaces the subject's earlier one)
   if (!ok || t->cur.bad || t->cur.seg.empty() || sub < 0 || sub >= (int)rxKeepSlots.size()) return;
-  rxMemResize(adjointSweep, t->cur.a, t->cur.ac);   // (the stage buffer of a trial that was not taken)
+  rxMemResize(adjointSweep, t->cur.a, t->cur.ac);   // (the buffers of a trial that was not taken)
+  rxMemResize(adjointSweep, t->cur.J, t->cur.jc); rxMemResize(adjointSweep, t->cur.k, t->cur.kc);
   rxPendToSlot(t);
   std::swap(t->pend, t->cur);
   t->pendSub = sub; t->pendSeq = ++rxSeq;

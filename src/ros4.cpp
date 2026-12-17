@@ -38,7 +38,6 @@ struct ros4Rec {
   explicit ros4Rec(void *open) : h(open) {}   // a record the caller opened (the adjoint's own interval solve)
   template <class S> void operator()(S &st, double t, double dt) const {
     if (h == NULL) return;
-    st.stepper().recExtra(h);
     rxStepRecAccept(h, t, dt);
   }
   void begin(double x0) const { if (h != NULL) rxStepRecSegBegin(h, x0); }

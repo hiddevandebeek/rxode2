@@ -21,12 +21,14 @@ struct rxStepSeg { double x0, x1; size_t n0, n1; };
 struct rxStepRec {
   int s = 0, nq = 0, ny = 0;
   size_t ac = 0, sn0 = 0;                 // stage values of the accepted steps; the open segment's first step
+  size_t jc = 0, kc = 0, tj = 0, tk = 0;  // accepted J and k values; the open trial's
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
   std::vector<double> t0, h, a, J, k, yEnd;
   std::vector<rxStepSeg> seg;
   void clear() {
-    ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); seg.clear();
+    ac = sn0 = jc = kc = tj = tk = 0; sx0 = 0.0;
+    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); seg.clear();
     bad = false;
   }
   size_t nStep() const { return h.size(); }
@@ -64,7 +66,7 @@ extern "C" {
 void rxStepRecBegin(int nq, int s);
 void *rxStepRecHandle(void);
 double *rxStepRecTrial(void *h, int *nq);
-void rxStepRecExtra(void *h, const double *J, size_t nJ, const double *k, size_t nk);
+void rxStepRecTrialJK(void *h, size_t nJ, size_t nk, double **J, double **k);
 void rxStepRecAccept(void *h, double t, double dt);
 void rxStepRecSegBegin(void *h, double x0);
 void rxStepRecSegEnd(void *h, double x1, const double *y, int n, int ok);
