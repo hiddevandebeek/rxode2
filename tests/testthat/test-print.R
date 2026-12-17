@@ -1,5 +1,3 @@
-# The deprecation warning of the Omega^-1 handle is checked in test-syminv-deprecate.R
-assign("warned", c("rxSymInvCholCreate", "rxSymInvChol", "rxSymInvCholN", "rxBlockZeros"), envir = rxode2:::.rxSymInvEnv)
 rxTest({
   ## To keep basename the same
   .rxWithOptions(
@@ -143,21 +141,6 @@ rxTest({
               print(mod)
               summary(mod)
               str(mod)
-
-              rxWithSeed(
-                42,
-                tmp <- matrix(rnorm(5^2), 5, 5)
-              )
-              mcov <- tcrossprod(tmp, tmp)
-              v <- rxSymInvCholCreate(mcov, "sqrt")
-
-              print(v)
-              str(v)
-
-              class(v) <- NULL
-              v$env$theta <- NULL
-              class(v) <- "rxSymInvCholEnv"
-              print(v)
 
               mod <- rxode2("
 a = 6

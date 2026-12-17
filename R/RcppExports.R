@@ -1089,61 +1089,6 @@ rxInv <- function(matrix) {
     .Call(`_rxode2_rxInv`, matrix)
 }
 
-#' Get Omega^-1 and derivatives
-#'
-#' Deprecated: removed after the next nlmixr2est release; the
-#' C entries `_rxode2_rxSymInvChol` and `_rxode2_rxSymInvCholEnvCalculate` stay for ABI until then.
-#'
-#' @param invObjOrMatrix Object for inverse-type calculations.  If
-#'   this is a matrix, setup the object for inversion
-#'   [rxSymInvCholCreate()] with the default arguments and return a
-#'   reactive s3 object.  Otherwise, use the inversion object to
-#'   calculate the requested derivative/inverse.
-#'
-#' @param theta Thetas to be used for calculation.  If missing (`NULL`), a
-#'     special s3 class is created and returned to access `Omega^1`
-#'     objects as needed and cache them based on the theta that is
-#'     used.
-#'
-#' @param type The type of object.  Currently the following types are
-#'     supported:
-#'
-#' * `cholOmegaInv` gives the
-#'     Cholesky decomposition of the Omega Inverse matrix.
-#' * `omegaInv` gives the Omega Inverse matrix.
-#' * `d(omegaInv)` gives the `d(Omega^-1)` with respect to the
-#'     theta parameter specified in `thetaNumber`.
-#' * `d(D)` gives the `d(diagonal(Omega^-1))` with respect to
-#'     the theta parameter specified in the `thetaNumber`
-#'     parameter
-#'
-#' @param thetaNumber For types `d(omegaInv)` and `d(D)`,
-#'     the theta number that the derivative is taken against.  This
-#'     must be positive from 1 to the number of thetas defining the
-#'     Omega matrix.
-#'
-#' @return Matrix based on parameters or environment with all the
-#'     matrixes calculated in variables `omega`, `omegaInv`, `dOmega`,
-#'     `dOmegaInv`.
-#'
-#' @author Matthew L. Fidler
-#'
-#' @export
-#' @family Utilities
-#' @examples
-#' omega <- lotri::lotri(a + b ~ c(1, 0.5, 1))
-#' x <- rxSymInvCholCreate(omega, create.env = FALSE)
-#' rxSymInvChol(x, x$ini, "omegaInv")
-#' # derivative of Omega^-1 with respect to the first theta
-#' rxSymInvChol(x, x$ini, "d(omegaInv)", 1L)
-rxSymInvChol <- function(invObjOrMatrix, theta = NULL, type = "cholOmegaInv", thetaNumber = 0L) {
-    .Call(`_rxode2_rxSymInvChol`, invObjOrMatrix, theta, type, thetaNumber)
-}
-
-rxSymInvCholEnvCalculate <- function(obj, what, theta = NULL) {
-    .Call(`_rxode2_rxSymInvCholEnvCalculate`, obj, what, theta)
-}
-
 #' Report the byte sizes of every rxode2 solver memory allocation
 #'
 #' Returns a named numeric vector of byte counts for every buffer rxode2

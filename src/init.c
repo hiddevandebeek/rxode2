@@ -107,9 +107,6 @@ SEXP _rxode2_RcppExport_registerCCallable(void);
 SEXP _rxode2_setRstudio(SEXP);
 SEXP _rxode2_rxSolveFree(void);
 SEXP _rxode2_rxInv(SEXP matrix);
-SEXP _rxCholInv(SEXP dms, SEXP theta, SEXP tn);
-SEXP _rxode2_rxSymInvCholEnvCalculate(SEXP, SEXP, SEXP);
-SEXP _rxode2_rxSymInvChol(SEXP, SEXP, SEXP, SEXP);
 SEXP _rxode2_rxIs(SEXP,SEXP);
 SEXP _rxode2_rxModelVars_(SEXP);
 SEXP _rxode2_rxState(SEXP, SEXP);
@@ -1301,9 +1298,6 @@ void R_init_rxode2(DllInfo *info){
     {"_rxode2_rxGetSeed", (DL_FUNC) &_rxode2_rxGetSeed, 0},
     {"_rxode2_setGlobalSeed", (DL_FUNC) &_rxode2_setGlobalSeed, 1},
     {"_rxode2_rxInv", (DL_FUNC) &_rxode2_rxInv, 1},
-    {"_rxCholInv", (DL_FUNC) &_rxCholInv, 3},
-    {"_rxode2_rxSymInvCholEnvCalculate", (DL_FUNC) &_rxode2_rxSymInvCholEnvCalculate, 3},
-    {"_rxode2_rxSymInvChol", (DL_FUNC) &_rxode2_rxSymInvChol, 4},
     {"_rxode2_rxIs", (DL_FUNC) &_rxode2_rxIs, 2},
     {"_rxode2_rxModelVars_", (DL_FUNC) &_rxode2_rxModelVars_, 1},
     {"_rxode2_rxState", (DL_FUNC) &_rxode2_rxState, 2},

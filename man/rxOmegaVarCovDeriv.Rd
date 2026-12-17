@@ -48,7 +48,6 @@ Other Utilities:
 \code{\link[=rxLock]{rxLock()}},
 \code{\link[=rxNumLoaded]{rxNumLoaded()}},
 \code{\link[=rxSuppressMsg]{rxSuppressMsg()}},
-\code{\link[=rxSymInvChol]{rxSymInvChol()}},
 \code{\link[=rxTempDir]{rxTempDir()}}
 }
 \author{

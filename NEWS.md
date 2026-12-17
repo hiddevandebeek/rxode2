@@ -1,11 +1,11 @@
 # rxode2 (development version)
 
-## Deprecations
+## Breaking changes
 
-- `rxSymInvCholCreate()`, `rxSymInvChol()`, `rxSymInvCholN()` and `rxBlockZeros()` (the Omega^-1 handle,
-  its `rxSymInvCholEnv` class and the C entries `_rxode2_rxSymInvChol` and `_rxode2_rxSymInvCholEnvCalculate`)
-  are deprecated and warn once per session.  nlmixr2est builds its own omega parameter map; the released
-  nlmixr2est still calls these, so they are removed after the next nlmixr2est release.  `rxInv()` stays.
+- Removed the deprecated Omega^-1 handle: `rxSymInvCholCreate()`, `rxSymInvChol()`, `rxSymInvCholN()`,
+  `rxBlockZeros()`, `.rxSymInvBlockZeroFreeCallback()`, the `rxSymInvCholEnv` class with its methods, and the
+  C entries `_rxode2_rxSymInvChol` and `_rxode2_rxSymInvCholEnvCalculate`.  nlmixr2est builds its own omega
+  parameter map.  `rxInv()` stays.
 
 ## New features
 

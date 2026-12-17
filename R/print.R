@@ -630,17 +630,6 @@ print.rxSolveParams <- function(x, ..., n = 0L) {
   NextMethod()
 }
 
-#' @export
-print.rxSymInvCholEnv <- function(x, ...) {
-  if (is.null(x$theta)) {
-    cat(sprintf("Uninitialized $theta, please assign (requires %s arguments)!\n", x$ntheta))
-  } else {
-    cat(sprintf("$theta=c(%s) for:\n\n", paste(x$theta, collapse = ", ")))
-    print(x$invobj$fmat)
-    cat("\nThis allows accessing $omegaInv, $omega, etc. For a full list see str(.)\n")
-  }
-}
-
 #' @inherit base::print
 #' @return This returns invisibly the model variables object
 #' @family Developer API

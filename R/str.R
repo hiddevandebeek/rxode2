@@ -170,23 +170,6 @@ str.rxEt <- function(object, ...) {
 }
 
 #' @export
-str.rxSymInvCholEnv <- function(object, ...) {
-  cat("Derivatives and Inverse of a matrix; Assigning theta will change these values.\n")
-  cat(" $ theta             : Current parameters (on inverse Cholesky)\n")
-  cat(" $ ntheta            : Number of parameters\n")
-  cat(" $ chol.omegaInv     : chol(Omega^-1)\n")
-  cat(" $ omegaInv          : Omega^-1\n")
-  cat(" $ d.omegaInv        : d(Omega^-1)\n")
-  cat(" $ d.D.omegaInv      : gives the d(diagonal(Omega^-1))\n")
-  cat(" $ chol.omega        : chol(Omega)\n")
-  cat(" $ omega             : Omega\n")
-  cat(" $ log.det.OMGAinv.5 : log(det(Omega^-1))\n")
-  cat(" $ tr.28             : -0.5*tr(Omega^-1 %*% d(Omega)) = 0.5*tr(d(Omega^-1) %*% Omega); (Almquist 2015 #28)\n")
-  cat(" $ omega.47          : d(Omega^-1)*d(eta) (Almquist 2015 #47)\n")
-  cat(" $ theta.diag        : indicator of diagonal theta values\n")
-}
-
-#' @export
 str.rxode2 <- function(object, ...) {
   cat("rxode2 object methods and properties:\n")
   cat(" $ assignPtr()    : Assign C pointers\n")

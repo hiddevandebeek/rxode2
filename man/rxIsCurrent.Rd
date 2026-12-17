@@ -40,7 +40,6 @@ Other Utilities:
 \code{\link[=rxNumLoaded]{rxNumLoaded()}},
 \code{\link[=rxOmegaVarCovDeriv]{rxOmegaVarCovDeriv()}},
 \code{\link[=rxSuppressMsg]{rxSuppressMsg()}},
-\code{\link[=rxSymInvChol]{rxSymInvChol()}},
 \code{\link[=rxTempDir]{rxTempDir()}}
 }
 \concept{Utilities}

@@ -44,7 +44,6 @@ Other Utilities:
 \code{\link[=rxLock]{rxLock()}},
 \code{\link[=rxNumLoaded]{rxNumLoaded()}},
 \code{\link[=rxOmegaVarCovDeriv]{rxOmegaVarCovDeriv()}},
-\code{\link[=rxSymInvChol]{rxSymInvChol()}},
 \code{\link[=rxTempDir]{rxTempDir()}}
 }
 \author{

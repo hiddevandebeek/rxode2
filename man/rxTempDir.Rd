@@ -29,7 +29,6 @@ Other Utilities:
 \code{\link[=rxLock]{rxLock()}},
 \code{\link[=rxNumLoaded]{rxNumLoaded()}},
 \code{\link[=rxOmegaVarCovDeriv]{rxOmegaVarCovDeriv()}},
-\code{\link[=rxSuppressMsg]{rxSuppressMsg()}},
-\code{\link[=rxSymInvChol]{rxSymInvChol()}}
+\code{\link[=rxSuppressMsg]{rxSuppressMsg()}}
 }
 \concept{Utilities}
