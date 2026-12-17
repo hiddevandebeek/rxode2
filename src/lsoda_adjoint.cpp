@@ -250,14 +250,20 @@ extern "C" void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef) 
   rxMemAssign(adjointSweep, T.xcCoef, coef, coef + (size_t)nRow * nBlk);
 }
 
+// the record's k as an arena (its size is its capacity, kEnd.back() the end of the committed steps): room up to n doubles
+static inline size_t lsKPos(const rxStepRec &R) { return R.kEnd.empty() ? 0 : R.kEnd.back(); }
+static inline double *lsKArena(rxStepRec &R, size_t n) {
+  if (R.k.size() < n) rxMemResize(adjointSweep, R.k, std::max(n, 2 * R.k.size()));
+  return R.k.data();
+}
 // the corrector's function evaluations of the step being tried (a new corrector, m = 0, drops the last one's)
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
   if (!T.active || !T.passes) return;   // only a seeded solve (or the debugging switch) reverses the executed passes
-  rxStepRec &R = *T.R;   // (the iterates follow the committed steps' k, the way a step's block is laid out)
-  const size_t done = R.kEnd.empty() ? 0 : R.kEnd.back();
-  if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); rxMemResize(adjointSweep, R.k, done); }
-  R.k.insert(R.k.end(), y + 1, y + 1 + T.nbase);
+  if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); }
+  const size_t nb = (size_t)T.nbase;   // (the iterates follow the committed steps' k, the way a step's block is laid out)
+  double *dst = lsKArena(*T.R, lsKPos(*T.R) + (size_t)(T.curN + 1) * nb) + lsKPos(*T.R) + (size_t)T.curN * nb;
+  memcpy(dst, y + 1, nb * sizeof(double));
   ++T.curN;
 }
 extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y) {
@@ -341,16 +347,17 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   rxStepRec &R = *T.R;
   const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
   const double tn = _rxC(tn), hu = _rxC(hu);
-  R.a.insert(R.a.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + T.nbase);   // (the record's own rows, as Accept keeps them)
-  R.ac += (size_t)T.nbase; R.t0.push_back(tn - hu); R.h.push_back(hu);
-  const size_t k0 = R.k.size();
-  rxMemResize(adjointSweep, R.k, k0 + lsMeta);
-  double *m = R.k.data() + k0;
+  const size_t nb = (size_t)T.nbase;   // (the rows go where Accept keeps them: a's tail, the committed steps' k)
+  if (R.a.size() < R.ac + nb) rxMemResize(adjointSweep, R.a, std::max(R.ac + nb, 2 * R.a.size()));
+  memcpy(R.a.data() + R.ac, _rxC(yh)[1] + 1, nb * sizeof(double));
+  R.ac += nb; R.t0.push_back(tn - hu); R.h.push_back(hu);
+  const size_t k0 = lsKPos(R) + (size_t)T.curN * nb;
+  double *m = lsKArena(R, k0 + lsMeta) + k0;
   memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);   // the transition and the method used
   m[19] = T.A->segs.empty() ? 0 : (double)(T.A->segs.size() - 1);
   m[20] = T.curN; m[21] = (double)((int)T.A->ps.size() - 1); m[22] = T.curMiter != 0;
-  R.kEnd.push_back(R.k.size());
+  R.kEnd.push_back(k0 + lsMeta);
 }
 
 // ---- stability of the transpose -------------------------------------------------
@@ -1497,8 +1504,6 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(cSub, T, op, ind) != NULL;
   rxStepRec &R = *(rxStepRec *)rxStepRecBegin(nBase, 1);
   if (!R.aux) R.aux.reset(new lsAux());
-  static thread_local size_t kHint = 0, aHint = 0;   // the size of the recent solves: the record's buffers start there
-  R.k.reserve(kHint); R.a.reserve(aHint);
   T.R = &R; T.A = static_cast<lsAux *>(R.aux.get());
   T.A->passes = T.passes; T.A->keepPre = T.keepPre;
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
@@ -1518,11 +1523,11 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   T.ind = NULL;
   // this subject's failure, not op->badSolve, which any subject's sets
   const bool bad = ind->rc[0] < 0 || ind->err != 0;
-  kHint = std::max(R.k.size() + R.k.size() / 8, kHint - kHint / 16); aHint = std::max(R.a.size(), aHint - aHint / 16);
   if (!bad && stash && !R.h.empty() && !T.A->segs.empty() && lsKeepSimple(op, ind)) {   // an inner solve keeps its record
     T.A->segs.back().stepEnd = R.nStep();
     rxMemAssign(adjointSweep, T.A->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
     lsKeepSaveInd(*T.A, op, ind, nBase);
+    rxMemResize(adjointSweep, R.k, lsKPos(R));   // (the arena's room that no step uses)
     rxStepRecSegEnd(&R, 0.0, R.a.data(), nBase, 1);
     rxStepRecEnd(cSub, 1);
     return true;
