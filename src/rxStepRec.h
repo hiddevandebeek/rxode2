@@ -17,6 +17,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstring>
+#include <memory>
+// what a solver keeps with its record besides the steps (liblsoda: segments, corrector matrices, events' states): cleared
+// and swapped with the record, never read by the generic replay
+struct rxStepAux { virtual ~rxStepAux() {} virtual void clear() = 0; virtual size_t bytes() const { return 0; } };
 struct rxStepSeg { double x0, x1; size_t n0, n1; };
 struct rxStepRec {
   int s = 0, nq = 0, ny = 0;
@@ -24,14 +28,18 @@ struct rxStepRec {
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
   std::vector<double> t0, h, a, J, k, yEnd;
+  std::vector<size_t> kEnd;               // for a solver whose extras vary in width (liblsoda): where step n's extras end in k
   std::vector<rxStepSeg> seg;
+  std::unique_ptr<rxStepAux> aux;
   void clear() {
-    ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); seg.clear();
-    bad = false;
+    ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear();
+    seg.clear(); bad = false;
+    if (aux) aux->clear();
   }
   size_t nStep() const { return h.size(); }
   size_t bytes() const {
-    return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity());
+    return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity() +
+                kEnd.capacity()) + (aux ? aux->bytes() : 0);
   }
 };
 // Replay of a kept record into the backward driver's own record (dst: s, nq, t0, h, a, J, k), a segment per solver call
@@ -39,7 +47,7 @@ struct rxStepReplay {
   const rxStepRec *R = nullptr; size_t seg = 0; bool failed = false;
   // the next segment must be [xp, xout] and ny states wide; its steps and end state go to dst / y
   template <class D> bool take(D &dst, double xp, double xout, double *y, int ny) {
-    if (R == nullptr || failed) return false;
+    if (R == nullptr || failed || R->aux) return false;   // (a record with an aux is read by its own solver)
     if (seg >= R->seg.size() || R->seg[seg].x0 != xp || R->seg[seg].x1 != xout || R->ny != ny || R->s != dst.s ||
         R->nq != dst.nq) { failed = true; return false; }
     const rxStepSeg &g = R->seg[seg];
@@ -57,9 +65,11 @@ struct rxStepReplay {
 // the subject's kept record (est's inner solve wrote it, the gradient's solve replays it): null when none may be used
 const rxStepRec *rxStepKeepGet(int sub);
 void rxStepKeepSpend(int sub, bool replayed);
+// the subject's kept record goes into dst (swapped, no copy) and is spent as replayed; false: none may be used
+bool rxStepKeepTake(int sub, rxStepRec &dst);
 extern "C" {
 #endif
-void rxStepRecBegin(int nq, int s);
+void *rxStepRecBegin(int nq, int s);   /* the thread's open record */
 void *rxStepRecHandle(void);
 double *rxStepRecTrial(void *h, int *nq);
 void rxStepRecExtra(void *h, const double *J, size_t nJ, const double *k, size_t nk);

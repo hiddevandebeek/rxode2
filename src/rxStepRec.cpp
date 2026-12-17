@@ -38,10 +38,11 @@ static void rxFlushAll() { for (rxStepThread *t : rxThreads) rxPendToSlot(t); }
 
 extern "C" {
 int rxStepRecWant(void) { return rxRecStash ? rxRecNq : 0; }
-void rxStepRecBegin(int nq, int s) {
+void *rxStepRecBegin(int nq, int s) {
   rxStepThread *t = rxThread();
   t->cur.clear(); t->cur.nq = nq; t->cur.s = s; t->cur.ny = 0;
   t->on = true;
+  return &t->cur;
 }
 // the thread's open record (one thread-local read per solver call; NULL: nothing is being kept)
 void *rxStepRecHandle(void) { return rxTh != NULL && rxTh->on ? &rxTh->cur : NULL; }
@@ -122,4 +123,10 @@ void rxStepKeepSpend(int sub, bool replayed) {
   if (sub < 0 || sub >= (int)rxKeepSlots.size()) return;
   rxStepKeepSlot &K = rxKeepSlots[(size_t)sub];
   K.valid = false; K.allow = false; K.done = replayed;
+}
+bool rxStepKeepTake(int sub, rxStepRec &dst) {
+  if (rxStepKeepGet(sub) == nullptr) return false;
+  std::swap(rxKeepSlots[(size_t)sub].rec, dst);
+  rxStepKeepSpend(sub, true);
+  return true;
 }
