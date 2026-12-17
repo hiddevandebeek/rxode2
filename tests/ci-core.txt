@@ -82,3 +82,6 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+compile-async-fail
+compile-async-interop
+compile-async
