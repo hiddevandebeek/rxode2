@@ -16,7 +16,7 @@
 // (-O2 does not vectorize before gcc 12; the reversal and the recorded forward are plain double loops, results as scalar)
 #pragma GCC push_options
 #pragma GCC optimize("O3")
-#include "dop853Tab.h"
+#include "dop853Step.h"   // (dop853.h, with dop853Hinit, comes in with par_solve.cpp)
 #include <R_ext/RS.h>      // F77_CALL, FCONE
 #include <R_ext/Lapack.h>  // dgetrf / dgetrs (robust LU for the Rosenbrock W)
 
@@ -7983,10 +7983,11 @@ static inline void rk4s_hist_push(rx_solving_options_ind *ind, rx_solving_option
 
 // Cap |dt| so no step overshoots the smallest delay (keeps delay() lookups inside
 // already-recorded history) or the user's HMAX.  No-op when neither applies.
-static inline double rk4s_hist_cap(rx_solving_options_ind *ind, double dt, int sign) {
+// (dop853's own control, dopC, limits the step by HMAX itself, and not the step cut to end at xout)
+static inline double rk4s_hist_cap(rx_solving_options_ind *ind, double dt, int sign, bool hmax = true) {
   if (ind->delayHistOn && R_FINITE(ind->delayMinT) && fabs(dt) > ind->delayMinT)
     dt = sign * ind->delayMinT;
-  if (R_FINITE(ind->HMAX) && ind->HMAX > 0.0 && fabs(dt) > ind->HMAX)
+  if (hmax && R_FINITE(ind->HMAX) && ind->HMAX > 0.0 && fabs(dt) > ind->HMAX)
     dt = sign * ind->HMAX;
   return dt;
 }
@@ -8088,41 +8089,20 @@ extern "C" SEXP _rxode2_rxOneStepCtl(SEXP onS) {
   return Rf_ScalarLogical(old);
 }
 
-// dop853's initial step (hinit of src/dop853.c): f0 = f(t, y), tmp / f1 scratch
-static inline double rks_hinit(t_dydt dydt, int *neq, int n, double t, const double *y, const double *f0,
-                               double *yy1, double *f1, int sign, double hmax, double atol, double rtol) {
-  double dnf = 0.0, dny = 0.0;
-  for (int i = 0; i < n; ++i) { double sk = atol + rtol * fabs(y[i]); double a = f0[i] / sk, b = y[i] / sk; dnf += a * a; dny += b * b; }
-  double h = (dnf <= 1e-10 || dny <= 1e-10) ? 1e-6 : sqrt(dny / dnf) * 0.01;
-  if (h > hmax) h = hmax;
-  h *= sign;
-  for (int i = 0; i < n; ++i) yy1[i] = y[i] + h * f0[i];
-  dydt(neq, t + h, yy1, f1);
-  double der2 = 0.0;
-  for (int i = 0; i < n; ++i) { double sk = atol + rtol * fabs(y[i]); double a = (f1[i] - f0[i]) / sk; der2 += a * a; }
-  der2 = sqrt(der2) / h;
-  double der12 = fmax(fabs(der2), sqrt(dnf));
-  double h1 = der12 <= 1e-15 ? fmax(1e-6, fabs(h) * 1e-3) : pow(0.01 / der12, 1.0 / 8.0);
-  h = fmin(100.0 * fabs(h), fmin(h1, hmax));
-  return h;
-}
-// dop853's error norm of one trial step: the 5th-order error estimate combined with the 3rd-order one (dopcor);
-// kbuf holds the 12 stage vectors, yhigh the new state
-static inline double rks_dop853_err(const rksTableau &T, int n, double h, const double *y, const double *kbuf,
-                                    const double *yhigh, double atol, double rtol) {
-  const double *k1 = kbuf, *k9 = kbuf + 8 * (size_t)n, *k12 = kbuf + 11 * (size_t)n;
-  double e5 = 0.0, e3 = 0.0;
-  for (int m = 0; m < n; ++m) {
-    double sk = atol + rtol * fmax(fabs(y[m]), fabs(yhigh[m]));
-    double inc = 0.0, er = 0.0;
-    for (int i = 0; i < 12; ++i) { double k = kbuf[(size_t)i * n + m]; inc += T.b[i] * k; er += (T.b[i] - T.bhat[i]) * k; }
-    double r3 = (inc - DOP853_BHH[0] * k1[m] - DOP853_BHH[1] * k9[m] - DOP853_BHH[2] * k12[m]) / sk, r5 = er / sk;
-    e3 += r3 * r3; e5 += r5 * r5;
+// one trial step with dop853's own arithmetic (dop853Step.h, the code of dopcor): the stage states into `stages`,
+// the stage derivatives into kbuf (twelve vectors), the new state into yhigh, inc scratch; returns the error norm
+static inline double rks_dop_trial(t_dydt dydt, int *neq, int n, double t, double h, const double *y, double *stages,
+                                   double *kbuf, double *yhigh, double *inc, double atol, double rtol, bool k0Ready) {
+  const double *kk[12];
+  for (int i = 0; i < 12; ++i) kk[i] = kbuf + (size_t)i * n;
+  for (int i = 0; i < 12; ++i) {
+    double *ai = stages + (size_t)i * n;
+    if (i == 0) { for (int m = 0; m < n; ++m) ai[m] = y[m]; if (k0Ready) continue; }
+    else dopStageAt(i + 1, n, ai, y, h, kk);
+    dydt(neq, t + DOP853_C[i] * h, ai, kbuf + (size_t)i * n);
   }
-  double deno = e5 + 0.01 * e3;
-  if (deno <= 0.0) deno = 1.0;
-  deno *= (double)n;
-  return fabs(h) * e5 * (deno > 1.0 / DBL_MAX ? sqrt(1.0 / deno) : 1.0 / sqrt(deno));
+  dopSolStep(n, inc, yhigh, y, h, kk);
+  return dopErrNorm(n, h, y, kk, inc, yhigh, 0, &atol, &rtol);
 }
 // stage state a_i = y + dt sum_j A[i][j] k_j into ai, the terms four at a time (each value summed left to right)
 static inline void rks_stage_state(const rksTableau &T, int nAll, int i, double dt, const double *y, const double *kbuf,
@@ -8137,22 +8117,13 @@ static inline void rks_stage_state(const rksTableau &T, int nAll, int i, double 
   }
   if (nt > 0 || y0 != NULL) rk4sAddTerms(ai, nAll, nt, c, p, y0, 1.0);
 }
-// the new state alone (the caller forms its own error norm, dop853)
-static inline void rks_new_state(const rksTableau &T, int nAll, double dt, const double *y, const double *kbuf,
-                                 double *yhigh) {
-  for (int m = 0; m < nAll; ++m) yhigh[m] = y[m];
-  for (int i = 0; i < T.s; ++i) {
-    double bi = T.b[i]; const double *ki = kbuf + i * nAll;
-    for (int m = 0; m < nAll; ++m) yhigh[m] += dt * bi * ki[m];
-  }
-}
 // One trial step of an adaptive embedded pair: compute all stages a_i (into
 // `stages`) and k_i (into `kbuf`), the high-order (b) and low-order (bhat)
 // solutions, and return the scaled error norm.  Does NOT advance y.
 static inline double rks_try_step(t_dydt dydt, int *neq, const rksTableau &T, int nAll,
                                   double t, double dt, const double *y, double *stages,
                                   double *kbuf, double *yhigh, double *ylow,
-                                  double atol, double rtol, bool k0Ready = false, bool wantErr = true) {
+                                  double atol, double rtol, bool k0Ready = false) {
   int s = T.s;
   for (int i = 0; i < s; ++i) {
     double *ai = stages + i * nAll;
@@ -8160,7 +8131,6 @@ static inline double rks_try_step(t_dydt dydt, int *neq, const rksTableau &T, in
     if (i == 0 && k0Ready) continue;   // kbuf[0] already holds f(t, y) (c[0] = 0)
     dydt(neq, t + T.c[i] * dt, ai, kbuf + i * nAll);
   }
-  if (!wantErr) { rks_new_state(T, nAll, dt, y, kbuf, yhigh); return 0.0; }
   for (int m = 0; m < nAll; ++m) { yhigh[m] = y[m]; ylow[m] = y[m]; }
   for (int i = 0; i < s; ++i) {
     double bi = T.b[i], bh = T.bhat[i]; const double *ki = kbuf + i * nAll;
@@ -8284,6 +8254,19 @@ static inline double rksHermiteErr(rx_solving_options_ind *ind, rx_solving_optio
   return cnt ? sqrt(e / cnt) : 0.0;
 }
 
+// The step after a trial step of size dt with error err (errI: the delay() history's): dop853's own selection
+// (dopcor, Lund beta 0, the plain solver's default) with dopC, else the textbook controller; the history's limit on top
+static inline double rks_next_dt(bool dopC, double dt, int sign, double err, double errI, int expo) {
+  const double SAFE = 0.9, FACMIN = dopC ? DOP_FAC1 : 0.2, FACMAX = dopC ? DOP_FAC2 : 5.0;
+  double fac = (!dopC && err > 0.0) ? SAFE * pow(err, -1.0 / expo) : FACMAX;
+  if (errI > 0.0) fac = fmin(fac, SAFE * pow(errI, -0.25));   // the history's error is O(h^4)
+  if (fac < FACMIN) fac = FACMIN; if (fac > FACMAX) fac = FACMAX;
+  if (!dopC) return dt * fac;
+  const double h = err <= 1.0 ? dopNextH(dt, err, 1.0 / 8.0, 1e-4, 0.0, DOP_SAFE, 1.0 / DOP_FAC1, 1.0 / DOP_FAC2)
+                              : dopRejectH(dt, err, 1.0 / 8.0, DOP_SAFE, 1.0 / DOP_FAC1);
+  return errI > 0.0 ? sign * fmin(fabs(h), fabs(dt) * fac) : h;
+}
+
 static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving_options *op,
                                          t_dydt dydt, int *neq, const rksTableau &T,
                                          int nAll, int nRec, double *yp,
@@ -8327,7 +8310,6 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
   if (hcap > 0.0 && rho > 0.0 && fabs(dt) * rho > hcapA) dt = sign * hcapA / rho;
   error_checker check(ind, ind->rc, op->mxstep);
   zero_copy_state chk(yp, nAll);
-  const double SAFE = 0.9, FACMIN = dopC ? 0.333 : 0.2, FACMAX = dopC ? 6.0 : 5.0;
   int expo = T.errOrder + 1, nrej = 0;
   const double hmaxD = ind->HMAX > 0 ? ind->HMAX : span;
   bool dopRej = false;
@@ -8337,10 +8319,10 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
     else {
       for (int m = 0; m < nAll; ++m) stages[m] = yp[m];
       dydt(neq, t, stages, kbuf); k0Ready = true;
-      dt = sign * rks_hinit(dydt, neq, nAll, t, yp, kbuf, ytmp, f1, sign, hmaxD, atol, rtol);
+      dt = dop853Hinit(neq, dydt, t, yp, sign, kbuf, ytmp, f1, 8, hmaxD, &atol, &rtol, 0);
     }
   }
-  dt = rk4s_hist_cap(ind, dt, sign);   // DDE: keep steps within delayMinT
+  dt = rk4s_hist_cap(ind, dt, sign, !dopC);   // DDE: keep steps within delayMinT
   while ((sign > 0 && t < xout) || (sign < 0 && t > xout)) {
     // after a rejection, dop853's minimum-step test: fail where dop853 reports "step size too small"
     if (nrej > 0 && 0.1 * fabs(dt) <= fabs(t) * DBL_EPSILON) { if (ind->rc[0] == 0) ind->rc[0] = -2019; rxSolverFail(ind); break; }
@@ -8364,18 +8346,16 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
       }
       hTrunc = 0.0;
       if (dopC ? ((t + 1.01 * dt - xout) * sign > 0.0) : ((sign > 0 && t + dt > xout) || (sign < 0 && t + dt < xout))) { hTrunc = fabs(dt); dt = xout - t; }
-      dt = rk4s_hist_cap(ind, dt, sign);
+      dt = rk4s_hist_cap(ind, dt, sign, !dopC);
       dt = rk4sDdeCap(ind, t, dt, &land, &bp);
       rk4sDelayStep _ds(ind, t, dt);
-      err = rks_try_step(dydt, neq, T, nAll, t, dt, yp, stages, kbuf, yhigh, ylow, atol, rtol, k0Ready, !dopC);
-      if (dopC) err = rks_dop853_err(T, nAll, dt, yp, kbuf, yhigh, atol, rtol);
+      err = dopC ? rks_dop_trial(dydt, neq, nAll, t, dt, yp, stages, kbuf, yhigh, ylow, atol, rtol, k0Ready)
+                 : rks_try_step(dydt, neq, T, nAll, t, dt, yp, stages, kbuf, yhigh, ylow, atol, rtol, k0Ready);
       if (ind->delayHistOn && op->nDelayState > 0 && err <= 1.0)
         errI = rksHermiteErr(ind, op, dydt, neq, nAll, t, dt, yp, kbuf, yhigh, atol, rtol);
     }
     catch (const std::exception &e) { if (ind->rc[0] == 0) ind->rc[0] = -2019; rxSolverFail(ind); break; }
-    double fac = (err > 0.0) ? SAFE * pow(err, -1.0 / expo) : FACMAX;
-    if (errI > 0.0) fac = fmin(fac, SAFE * pow(errI, -0.25));   // the history's error is O(h^4)
-    if (fac < FACMIN) fac = FACMIN; if (fac > FACMAX) fac = FACMAX;
+    const double dtNext = rks_next_dt(dopC, dt, sign, err, errI, expo);
     if (err <= 1.0 && errI <= 1.0) {
       if (rec) {
         for (int i = 0; i < s; ++i) rec->a.insert(rec->a.end(), stages + i * nAll, stages + i * nAll + nRec);
@@ -8385,13 +8365,13 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
       for (int m = 0; m < nAll; ++m) yp[m] = yhigh[m];
       t = land ? bp : t + dt; check(chk, t); if (ind->err != 0) break;
       double hRaw;
-      { const double hUsed = fabs(dt); dt *= fac; hRaw = fabs(dt);
+      { const double hUsed = fabs(dt); dt = dtNext; hRaw = fabs(dt);
         if (dopC) { if (fabs(dt) > hmaxD) dt = sign * hmaxD; if (dopRej && fabs(dt) > hUsed) dt = sign * hUsed; } }
       dopRej = false;
-      dt = rk4s_hist_cap(ind, dt, sign); nrej = 0; haveRho = false; k0Ready = false; ++sinceEst;
+      dt = rk4s_hist_cap(ind, dt, sign, !dopC); nrej = 0; haveRho = false; k0Ready = false; ++sinceEst;
       hLast = hRaw > hTrunc ? hRaw : hTrunc;
     } else {
-      dt *= fac; dopRej = true;
+      dt = dtNext; dopRej = true;
       if (++nrej > 50) { rxSolverFail(ind); if (ind->rc[0] == 0) ind->rc[0] = -2019; break; }
     }
   }

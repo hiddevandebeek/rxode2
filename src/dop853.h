@@ -262,6 +262,11 @@ extern int dop853
   dop853_stiff_t *stiffState /* persistent stiffness-probe state, or NULL */
  );
 
+/* dop853's initial step size (hinit) from f0 = f(x, y); f1, yy1 are n-vectors of scratch */
+extern double dop853Hinit
+ (int *nptr, FcnEqDiff fcn, double x, double* y, double posneg, double* f0, double* f1, double* yy1,
+  int iord, double hmax, double* atoler, double* rtoler, int itoler);
+
 /* dop853() that also returns, in *hNext, the step size it would take next:
    the larger of the step it proposes after the last accepted step and the one
    it proposed before that step was cut to end at xend (0 on failure). */

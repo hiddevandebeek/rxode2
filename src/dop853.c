@@ -47,7 +47,7 @@ static double max_d (double a, double b)
 } /* max_d */
 
 
-static double hinit (int *nptr, FcnEqDiff fcn, double x, double* y,
+double dop853Hinit (int *nptr, FcnEqDiff fcn, double x, double* y,
                      double posneg, double* f0, double* f1, double* yy1, int iord,
                      double hmax, double* atoler, double* rtoler, int itoler)
 {
@@ -120,7 +120,7 @@ static double hinit (int *nptr, FcnEqDiff fcn, double x, double* y,
 
   return sign (h, posneg);
 
-} /* hinit */
+} /* dop853Hinit */
 
 
 /* dense output function */
@@ -197,23 +197,14 @@ static void dopStiffEnd (dop853_stiff_t *st, double hlamb, long int iasti,
   } while (0)
 
 /* GCC before 12 vectorizes nothing at -O2 (12 and clang do, with the
-   "very-cheap" model used below), so there the stage updates below stay scalar
-   and wait on 9-term add chains.  The same model is switched on for the rest of
-   this file; the sums keep their order, so results are bit-identical. */
+   "very-cheap" model used below), so there the stage updates of dop853Step.h
+   stay scalar and wait on 9-term add chains.  The same model is switched on for
+   the rest of this file; the sums keep their order, so results are
+   bit-identical. */
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 12
 #pragma GCC optimize("tree-vectorize", "vect-cost-model=very-cheap")
 #endif
-
-/* The stage updates of dopcor(), one function per number of terms.  The
-   arrays are restrict parameters and each loop takes two indices a pass,
-   with a scalar tail.  R compiles packages at -O2, where GCC's vectorizer
-   uses its "very-cheap" cost model: it adds neither a run-time aliasing check
-   nor a scalar epilogue, so a plain loop over n stays scalar, while a body
-   that already handles two indices is vectorized as it stands.  Below
-   dopPairsMin states the plain loop is kept, as it measured faster there.
-   Each element is the same expression, evaluated in the same order, as in a
-   plain loop. */
-static int dopPairsMin = 4;
+#include "dop853Step.h"
 
 /* Sets dopPairsMin and returns its previous value.  Internal: the test that
    compares the paired and the plain loops forces the plain one with it. */
@@ -223,132 +214,6 @@ SEXP _rxode2_dop853PairsMin(SEXP nSEXP) {
   return Rf_ScalarInteger(old);
 }
 
-#define DOP_PAIRS(i, n, STMT) do {                                \
-    if ((n) < dopPairsMin) {                                      \
-      for (i = 0; i < (n); i++) { STMT; }                         \
-    } else {                                                      \
-      for (i = 0; i + 1 < (n); i += 2) {                          \
-        STMT;                                                     \
-        { const int dopI_ = i; i = dopI_ + 1; STMT; i = dopI_; }  \
-      }                                                           \
-      if (i < (n)) { STMT; }                                      \
-    }                                                             \
-  } while (0)
-
-static inline void dopStage1(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * a1 * k1[i]);
-}
-
-static inline void dopStage2(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i]));
-}
-
-static inline void dopStage3(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i]));
-}
-
-static inline void dopStage4(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i]));
-}
-
-static inline void dopStage5(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4,
-                             double a5, const double *restrict k5) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i] +
-                                       a5*k5[i]));
-}
-
-static inline void dopStage6(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4,
-                             double a5, const double *restrict k5,
-                             double a6, const double *restrict k6) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i] +
-                                       a5*k5[i] + a6*k6[i]));
-}
-
-static inline void dopStage7(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4,
-                             double a5, const double *restrict k5,
-                             double a6, const double *restrict k6,
-                             double a7, const double *restrict k7) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i] +
-                                       a5*k5[i] + a6*k6[i] + a7*k7[i]));
-}
-
-static inline void dopStage8(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4,
-                             double a5, const double *restrict k5,
-                             double a6, const double *restrict k6,
-                             double a7, const double *restrict k7,
-                             double a8, const double *restrict k8) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i] +
-                                       a5*k5[i] + a6*k6[i] + a7*k7[i] + a8*k8[i]));
-}
-
-static inline void dopStage9(int n, double *restrict yy1, const double *restrict y, double h,
-                             double a1, const double *restrict k1,
-                             double a2, const double *restrict k2,
-                             double a3, const double *restrict k3,
-                             double a4, const double *restrict k4,
-                             double a5, const double *restrict k5,
-                             double a6, const double *restrict k6,
-                             double a7, const double *restrict k7,
-                             double a8, const double *restrict k8,
-                             double a9, const double *restrict k9) {
-  int i;
-  DOP_PAIRS(i, n, yy1[i] = y[i] + h * (a1*k1[i] + a2*k2[i] + a3*k3[i] + a4*k4[i] +
-                                       a5*k5[i] + a6*k6[i] + a7*k7[i] + a8*k8[i] +
-                                       a9*k9[i]));
-}
-
-/* The 8th-order solution increment (into k4) and the new state (into k5). */
-static inline void dopStageSol(int n, double *restrict k4, double *restrict k5,
-                               const double *restrict y, double h,
-                               double b1, const double *restrict k1,
-                               double b6, const double *restrict k6,
-                               double b7, const double *restrict k7,
-                               double b8, const double *restrict k8,
-                               double b9, const double *restrict k9,
-                               double b10, const double *restrict k10,
-                               double b11, const double *restrict k2,
-                               double b12, const double *restrict k3) {
-  int i;
-  DOP_PAIRS(i, n, (k4[i] = b1*k1[i] + b6*k6[i] + b7*k7[i] + b8*k8[i] + b9*k9[i] +
-                   b10*k10[i] + b11*k2[i] + b12*k3[i],
-                   k5[i] = y[i] + h * k4[i]));
-}
-
-/* core integrator */
 static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double* y, double xend,
                    double hmax, double h, double* rtoler, double* atoler,
                    int itoler, FILE* fileout, SolTrait solout, int iout,
@@ -357,9 +222,9 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
                    dop853_stiff_t *st)
 {
   int n = nptr[0];
-  double   facold, expo1, fac, facc1, facc2, fac11, posneg, xph;
-  double   atoli, rtoli, hlamb, err, sk, hnew, ydiff, bspl;
-  double   stnum, stden, sqr, err2, erri, deno;
+  double   facold, expo1, facc1, facc2, posneg, xph;
+  double   hlamb, err, hnew, ydiff, bspl;
+  double   stnum, stden, sqr;
   int      iord, irtrn, reject, last;
   long int iasti, nonsti;
   /* Accepted-step count and stiffness verdict counters.  When `st` is supplied
@@ -370,13 +235,6 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   dop853_stiff_t sp;
   int i, j;
   double   c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c14, c15, c16;
-  double   b1, b6, b7, b8, b9, b10, b11, b12, bhh1, bhh2, bhh3;
-  double   er1, er6, er7, er8, er9, er10, er11, er12;
-  double   a21, a31, a32, a41, a43, a51, a53, a54, a61, a64, a65, a71, a74, a75, a76;
-  double   a81, a84, a85, a86, a87, a91, a94, a95, a96, a97, a98;
-  double   a101, a104, a105, a106, a107, a108, a109;
-  double   a111, a114, a115, a116, a117, a118, a119, a1110;
-  double   a121, a124, a125, a126, a127, a128, a129, a1210, a1211;
   double   a141, a147, a148, a149, a1410, a1411, a1412, a1413;
   double   a151, a156, a157, a158, a1511, a1512, a1513, a1514;
   double   a161, a166, a167, a168, a169, a1613, a1614, a1615;
@@ -414,81 +272,6 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
       c14 = 0.1E+00;
       c15 = 0.2E+00;
       c16 = 0.777777777777777777777777777778E+00;
-
-      b1 = DOP853_B[0];
-      b6 = DOP853_B[5];
-      b7 = DOP853_B[6];
-      b8 = DOP853_B[7];
-      b9 = DOP853_B[8];
-      b10 = DOP853_B[9];
-      b11 = DOP853_B[10];
-      b12 = DOP853_B[11];
-
-      bhh1 = DOP853_BHH[0];
-      bhh2 = DOP853_BHH[1];
-      bhh3 = DOP853_BHH[2];
-
-      er1 = DOP853_E[0];
-      er6 = DOP853_E[5];
-      er7 = DOP853_E[6];
-      er8 = DOP853_E[7];
-      er9 = DOP853_E[8];
-      er10 = DOP853_E[9];
-      er11 = DOP853_E[10];
-      er12 = DOP853_E[11];
-
-      a21 = DOP853_A[1][0];
-      a31 = DOP853_A[2][0];
-      a32 = DOP853_A[2][1];
-      a41 = DOP853_A[3][0];
-      a43 = DOP853_A[3][2];
-      a51 = DOP853_A[4][0];
-      a53 = DOP853_A[4][2];
-      a54 = DOP853_A[4][3];
-      a61 = DOP853_A[5][0];
-      a64 = DOP853_A[5][3];
-      a65 = DOP853_A[5][4];
-      a71 = DOP853_A[6][0];
-      a74 = DOP853_A[6][3];
-      a75 = DOP853_A[6][4];
-      a76 = DOP853_A[6][5];
-
-      a81 = DOP853_A[7][0];
-      a84 = DOP853_A[7][3];
-      a85 = DOP853_A[7][4];
-      a86 = DOP853_A[7][5];
-      a87 = DOP853_A[7][6];
-      a91 = DOP853_A[8][0];
-      a94 = DOP853_A[8][3];
-      a95 = DOP853_A[8][4];
-      a96 = DOP853_A[8][5];
-      a97 = DOP853_A[8][6];
-      a98 = DOP853_A[8][7];
-      a101 = DOP853_A[9][0];
-      a104 = DOP853_A[9][3];
-      a105 = DOP853_A[9][4];
-      a106 = DOP853_A[9][5];
-      a107 = DOP853_A[9][6];
-      a108 = DOP853_A[9][7];
-      a109 = DOP853_A[9][8];
-
-      a111 = DOP853_A[10][0];
-      a114 = DOP853_A[10][3];
-      a115 = DOP853_A[10][4];
-      a116 = DOP853_A[10][5];
-      a117 = DOP853_A[10][6];
-      a118 = DOP853_A[10][7];
-      a119 = DOP853_A[10][8];
-      a1110 = DOP853_A[10][9];
-      a121 = DOP853_A[11][0];
-      a124 = DOP853_A[11][3];
-      a125 = DOP853_A[11][4];
-      a126 = DOP853_A[11][5];
-      a127 = DOP853_A[11][6];
-      a128 = DOP853_A[11][7];
-      a129 = DOP853_A[11][8];
-      a1210 = DOP853_A[11][9];
-      a1211 = DOP853_A[11][10];
 
       a141 =  5.61675022830479523392909219681E-2;
       a147 =  2.53500210216624811088794765333E-1;
@@ -578,8 +361,6 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   posneg = sign (1.0, xend-x);
 
   /* initial preparations */
-  atoli = atoler[0];
-  rtoli = rtoler[0];
   last  = 0;
   dopStiffBegin (&sp, st, x);
   hlamb     = sp.hlamb;
@@ -593,7 +374,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   hmax = fabs (hmax);
   iord = 8;
   if (h == 0.0)
-    h = hinit (nptr, fcn, x, y, posneg, k1, k2, k3, iord, hmax, atoler, rtoler, itoler);
+    h = dop853Hinit (nptr, fcn, x, y, posneg, k1, k2, k3, iord, hmax, atoler, rtoler, itoler);
   ctx->nfcn += 2;
   reject = 0;
   ctx->xold = x;
@@ -647,78 +428,37 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
 
       ctx->nstep++;
 
-      /* the twelve stages */
-      dopStage1(n, yy1, y, h, a21, k1);
+      /* the twelve stages (stage 11 and 12 reuse k2 and k3) */
+      const double *kk[12] = {k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k2, k3};
+      dopStageAt(2, n, yy1, y, h, kk);
       fcn (nptr, x+c2*h, yy1, k2);
-      dopStage2(n, yy1, y, h, a31, k1, a32, k2);
+      dopStageAt(3, n, yy1, y, h, kk);
       fcn (nptr, x+c3*h, yy1, k3);
-      dopStage2(n, yy1, y, h, a41, k1, a43, k3);
+      dopStageAt(4, n, yy1, y, h, kk);
       fcn (nptr, x+c4*h, yy1, k4);
-      dopStage3(n, yy1, y, h, a51, k1, a53, k3, a54, k4);
+      dopStageAt(5, n, yy1, y, h, kk);
       fcn (nptr, x+c5*h, yy1, k5);
-      dopStage3(n, yy1, y, h, a61, k1, a64, k4, a65, k5);
+      dopStageAt(6, n, yy1, y, h, kk);
       fcn (nptr, x+c6*h, yy1, k6);
-      dopStage4(n, yy1, y, h, a71, k1, a74, k4, a75, k5, a76, k6);
+      dopStageAt(7, n, yy1, y, h, kk);
       fcn (nptr, x+c7*h, yy1, k7);
-      dopStage5(n, yy1, y, h, a81, k1, a84, k4, a85, k5, a86, k6, a87, k7);
+      dopStageAt(8, n, yy1, y, h, kk);
       fcn (nptr, x+c8*h, yy1, k8);
-      dopStage6(n, yy1, y, h, a91, k1, a94, k4, a95, k5, a96, k6, a97, k7, a98, k8);
+      dopStageAt(9, n, yy1, y, h, kk);
       fcn (nptr, x+c9*h, yy1, k9);
-      dopStage7(n, yy1, y, h, a101, k1, a104, k4, a105, k5, a106, k6, a107, k7,
-                a108, k8, a109, k9);
+      dopStageAt(10, n, yy1, y, h, kk);
       fcn (nptr, x+c10*h, yy1, k10);
-      dopStage8(n, yy1, y, h, a111, k1, a114, k4, a115, k5, a116, k6, a117, k7,
-                a118, k8, a119, k9, a1110, k10);
+      dopStageAt(11, n, yy1, y, h, kk);
       fcn (nptr, x+c11*h, yy1, k2);
       xph = x + h;
-      dopStage9(n, yy1, y, h, a121, k1, a124, k4, a125, k5, a126, k6, a127, k7,
-                a128, k8, a129, k9, a1210, k10, a1211, k2);
+      dopStageAt(12, n, yy1, y, h, kk);
       fcn (nptr, xph, yy1, k3);
       ctx->nfcn += 11;
-      dopStageSol(n, k4, k5, y, h, b1, k1, b6, k6, b7, k7, b8, k8, b9, k9,
-                  b10, k10, b11, k2, b12, k3);
+      dopSolStep(n, k4, k5, y, h, kk);
 
-      /* error estimation */
-      err = 0.0;
-      err2 = 0.0;
-      if (!itoler)
-        for (i = 0; i < n; i++)
-          {
-            sk = atoli + rtoli * max_d (fabs(y[i]), fabs(k5[i]));
-            erri = k4[i] - bhh1*k1[i] - bhh2*k9[i] - bhh3*k3[i];
-            sqr = erri / sk;
-            err2 += sqr*sqr;
-            erri = er1*k1[i] + er6*k6[i] + er7*k7[i] + er8*k8[i] + er9*k9[i] +
-              er10 * k10[i] + er11*k2[i] + er12*k3[i];
-            sqr = erri / sk;
-            err += sqr*sqr;
-          }
-      else
-        for (i = 0; i < n; i++)
-          {
-            sk = atoler[i] + rtoler[i] * max_d (fabs(y[i]), fabs(k5[i]));
-            erri = k4[i] - bhh1*k1[i] - bhh2*k9[i] - bhh3*k3[i];
-            sqr = erri / sk;
-            err2 += sqr*sqr;
-            erri = er1*k1[i] + er6*k6[i] + er7*k7[i] + er8*k8[i] + er9*k9[i] +
-              er10 * k10[i] + er11*k2[i] + er12*k3[i];
-            sqr = erri / sk;
-            err += sqr*sqr;
-          }
-      deno = err + 0.01 * err2;
-      if (deno <= 0.0)
-        deno = 1.0;
-      /* 1/(deno*n) overflows once the scaled error terms are subnormal */
-      deno *= (double)n;
-      err = fabs(h) * err * (deno > 1.0 / DBL_MAX ? sqrt (1.0 / deno) : 1.0 / sqrt (deno));
-
-      /* computation of hnew */
-      fac11 = pow (err, expo1);
-      /* Lund-stabilization */
-      fac = fac11 / pow(facold,beta);
-      /* we require fac1 <= hnew/h <= fac2 */
-      fac = max_d (facc2, min_d (facc1, fac/safe));
-      hnew = h / fac;
+      /* error estimation and the next step size */
+      err = dopErrNorm(n, h, y, kk, k4, k5, itoler, atoler, rtoler);
+      hnew = dopNextH(h, err, expo1, facold, beta, safe, facc1, facc2);
 
       if (err <= 1.0)
         {
@@ -917,7 +657,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
       else
         {
           /* step rejected */
-          hnew = h / min_d (facc1, fac11/safe);
+          hnew = dopRejectH(h, err, expo1, safe, facc1);
           reject = 1;
           ctx->hcut = 0.0; /* the step it was cut from was too large */
           if (ctx->naccpt >= 1)
@@ -1100,7 +840,7 @@ int dop853Next
 
   /* safety factor */
   if (safe == 0.0)
-    safe = 0.9;
+    safe = DOP_SAFE;
   else if ((safe >= 1.0) || (safe <= 1.0E-4))
     {
       if (fileout)
@@ -1110,9 +850,9 @@ int dop853Next
 
   /* fac1, fac2, parameters for step size selection */
   if (fac1 == 0.0)
-    fac1 = 0.333;
+    fac1 = DOP_FAC1;
   if (fac2 == 0.0)
-    fac2 = 6.0;
+    fac2 = DOP_FAC2;
 
   /* beta for step control stabilization */
   if (beta == 0.0)
