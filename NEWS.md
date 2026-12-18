@@ -1779,6 +1779,10 @@
   read while the events were sorted, before any dose, so for example
   `f(depot) <- 1 + 0.5*dosenum()` gave every fixed-rate dose `F = 1`
   (#2508).
+- The generated Jacobian now zeroes the rows of a compartment switched off
+  (`evid = 2`, negative `cmt`) and of its sensitivities, as the model's
+  `d/dt()` already does, so `method = "ros4"` keeps its accuracy while a
+  compartment is off.
 
 - A subject whose observations all fell close together right after a late or
   steady-state dose (for example a lagged `ss = 1` dose with no record after
