@@ -158,7 +158,7 @@ struct lsAdjTlsT : lsPre {
   rx_solving_options_ind *ind = NULL;   // for the InfusionRate snapshot
   int curN = 0, curMiter = 0;
   size_t kHint = 0;                     // the size of the recent solves' k
-  bool passes = false;                  // record the corrector passes (a seeded solve, or the debugging switch)
+  bool passes = false;                  // record the corrector passes (every solve)
   // rxode2AdjXComb: the model-state vectors of sets 0 .. xcN - 1 of the next pass are combinations of set xcSrc's block vectors
   int xcN = 0, xcSrc = -1, xcBlk = 0; std::vector<double> xcCoef;
   // the state right before each record's events (kept when a lag time reads a direction: lagPair)
@@ -269,7 +269,7 @@ static void lsKGrow(rxStepRec &R, size_t used, size_t need) {
 // the corrector's function evaluations of the step being tried (a new corrector, m = 0, drops the last one's)
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
-  if (!T.active || !T.passes) return;   // only a seeded solve (or the debugging switch) reverses the executed passes
+  if (!T.active || !T.passes) return;   // (the passes are kept for every solve)
   if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); }
   const size_t nb = (size_t)T.nbase;
   const size_t o = lsKPos(*T.R) + (size_t)T.curN * nb;
@@ -1586,8 +1586,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // no check, must not keep the status an earlier solve left (the K-set driver is cleared only when it is set)
   if (lsSeeded) rxAdjChkStatPut(cSub, 0);
   const char *lsDbg = getenv("RX_LSADJ_SELFCHECK");   // debugging; "converged" / "executed" force one transpose form
-  const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
-  T.passes = lsSeeded || lsForce;
+  T.passes = true;   // every solve keeps its executed passes: a step the rule flags is transposed from them
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged compartment-off record)
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0; T.preT.clear(); T.preI.clear(); T.preY.clear();
   T.nbase = nBase;
@@ -2013,11 +2012,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // formula's converged scalar step keeps that mode (spectral radius above 1/2; BDF damps it).  Such a step is
   // transposed as executed, corrector pass by pass.  The solver the user chose is the one reversed: no other solver
   // is substituted.  A subject whose reversal still cannot be trusted is flagged by the check (ok = 0).
-  // The per-observation (not seeded) interface keeps the implicit-function form on every step.
+  // The per-observation (not seeded) interface follows the same rule.
   // RX_LSADJ_SELFCHECK (debugging): prints the replay of the transposed map against the recorded solve;
-  // "converged" / "executed" also force the implicit-function form / the executed passes on every step, record the
-  // passes of a per-observation solve too.
-  const int lsMode = lsDbg != NULL && !strcmp(lsDbg, "executed") ? 2 : (!lsSeeded || (lsDbg != NULL && !strcmp(lsDbg, "converged")) ? 1 : 0);
+  // "converged" / "executed" force the implicit-function form / the executed passes on every step.
+  const bool lsDbgConv = lsDbg != NULL && !strcmp(lsDbg, "converged");
+  const int lsMode = lsDbg != NULL && !strcmp(lsDbg, "executed") ? 2 : (lsDbgConv ? 1 : 0);
   const bool lsConv = lsMode != 2;
   const double lsP0 = 5.0, lsP1 = 0.5;
   lsAdjSp sp;   // the small-block transpose when a Jacobian companion is registered, otherwise the dense one
