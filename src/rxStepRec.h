@@ -18,8 +18,7 @@
 #include <cstddef>
 #include <cstring>
 #include <memory>
-// what a solver keeps with its record besides the steps (liblsoda: segments, corrector matrices, events' states):
-// cleared and swapped with the record, never read by the generic replay
+// what a solver keeps with its record besides the steps (liblsoda: segments, events' states); replay skips it
 struct rxStepAux { virtual ~rxStepAux() {} virtual void clear() = 0; virtual size_t bytes() const { return 0; } };
 struct rxStepSeg { double x0, x1; size_t n0, n1; };
 struct rxStepRec {
@@ -34,8 +33,7 @@ struct rxStepRec {
   bool auxOn = false;                     // this record's solver fills aux (the buffer may hold an earlier solver's)
   void clear() {
     ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear();
-    seg.clear(); bad = false; auxOn = false;
-    if (aux) aux->clear();
+    seg.clear(); bad = auxOn = false; if (aux) aux->clear();
   }
   size_t nStep() const { return h.size(); }
   size_t bytes() const {
@@ -64,13 +62,11 @@ struct rxStepReplay {
   bool complete() const { return R != nullptr && !failed && seg == R->seg.size(); }
 };
 // the subject's kept record (est's inner solve wrote it, the gradient's solve replays it): null when none may be used
-const rxStepRec *rxStepKeepGet(int sub);
+rxStepRec *rxStepKeepGet(int sub);
 void rxStepKeepSpend(int sub, bool replayed);
-// the subject's kept record goes into dst (swapped, no copy) and is spent as replayed; false: none may be used
-bool rxStepKeepTake(int sub, rxStepRec &dst);
 extern "C" {
 #endif
-void *rxStepRecBegin(int nq, int s);   /* the thread's open record */
+void rxStepRecBegin(int nq, int s);
 void *rxStepRecHandle(void);
 double *rxStepRecTrial(void *h, int *nq);
 void rxStepRecExtra(void *h, const double *J, size_t nJ, const double *k, size_t nk);
