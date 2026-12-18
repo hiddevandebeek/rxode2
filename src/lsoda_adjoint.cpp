@@ -4299,6 +4299,21 @@ void rk4sSpPairRos(void *p, double t, const double *a0, const double *k, const d
       h->pr.quad(row, sg * wt[m - 1] / eps, rf, 0, h->pr.e1, 0, h->sp.H2());
     }
 }
+// yb += (dJ/dy k)' rho for the frozen stage Jacobian J = f_y(y_n) of a Rosenbrock step (rho the stage costate, a0 the
+// step-start state, k the stage vector): the y_n dependence of J, from the companion's second derivatives of f
+void rk4sSpJyBar(void *p, double t, const double *a0, const double *k, const double *rho, double *yb) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  const rk4sAdjSt &As = rk4sAdj();
+  h->sp.eval(t, a0);
+  const double *H = h->sp.H2();
+  for (int e = 0; e < h->pr.e1; ++e) {
+    const int *q = &As.h2[4 * e];
+    if (q[2] >= h->nB || rho[q[0]] == 0.0) continue;
+    const double v = rho[q[0]] * H[q[3]];
+    yb[q[2]] += v * k[q[1]];
+    if (q[1] != q[2]) yb[q[1]] += v * k[q[2]];
+  }
+}
 // row += sum_o seed_o D2G_o[W_a, W_b] at the record's state z
 void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row) {
   rk4sSpHold *h = (rk4sSpHold *)p;

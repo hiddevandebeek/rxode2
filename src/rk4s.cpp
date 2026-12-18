@@ -34,6 +34,7 @@ void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, doubl
 void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row);
 void rk4sSpPairIni(void *p, double t, const double *y0, const double *lam, double *row);
 void rk4sSpPairRos(void *p, double t, const double *a0, const double *k, const double *rho, int nTot, double *row);
+void rk4sSpJyBar(void *p, double t, const double *a0, const double *k, const double *rho, double *yb);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
 const double *rk4sSpHv(void *p);
 extern "C" void rxAdjBlkSelect(int nBase);   // (rxData.cpp)
@@ -10068,6 +10069,16 @@ static void rk4sPairStageAt(void *spH, rk4sPairCtx &pc, rk4s_rec &rec, rx_solvin
   if (ros) rk4sSpPairRos(spH, t0, &rec.a[(n * s) * nBase], &rec.k[(n * s + i) * nBase], rho, nBase, pc.row);
 }
 
+// ros: the frozen J of the step depends on the step-start state; its costate term (dJ/dy k_i)' rho_i from the companion
+// (the pair solve has no dJ/dy slots in the model's lhs: noJy)
+static void rk4sPairJyAt(void *spH, rk4s_rec &rec, rx_solving_options_ind *ind, int s, int nBase,
+                         size_t n, int i, const double *rho, double *yb, bool noJy) {
+  if (!noJy || spH == NULL || !rk4sSpPairOk(spH)) return;
+  rxAdjCovStepScope _cs(rec.t0[n], rec.h[n]);
+  rk4sCtxScope _cx(&rec, n, ind);
+  rk4sSpJyBar(spH, rec.t0[n], &rec.a[(n * s) * nBase], &rec.k[(n * s + i) * nBase], rho, yb);
+}
+
 // the sweep may form pairs only with a pair-capable companion and none of the unsupported window features
 static void rk4sPairArm(rk4sPairCtx &pc, void *spH, std::initializer_list<bool> plain) {
   pc.selfCover = true; pc.all = true;
@@ -10225,8 +10236,9 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   for (size_t n = 0; n < nStep; ++n) if (ftAt(n)) dde.initFt(op, ind, cSub, fxOff, fpOff, eff, Ascratch, n, &rec.a[(n*s)*nBase]);
   rk4sBlkScratch bsc;
   rk4sPairCtx pc;   // the pair row of the set that carries the pairs (set by the sweep)
-  auto pairStage = [&](size_t n, int i, const double *rho) {
+  auto pairStage = [&](size_t n, int i, const double *rho, double *yb) {
     rk4sPairStageAt(spH, pc, rec, ind, T, s, nBase, n, i, rho, true);
+    rk4sPairJyAt(spH, rec, ind, s, nBase, n, i, rho, yb, jyOff < 0);
   };
   auto postStep = [&](size_t n, std::vector<double> &lamR, std::vector<double> &muR) {
     infM.offBoundary(n, lamR.data(), muR);   // infusion and bioavailability off-boundary
@@ -10340,7 +10352,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
           for (int a = 0; a < bn; ++a) { const double v = rhs[r*bn+a]; const double *row = Jn + (size_t)(r*bn+a)*nBase; for (int j = 0; j < bn; ++j) rhs[j] += row[j]*v; }
         }
         luSolveT(Mn, bn, pn, rhs);
-        pairStage(n, i, rhs);
+        pairStage(n, i, rhs, yb);
         if (useSp) rk4sBlkApplyJ(spP, &JV[(n*s+i)*nJ], rhs, ac, ub, muR.data());
         else rk4sBlkApply(bpat, &FC[(n*s+i)*nfc], &FP[(n*s+i)*nfp], rhs, ac, ub, muR.data());
         if (ftn) for (int m = 0; m < nBase; ++m) ftr[m] += h*T.rd[i]*rhs[m];
@@ -10370,7 +10382,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
     for (int i = s-1; i >= 0; --i) {
       for (int m = 0; m < nBase; ++m) rhsbar[m] = kbar[i*nBase+m];
       luSolveT(Wn, nBase, pn, rhsbar.data());
-      pairStage(n, i, rhsbar.data());
+      pairStage(n, i, rhsbar.data(), ybar.data());
       if (ftn) for (int m = 0; m < nBase; ++m) ftr[m] += h*T.rd[i]*rhsbar[m];
       const double *fx = &FX[(n*s+i)*nfx], *fp = &FP[(n*s+i)*nfp];
       for (int j = 0; j < nBase; ++j) { double v = 0; for (int ii = 0; ii < nBase; ++ii) v += fx[ii*nBase+j]*rhsbar[ii]; ubar[j] = v; }
