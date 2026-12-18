@@ -4191,10 +4191,14 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 ## in it is pi: baseenv() also binds T, F, LETTERS, ..., and a model variable
 ## of that name is a variable, not R's TRUE/FALSE (#1692).
 .rxSEfoldValue <- function(txt) {
-  ## a constant needs a digit or `pi`; the answer depends on the text only, so
+  ## a constant needs a digit, `pi`, `Inf` or `NaN`; the answer depends on the text only, so
   ## it is looked up before anything is parsed
-  if (!grepl("[0-9]|pi", txt)) {
+  if (!grepl("[0-9]|pi|Inf|NaN", txt)) {
     return(NULL)
+  }
+  ## (an environment's names are limited to 10000 bytes)
+  if (nchar(txt, "bytes") > 1000L) {
+    return(.rxSEfoldValue1(txt))
   }
   .k <- .rxSEfoldMemo[[txt]]
   if (!is.null(.k)) {
@@ -4318,10 +4322,11 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 .rxQuoteMemo <- new.env(parent = emptyenv())
 
 .rxQuoteParse <- function(txt) {
-  .ret <- .rxQuoteMemo[[txt]]
+  .key <- digest::digest(txt)
+  .ret <- .rxQuoteMemo[[.key]]
   if (is.null(.ret)) {
     .ret <- list(eval(parse(text = paste0("quote(", txt, ")"))))
-    .rxQuoteMemo[[txt]] <- .ret
+    .rxQuoteMemo[[.key]] <- .ret
   }
   .ret[[1L]]
 }
@@ -4332,7 +4337,7 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 
 .rxFromSEleaf <- function(x) {
   .k <- as.character(x)
-  if (length(.k) == 1L && !is.na(.k) && nzchar(.k)) {
+  if (length(.k) == 1L && !is.na(.k) && nzchar(.k) && nchar(.k, "bytes") < 1000L) {
     .m <- .rxSEleafMemo[[.k]]
     if (is.null(.m)) {
       .m <- .rxFromSEleaf1(x)
