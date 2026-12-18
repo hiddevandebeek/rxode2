@@ -387,60 +387,6 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   R.kEnd.push_back(k0 + nb + lsMeta);
 }
 
-// ---- stability of the transpose -------------------------------------------------
-// The transpose of a step has the spectrum of the step.  An Adams step on a fast state
-// below atol (h J_ii ~ -10) passes LSODA's error and stiffness tests, whose weighted
-// norms ignore that state, while it is an unstable map on it; over many such steps the
-// exact transpose amplifies that mode without bound and the sensitivities are far from
-// the solution's (forward sensitivities, finite differences).  Per diagonal entry of J
-// (a decoupled mode, invariant under the scaling of the states), a step with h J_ii
-// below the real stability limit of its method and order adds the log of its scalar
-// step's spectral radius to the mode's growth.  Such a step is transposed as executed
-// (see lsMode below): liblsoda's own steps are reversed, no other solver is substituted.
-//
-// The scalar Nordsieck step at x = h lambda (order q, el[1..q+1]): PREDICT (Pascal),
-// the converged corrector acor = (x zp0 - zp1) / (1 - x el1), rows += el acor; its
-// spectral radius from its 2^nSq-th power (normalised squarings).
-static double lsAdjStepRho(int q, const double *el, double x, int nSq) {
-  const int n = q + 1;
-  double P[14 * 14] = {0.0}, C[14 * 14], M[14 * 14];
-  for (int j = 0; j < n; ++j) { P[j] = 1.0; for (int i = 1; i <= j; ++i) P[i * n + j] = P[i * n + j - 1] + P[(i - 1) * n + j - 1]; }
-  const double d = 1.0 - x * el[1], g0 = x / d, g1 = -1.0 / d;
-  for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) C[i * n + j] = P[i * n + j] + el[i + 1] * (g0 * P[j] + g1 * P[n + j]);
-  double lg = 0.0;
-  for (int s = 0; s <= nSq; ++s) {
-    double mx = 0.0;
-    for (int k = 0; k < n * n; ++k) mx = std::max(mx, fabs(C[k]));
-    if (mx == 0.0) return 0.0;
-    for (int k = 0; k < n * n; ++k) C[k] /= mx;
-    lg += log(mx) / ldexp(1.0, s);
-    if (s == nSq) break;
-    for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) { double a = 0.0; for (int k = 0; k < n; ++k) a += C[i * n + k] * C[k * n + j]; M[i * n + j] = a; }
-    std::copy(M, M + n * n, C);
-  }
-  return exp(lg);
-}
-// The real stability limit a of a method and order (stable for -a < x <= 0; infinity
-// when stable on the whole negative axis, as BDF and Adams orders 1-2), once per thread
-// per (order, el1), i.e. per LSODA method and order.
-struct lsAdjLimCache { struct Lim { int q; double el1, a; } c[32]; int n = 0; };
-static double lsAdjStabLimit(int q, const double *el, lsAdjLimCache &lc) {
-  for (int i = 0; i < lc.n; ++i) if (lc.c[i].q == q && lc.c[i].el1 == el[1]) return lc.c[i].a;
-  const double rhoMax = 1.0 + 1e-3;
-  double a = R_PosInf, xs = 0.0;
-  for (double x = -1e-2; x > -1e8; x *= 1.5) {
-    if (lsAdjStepRho(q, el, x, 16) <= rhoMax) { xs = x; continue; }
-    double xu = x;   // bisect between the last stable and the first unstable point
-    for (int it = 0; it < 40; ++it) { double m = 0.5 * (xs + xu); if (lsAdjStepRho(q, el, m, 16) <= rhoMax) xs = m; else xu = m; }
-    a = -xs;
-    break;
-  }
-  if (lc.n < 32) lc.c[lc.n++] = {q, el[1], a};
-  return a;
-}
-static lsAdjLimCache &lsAdjLimTls() { static thread_local lsAdjLimCache lc; return lc; }
-static double lsAdjStabLimit(int q, const double *el) { return lsAdjStabLimit(q, el, lsAdjLimTls()); }
-
 // ---- self-check report (RX_LSADJ_SELFCHECK) -------------------------------------
 // R's API is not thread safe, so a subject solved on a worker thread keeps its report
 // lines here (under a critical section) and the main thread prints them after the solve.
@@ -1347,15 +1293,6 @@ struct lsAdjX {
   }
 };
 
-// the sweep marks the steps it transposed as executed; the self-check replays the same map
-static bool lsMarkExec(std::vector<char> &v, size_t n, size_t i, bool ex) {
-  if (v.size() != n) v.assign(n, 0);
-  v[i] = ex;
-  return ex;
-}
-static bool lsExecAt(int mode, const std::vector<char> &v, size_t i) {
-  return mode == 2 || (mode == 0 && i < v.size() && v[i]);
-}
 // the companion's J entries replaced by the ones of P as liblsoda formed it (S = -hl0 J_fd)
 static void lsAdjJFromS(const lsAdjSp &sp, const lsAdjP &Ps, int nBase, std::vector<double> &Jv) {
   for (int i = 0; i < sp.nB; ++i)
@@ -1612,7 +1549,6 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // this subject's outcome of the check (rxode2AdjCheckStat) is of this solve: a subject that returns early below, or needs
   // no check, must not keep the status an earlier solve left (the K-set driver is cleared only when it is set)
   if (lsSeeded) rxAdjChkStatPut(cSub, 0);
-  const char *lsDbg = getenv("RX_LSADJ_SELFCHECK");   // debugging; "converged" / "executed" force one transpose form
   T.passes = true;   // every solve keeps its executed passes: a step the rule flags is transposed from them
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged compartment-off record)
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0; T.preT.clear(); T.preI.clear(); T.preY.clear();
@@ -2032,20 +1968,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   piv.assign(nBase, 0);
   double *lhs = ind->lhs;
 
-  // The transpose of a recorded step.  A seeded solve: the implicit-function form (I - h el1 J(y_accepted))^-T, the
-  // transpose of the step's formula at its accepted state, except for a step on which liblsoda's corrector was
-  // "converged" only in a norm that ignores an unresolved fast mode: (i) the step lies past the real stability limit
-  // of its formula for some state c (h J_cc < -lsAdjStabLimit), or (ii) it is Adams-labelled with h J_cc < -5 and the
-  // formula's converged scalar step keeps that mode (spectral radius above 1/2; BDF damps it).  Such a step is
-  // transposed as executed, corrector pass by pass.  The solver the user chose is the one reversed: no other solver
-  // is substituted.  A subject whose reversal still cannot be trusted is flagged by the check (ok = 0).
-  // The per-observation (not seeded) interface follows the same rule.
-  // RX_LSADJ_SELFCHECK (debugging): prints the replay of the transposed map against the recorded solve;
-  // "converged" / "executed" force the implicit-function form / the executed passes on every step.
-  const bool lsDbgConv = lsDbg != NULL && !strcmp(lsDbg, "converged");
-  const int lsMode = lsDbg != NULL && !strcmp(lsDbg, "executed") ? 2 : (lsDbgConv ? 1 : 0);
-  const bool lsConv = lsMode != 2;
-  const double lsP0 = 5.0, lsP1 = 0.5;
+  // The transpose of a recorded step: always the step as liblsoda executed it, corrector pass by pass (functional
+  // iteration a_k = el1 h J(y_k)^T r, chord r = P^-T a through the recorded P).  The solver the user chose is the one
+  // reversed: no other solver is substituted and no step is transposed in another form.  A subject whose reversal
+  // cannot be trusted (a step with h J_cc below the gate) is flagged by the check (ok = 0).
+  // RX_LSADJ_SELFCHECK (debugging): prints the replay of the transposed map against the recorded solve.
   lsAdjSp sp;   // the small-block transpose when a Jacobian companion is registered, otherwise the dense one
   sp.init(ind, cSub, nBase, np, eff);
   if (fxOff < 0 && (!sp.on || (_lsSsKind != 0 && !virt && np > 0))) {   // no dense J lhs: the companion gives J; the steady-state parameter terms need the lhs
@@ -2311,13 +2238,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   rk4sPairCtx lsPc; lsPc.done = pr.on; lsPc.all = pr.on || pr.gOn;
   std::vector<double *> prK;           // the sets' pair rows of the pass (empty: none)
   bool prBad = false;
-  std::vector<int> lsUns;
-  std::vector<char> lsStepExec;   // the steps the sweep transposed as executed (the self-check replays the same map)
   double lsXexMin = 0.0;   // the most negative h J_cc over the steps transposed as executed (the check's gate)
   bool spBad = false;   // a singular block: the subject's gradients are NA
-  // the rule: is the prepared step transposed as executed
-  auto ruleExec = [&](long) -> bool { return lsMode == 0 && !lsUns.empty(); };
-  long nExec = 0;   // steps transposed as executed under the rule
+  long nExec = 0;   // steps transposed
   // bracketing step in segment seg for time t: first step with tn >= t (clamp).
   auto bracketStep = [&](int seg, double t) -> size_t {
     size_t b = LSg[seg].stepBegin, e = LSg[seg].stepEnd, S = b;
@@ -3751,7 +3674,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       const int m = P1.m, T = P1.T;
       // 3. the sweep
       const size_t nRow = (size_t)maxRows + 2;
-      std::vector<double> cA(nRow * (size_t)T, 0.0), aC(T, 0.0), W(T, 0.0), carry(T, 0.0), exR, exG, exWs, JvP, MiP;
+      std::vector<double> cA(nRow * (size_t)T, 0.0), aC(T, 0.0), carry(T, 0.0), exR, exG, exWs, JvP, MiP;
       int curPx = -1;
       auto seedAt = [&](size_t S, double t, const double *sv) {
         const int nqSeed = LSs[S].nqNext; const double sS = (t - LSs.tn(S)) / LSs.hNext(S);
@@ -3768,32 +3691,19 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         if (op->adjDrateOff >= 0 && !Sw.infDurMult.empty()) for (int c = 0; c < nBase; ++c) addC(P1, wv, c, &lhs[op->adjDrateOff], h * Sw.infDurMult[c], muK);
         if (op->adjDfOff >= 0 && !Sw.infDfMult.empty()) for (int c = 0; c < nBase; ++c) addC(P1, wv, c, &lhs[op->adjDfOff], h * Sw.infDfMult[c], muK);
       };
-      lsAdjLimCache &limCache = lsAdjLimTls();   // the thread's stability limits per (order, el1), looked up once per sweep
       auto xStep = [&](size_t ns) {
         const lsAdjStep &st = LSs[ns];
-        const double h = st.h, hl = st.h * st.el[1], el1 = st.el[1];
+        const double h = st.h, el1 = st.el[1];
         const lsAdjSeg &Sw = LSg[st.seg];
         const bool inf = (op->adjDrateOff >= 0 && !Sw.infDurMult.empty()) || (op->adjDfOff >= 0 && !Sw.infDfMult.empty());
         evalD(st.tn, st.y, inf);
         const double *Jv = sp.J();
-        lsUns.clear();
-        const double aLim = lsAdjStabLimit(st.nq, st.el, limCache);
-        for (int i = 0; i < n; ++i) {
-          if (xk.dk[i] < 0) continue;
-          const double x = h * Jv[xk.dk[i]];
-          if (x < -aLim) lsUns.push_back(i);   // (aLim = +Inf: never)
-          else if (lsMode == 0 && st.meth == 1 && x < -lsP0 && lsAdjStepRho(st.nq, st.el, x, 10) > lsP1) lsUns.push_back(i);
-        }
-        double *c0 = cA.data(), *a = aC.data(), *w = W.data();
+        double *c0 = cA.data(), *a = aC.data();
         double *__restrict__ p1 = c0 + (size_t)T, *__restrict__ p2 = c0 + (size_t)2 * T;
-        if (lsMarkExec(lsStepExec, LSs.size(), ns, lsMode == 2 || ruleExec((long)ns))) {
+        {
           // The step as liblsoda executed it (on the vectors): the corrector passes in reverse, one companion
           // call per recorded pass; functional iteration a_k = el1 h J(y_k)^T r, chord r = P^-T a through liblsoda's
           // own P (its Jacobian entries kept in JvP)
-          if (lsMode != 2) {   // (the debugging switch that executes every step does not arm the check)
-            ++nExec;
-            for (int i = 0; i < n; ++i) if (xk.dk[i] >= 0) lsXexMin = std::min(lsXexMin, h * Jv[xk.dk[i]]);
-          }
           if ((int)exR.size() < T) { rxMemAssign(adjointSweep, exR, T, 0.0); rxMemAssign(adjointSweep, exG, T, 0.0); rxMemAssign(adjointSweep, exWs, T, 0.0); }
           lsAdjRowsIn(st, c0, T, a);
           for (int c = 0; c < T; ++c) exWs[c] = 0.0;
@@ -3821,19 +3731,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (inf) infX(Sw, h, exWs.data());
           if (prOn) pairF(P1, exWs.data(), h, st.seg);
           lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs.hNext(ns - 1), c0, T);
-          return;
         }
-        if (!xk.factor(Jv, hl)) spBad = true;
-        lsAdjRowsIn(st, c0, T, a);
-        solveX(P1, xk.Mi.data(), hl, Jv, a, w);
-        { const double r1 = 1.0 / el1;
-          #pragma omp simd
-          for (int c = 0; c < T; ++c) { p1[c] += (w[c] - a[c]) * r1; p2[c] -= w[c]; } }
-        quadX(P1, h, w, Jv, muK);
-        if (prOn) { pr.setW(st.y); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
-        if (inf) infX(Sw, h, w);
-        if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y, w, h);
-        lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs.hNext(ns - 1), c0, T);
       };
       // a segment's head (on the vectors): the costate of its start state into carry, the start's quadrature
       // and the terms of the events there; at the window start the steady-state or initial-condition term
@@ -4142,28 +4040,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           for (int c = 0; c < nBase; ++c) yhP[SX(i1, c)] += yhP[SX(i1 + 1, c)];
           for (int c = 0; c < nBase; ++c) for (int p = 0; p < np; ++p) YHS[IDX(i1, c, p)] += YHS[IDX(i1 + 1, c, p)];
         }
-        for (int a = 0; a < nBase; ++a) for (int b = 0; b < nBase; ++b) P2[(size_t)a*nBase+b] = (a==b?1.0:0.0) - h*el1*fx[a*nBase+b];
-        luFactor(P2.data(), nBase, piv.data());
-        // CORRECT primal
-        for (int c = 0; c < nBase; ++c) acor[c] = 0.0;
-        for (int it = 0; it < 6; ++it) {
-          for (int c = 0; c < nBase; ++c) yPred[c] = yhP[SX(1, c)] + el1 * acor[c];
-          for (int c = 0; c < eff; ++c) Aw[c] = 0.0;
-          for (int c = 0; c < nBase; ++c) Aw[c] = yPred[c];
-          dydt(neqP, st.tn, Aw.data(), fEval.data());
-          std::vector<double> del(nBase);
-          for (int c = 0; c < nBase; ++c) del[c] = h * fEval[c] - (yhP[SX(2, c)] + acor[c]);
-          luSolve(P2.data(), nBase, piv.data(), del.data());
-          double nd = 0; for (int c = 0; c < nBase; ++c) { acor[c] += del[c]; nd = std::max(nd, fabs(del[c])); }
-          if (nd < 1e-14) break;
-        }
-        // CORRECT sensitivity
-        for (int p = 0; p < np; ++p) for (int a = 0; a < nBase; ++a) {
-          double jr = 0; for (int b = 0; b < nBase; ++b) jr += fx[a*nBase+b]*YHS[IDX(1,b,p)];
-          rhs[(size_t)a*np+p] = h*jr - YHS[IDX(2,a,p)] + h*fp[a*np+p];
-        }
-        for (int p = 0; p < np; ++p) { std::vector<double> col(nBase); for (int a=0;a<nBase;++a) col[a]=rhs[(size_t)a*np+p]; luSolve(P2.data(), nBase, piv.data(), col.data()); for (int a=0;a<nBase;++a) dac[(size_t)a*np+p]=col[a]; }
-        if (lsExecAt(lsMode, lsStepExec, n)) {   // (the step as the sweep transposed it)
+        {   // the step as the sweep transposed it
           // the corrector as executed: primal and tangent pass by pass (the recorded number of passes; the chord
           // passes through liblsoda's own P)
           if (st.chord) {
