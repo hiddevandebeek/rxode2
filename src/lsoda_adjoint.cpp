@@ -207,6 +207,17 @@ static bool lsKeepSimpleEvents(const rx_solving_options *op, rx_solving_options_
   }
   return true;
 }
+// no steady-state dose (a record of the objective's solve holds one forward timeline; an ss solve iterates a cycle)
+bool rxStepRecNoSs(const rx_solving_options *op, rx_solving_options_ind *ind) {
+  (void)op;
+  for (int i = 0; i < ind->n_all_times; ++i) {
+    int ev = getEvid(ind, ind->ix[i]);
+    if (!isDose(ev)) continue;
+    int _wh, _cmt, _wh100, _whI, _wh0; getWh(ev, &_wh, &_cmt, &_wh100, &_whI, &_wh0);
+    if (_wh0 > EVID0_REGULAR || _wh100 != 0) return false;
+  }
+  return true;
+}
 static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *ind) {
   return _lsSsAll.empty() && _lsSsKind == 0 && lsKeepSimpleEvents(op, ind);
 }

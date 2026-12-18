@@ -67,13 +67,17 @@ void rxStepRecAccept(void *h, double t, double dt) {
   r->jc += r->tj; r->kc += r->tk; r->tj = r->tk = 0;
   r->t0.push_back(t); r->h.push_back(dt);
 }
-void rxStepRecSegBegin(void *h, double x0) { rxStepRec *r = (rxStepRec *)h; r->sx0 = x0; r->sn0 = r->nStep(); }
+void rxStepRecSegBegin(void *h, double x0, const double *y) {
+  rxStepRec *r = (rxStepRec *)h; r->sx0 = x0; r->sn0 = r->nStep();
+  r->sy0.assign(y, y + r->nq);
+}
 void rxStepRecSegEnd(void *h, double x1, const double *y, int n, int ok) {
   rxStepRec *r = (rxStepRec *)h;
   if (!ok || (r->ny != 0 && r->ny != n)) { r->bad = true; return; }
   r->ny = n;
   r->seg.push_back({r->sx0, x1, r->sn0, r->nStep()});
   r->yEnd.insert(r->yEnd.end(), y, y + n);
+  r->yStart.insert(r->yStart.end(), r->sy0.begin(), r->sy0.end());
 }
 // the subject's solve is over: its record stays on the thread (a failed or empty one is dropped)
 void rxStepRecEnd(int sub, int ok) {

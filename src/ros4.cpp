@@ -40,7 +40,7 @@ struct ros4Rec {
     if (h == NULL) return;
     rxStepRecAccept(h, t, dt);
   }
-  void begin(double x0) const { if (h != NULL) rxStepRecSegBegin(h, x0); }
+  void begin(double x0, const double *y) const { if (h != NULL) rxStepRecSegBegin(h, x0, y); }
   void end(double x1, const double *y, int n, bool ok) const { if (h != NULL) rxStepRecSegEnd(h, x1, y, n, ok); }
 };
 extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
@@ -123,7 +123,7 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
                   sys.second.nonAuto = implicit_nonautonomous(ind, op, xp, ind->extraDoseNewXout);
                   try {
                       std::copy(yp, yp + neqOde, state.begin());
-                      srec.begin(xp);
+                      srec.begin(xp, yp);
                       rxIntegrateAdaptive(
 
                           stepper, sys, state, xp, ind->extraDoseNewXout, dt, error_checker(ind, ind->rc, op->mxstep),
@@ -193,7 +193,7 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
 
                   } else {
                       std::copy(yp, yp + neqOde, state.begin());
-                      srec.begin(xp);
+                      srec.begin(xp, yp);
                       rxIntegrateAdaptive(
 
                           stepper, sys, state, xp, xout, dt, error_checker(ind, ind->rc, op->mxstep), srec);
@@ -305,7 +305,7 @@ extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, 
       const ros4Rec srec(rxStepRecHandle());
       try {
           std::copy(yp, yp + neqOde, state.begin());
-          srec.begin(*xp);
+          srec.begin(*xp, yp);
           rxIntegrateAdaptive(stepper, sys, state, *xp, xout, dt, error_checker(ind, ind->rc, op->mxstep), srec);
           srec.end(xout, &state[0], neqOde, !ind->err);
           if (!ind->err) std::copy(state.begin(), state.end(), yp);

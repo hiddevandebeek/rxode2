@@ -24,11 +24,12 @@ struct rxStepRec {
   size_t jc = 0, kc = 0, tj = 0, tk = 0;  // accepted J and k values; the open trial's
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
-  std::vector<double> t0, h, a, J, k, yEnd;
+  std::vector<double> t0, h, a, J, k, yEnd, yStart;   // yStart: the first nq states of each segment
+  std::vector<double> sy0;                            // ... the open segment's
   std::vector<rxStepSeg> seg;
   void clear() {
     ac = sn0 = jc = kc = tj = tk = 0; sx0 = 0.0;
-    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); seg.clear();
+    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); yStart.clear(); sy0.clear(); seg.clear();
     bad = false;
   }
   size_t nStep() const { return h.size(); }
@@ -38,23 +39,32 @@ struct rxStepRec {
 };
 // Replay of a kept record into the backward driver's own record (dst: s, nq, t0, h, a, J, k), a segment per solver call
 struct rxStepReplay {
-  const rxStepRec *R = nullptr; size_t seg = 0; bool failed = false;
-  // the next segment must be [xp, xout] and ny states wide; its steps and end state go to dst / y
-  template <class D> bool take(D &dst, double xp, double xout, double *y, int ny) {
+  const rxStepRec *R = nullptr; size_t seg = 0, miss = 0; bool failed = false;
+  // the next segment of the record that is [xp, xout], ny states wide and starts from the very state ys holds (bit
+  // for bit; y is the state to move on to the end) is taken: its steps and end state go to dst / y.  A call the record has no such segment for (a solve the
+  // objective did not make the same way: a steady-state iteration, say) is a miss: the caller solves it, and the
+  // replay goes on from the segment it had reached.
+  template <class D> bool take(D &dst, double xp, double xout, double *y, int ny, const double *ys) {
     if (R == nullptr || failed) return false;
-    if (seg >= R->seg.size() || R->seg[seg].x0 != xp || R->seg[seg].x1 != xout || R->ny != ny || R->s != dst.s ||
-        R->nq != dst.nq) { failed = true; return false; }
-    const rxStepSeg &g = R->seg[seg];
+    if (R->ny != ny || R->s != dst.s || R->nq != dst.nq) { failed = true; return false; }
+    size_t j = seg;
+    for (; j < R->seg.size(); ++j)
+      if (R->seg[j].x0 == xp && R->seg[j].x1 == xout &&
+          std::memcmp(R->yStart.data() + j * (size_t)R->nq, ys, (size_t)R->nq * sizeof(double)) == 0) break;
+    if (j == R->seg.size()) { ++miss; return false; }
+    const rxStepSeg &g = R->seg[j];
     const size_t sq = (size_t)R->s * R->nq, qq = (size_t)R->nq * R->nq;
     dst.t0.insert(dst.t0.end(), R->t0.begin() + g.n0, R->t0.begin() + g.n1);
     dst.h.insert(dst.h.end(), R->h.begin() + g.n0, R->h.begin() + g.n1);
     dst.a.insert(dst.a.end(), R->a.begin() + g.n0 * sq, R->a.begin() + g.n1 * sq);
     if (!R->J.empty()) dst.J.insert(dst.J.end(), R->J.begin() + g.n0 * qq, R->J.begin() + g.n1 * qq);
     if (!R->k.empty()) dst.k.insert(dst.k.end(), R->k.begin() + g.n0 * sq, R->k.begin() + g.n1 * sq);
-    std::memcpy(y, R->yEnd.data() + seg * (size_t)ny, (size_t)ny * sizeof(double));
-    ++seg; return true;
+    std::memcpy(y, R->yEnd.data() + j * (size_t)ny, (size_t)ny * sizeof(double));
+    seg = j + 1; ++taken; return true;
   }
-  bool complete() const { return R != nullptr && !failed && seg == R->seg.size(); }
+  size_t taken = 0;
+  // the subject's reversal took its steps from the record (every call that asked found its segment)
+  bool complete() const { return R != nullptr && !failed && miss == 0 && taken > 0; }
 };
 // the subject's kept record (est's inner solve wrote it, the gradient's solve replays it): null when none may be used
 const rxStepRec *rxStepKeepGet(int sub);
@@ -68,7 +78,7 @@ void *rxStepRecHandle(void);
 double *rxStepRecTrial(void *h, int *nq);
 void rxStepRecTrialJK(void *h, size_t nJ, size_t nk, double **J, double **k);
 void rxStepRecAccept(void *h, double t, double dt);
-void rxStepRecSegBegin(void *h, double x0);
+void rxStepRecSegBegin(void *h, double x0, const double *y);
 void rxStepRecSegEnd(void *h, double x1, const double *y, int n, int ok);
 void rxStepRecEnd(int sub, int ok);
 int rxStepRecWant(void);                  /* est asked this thread's solve to keep its record: base states, else 0 */

@@ -8562,7 +8562,7 @@ static inline bool rks_replay_take(rxStepReplay &rp, const rksTableau &T, rx_sol
   std::vector<double> y0; if (T.implicitRK) y0.assign(ys, ys + nAll);
   struct { int s, nq; std::vector<double> &t0, &h, &a, &J, &k; } dst = {
     T.s, nRec, rec->t0, rec->h, rec->a, rec->J, rec->k};
-  if (!rp.take(dst, xp, xout, yp, nAll)) return false;
+  if (!rp.take(dst, xp, xout, yp, nAll, ys)) return false;
   for (size_t k = n0; T.implicitRK && k < rec->nStep(); ++k) {
     if (k > n0) std::copy_n(&rec->a[((k - 1) * T.s + T.s - 1) * nRec], nRec, y0.begin());
     radau_push_fx0(neq[1], rec->t0[k], y0.data(), op->adjFxOff, op->adjNbase, ind, rec);

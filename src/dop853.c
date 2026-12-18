@@ -228,9 +228,9 @@ static inline double *dopRecTrial(void *rec, int *nq)
 {
   return rec ? rxStepRecTrial (rec, nq) : NULL;
 }
-static inline void dopRecSegBegin(void *rec, double x)
+static inline void dopRecSegBegin(void *rec, double x, const double *y)
 {
-  if (rec) rxStepRecSegBegin (rec, x);
+  if (rec) rxStepRecSegBegin (rec, x, y);
 }
 static inline void dopRecSegEnd(void *rec, double x, const double *y, int n, int ok)
 {
@@ -971,7 +971,7 @@ int dop853Next
   else
     {
       void *rec = rxStepRecHandle ();
-      dopRecSegBegin (rec, x);
+      dopRecSegBegin (rec, x, y);
       idid = dopcor (&ctx, nptr, fcn, x, y, xend, hmax, h, rtoler, atoler, itoler, fileout,
                      solout, iout, nmax, uround, meth, nstiff, safe, beta, fac1, fac2, icont,
                      stiffState);

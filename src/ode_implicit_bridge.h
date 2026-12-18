@@ -152,14 +152,14 @@ static inline void implicit_rec_close(int solveid, const rx_solving_options_ind 
 }
 // one call of the solver over [xp, xp + tint] is one segment of the record
 template <class OdeSolver>
-static inline void *implicit_rec_begin(RxImplicit<OdeSolver> &solver, double xp, double tint) {
+static inline void *implicit_rec_begin(RxImplicit<OdeSolver> &solver, double xp, double tint, const double *yp) {
     void *rec = nullptr;
     if constexpr (std::is_same<OdeSolver, ode::OdeRadauIIA5>::value) {
         rec = tint > 0.0 ? rxStepRecHandle() : nullptr;
         if (rec == nullptr) return nullptr;
         int nq = 0;
         rxStepRecTrial(rec, &nq);
-        rxStepRecSegBegin(rec, xp);
+        rxStepRecSegBegin(rec, xp, yp);
         solver.set_record(rec, (unsigned long)nq);
     }
     return rec;
@@ -185,7 +185,7 @@ static inline void implicit_do_steps(rx_solving_options_ind *ind, rx_solving_opt
 
     RxImplicit<OdeSolver> solver(c_dydt, c_jac, neq, neqOde, ind, yp, (long unsigned)op->mxstep);
     solver.set_quiet(true);
-    void *rec = implicit_rec_begin<OdeSolver>(solver, xp, tint);
+    void *rec = implicit_rec_begin<OdeSolver>(solver, xp, tint, yp);
     solver.set_t(xp);
     solver.prime_dt(std::fabs(dt));
     solver.set_abstol(ind->atol2 != NULL ? ind->atol2[0] : op->ATOL);
