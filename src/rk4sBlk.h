@@ -255,12 +255,15 @@ static inline int rk4sLaneClass(int n, int r, int k, const double *v, std::vecto
   double vmax = 0.0;
   for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
   for (int q = 0; q < (int)w.clsSet.size() && !ex; ++q) {
-    if (w.clsEx[q]) continue;
+    if (w.clsEx[q] || !(w.clsNorm[q] > 0.0)) continue;   // (a zero or underflowed reference norm gives no factor)
     const double *ref = lamS[w.clsSet[q]]->data() + (size_t)w.clsBlk[q] * n;
     double d = 0.0, dev = 0.0;
     for (int j = 0; j < n; ++j) d += v[j] * ref[j];
     const double cq = d / w.clsNorm[q];
-    for (int j = 0; j < n; ++j) dev = std::max(dev, std::fabs(v[j] - cq * ref[j]));
+    for (int j = 0; j < n; ++j) {   // (a NaN stays in dev)
+      const double e = std::fabs(v[j] - cq * ref[j]);
+      if (!(e <= dev)) dev = e;
+    }
     if (dev <= rk4sLaneTol * vmax) { c = cq; return q; }
   }
   double d = 0.0;

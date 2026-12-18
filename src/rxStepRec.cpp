@@ -14,6 +14,7 @@ static std::vector<rxStepKeepSlot> rxKeepSlots;
 struct rxStepThread { rxStepRec cur, pend; int pendSub = -1; unsigned long pendSeq = 0; bool on = false; };
 static std::vector<rxStepThread *> rxThreads;
 static std::mutex rxThreadsMu;
+static std::mutex rxSlotMu;   // the compare + swap of a slot (two threads can hold a record of the same subject)
 static std::atomic<unsigned long> rxSeq(0);
 static thread_local rxStepThread *rxTh = NULL;
 static thread_local bool rxRecStash = false;
@@ -30,11 +31,15 @@ static rxStepThread *rxThread() {
 static void rxPendToSlot(rxStepThread *t) {
   if (t->pendSub >= 0 && t->pendSub < (int)rxKeepSlots.size()) {
     rxStepKeepSlot &K = rxKeepSlots[(size_t)t->pendSub];
+    std::lock_guard<std::mutex> lk(rxSlotMu);
     if (!K.valid || K.seq < t->pendSeq) { std::swap(K.rec, t->pend); K.valid = true; K.seq = t->pendSeq; }
   }
   t->pendSub = -1;
 }
-static void rxFlushAll() { for (rxStepThread *t : rxThreads) rxPendToSlot(t); }
+static void rxFlushAll() {
+  std::lock_guard<std::mutex> lk(rxThreadsMu);
+  for (rxStepThread *t : rxThreads) rxPendToSlot(t);
+}
 
 extern "C" {
 int rxStepRecWant(void) { return rxRecStash ? rxRecNq : 0; }

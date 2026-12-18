@@ -1602,7 +1602,8 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
     rxStepRecEnd(cSub, 1);
     return true;
   }
-  rxStepRecEnd(-1, 1);
+  if (bad && stash) rxStepRecEnd(cSub, 0);   // (failed inner solve: drop the subject's older pending record)
+  else rxStepRecEnd(-1, 1);
   std::swap(T.own, R); T.R = &T.own;   // (the sweep's own record: an ss period's solve opens the shared one)
   return bad || stash;
 }

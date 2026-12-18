@@ -744,7 +744,10 @@ static inline bool luFactor(double *W, int n, int *piv) {
       int p = k; double mx = fabs(ck[k]);
       for (int i = k + 1; i < n; ++i) { const double v = fabs(ck[i]); if (v > mx) { mx = v; p = i; } }
       piv[k] = p + 1;
-      if (!(mx > 0.0)) return false;
+      if (!(mx > 0.0)) {   // singular: identity pivots keep a stray luSolve in bounds
+        for (int i = k + 1; i < n; ++i) piv[i] = i + 1;
+        return false;
+      }
       if (p != k) for (int j = 0; j < n; ++j) { double *cj = W + (size_t)j * n; const double t = cj[k]; cj[k] = cj[p]; cj[p] = t; }
       const double inv = 1.0 / ck[k];
       for (int i = k + 1; i < n; ++i) ck[i] *= inv;
@@ -756,6 +759,12 @@ static inline bool luFactor(double *W, int n, int *piv) {
     return true;
   }
   int info = 0; F77_CALL(dgetrf)(&n, &n, W, &n, piv, &info); return info == 0;
+}
+// factor, and on a singular matrix flag the solve as failed (the existing -2019 path)
+static inline bool luFactorOrFail(double *W, int n, int *piv, rx_solving_options_ind *ind) {
+  if (luFactor(W, n, piv)) return true;
+  rxSolverFail(ind); if (ind->rc[0]==0) ind->rc[0] = -2019;
+  return false;
 }
 static inline void luSolve(const double *W, int n, const int *piv, double *b) {  // W x = b
   if (n <= 32 && rk4sCtlOn) {   // (W's column-major view is W^T = P^T L U: U^T y = b, L^T z = y, undo the swaps)
@@ -9551,14 +9560,14 @@ struct rk4sSsIc {
         double invhg = 1.0/(h*Tss.gamma); const double *Jn = &R->J[n*nfx];
         double *Wn = &P.Wf[n*nfx]; int *pn = &P.pivf[n*nBase];
         for (int i = 0; i < nBase; ++i) for (int j = 0; j < nBase; ++j) Wn[i*nBase+j] = (i==j?invhg:0.0) - Jn[i*nBase+j];
-        luFactor(Wn, nBase, pn);
+        if (!luFactorOrFail(Wn, nBase, pn, ind)) return;
       } else if (P.implicitRK) {
         int sn = sN*nBase; double *Mn = &P.Mf[n*(size_t)sn*sn]; int *mp = &P.Mpiv[n*sn];
         for (int i = 0; i < sN; ++i) { const double *Ji = &P.FX[(n*sN+i)*nfx];
           for (int j = 0; j < sN; ++j) { double aij = Tss.A[i*sN+j];
             for (int a = 0; a < nBase; ++a) for (int b = 0; b < nBase; ++b)
               Mn[(i*nBase+a)*sn + (j*nBase+b)] = ((i==j && a==b)?1.0:0.0) - h*aij*Ji[a*nBase+b]; } }
-        luFactor(Mn, sn, mp);
+        if (!luFactorOrFail(Mn, sn, mp, ind)) return;
       }
     }
   }
@@ -10131,7 +10140,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
       double h = rec.h[n], invhg = 1.0/(h*T.gamma); const double *Jn = &rec.J[n*nfx];
       double *Wn = &Wf[n*nfx]; int *pn = &pivf[n*nBase];
       for (int i = 0; i < nBase; ++i) for (int j = 0; j < nBase; ++j) Wn[i*nBase+j] = (i==j?invhg:0.0) - Jn[i*nBase+j];
-      luFactor(Wn, nBase, pn);
+      if (!luFactorOrFail(Wn, nBase, pn, ind)) return;
       rxAdjCovStepScope _cs(rec.t0[n], h);
       for (int i = 0; i < s; ++i) {
         rk4s_eval_jac(cSub, rec.t0[n] + T.c[i]*h, &rec.a[(n*s+i)*nBase], nBase, np, fxOff, fpOff,
@@ -10472,7 +10481,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
           for (int a = 0; a < n; ++a) for (int b = 0; b < n; ++b)
             Mn[(i*n+a)*sn + (j*n+b)] = ((i==j && a==b) ? 1.0 : 0.0) - h*aij*Ji[a*n+b];
         } }
-      luFactor(Mn, sn, &pivf[nn*sn]);
+      if (!luFactorOrFail(Mn, sn, &pivf[nn*sn], ind)) return;
     }
   }
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -10623,7 +10632,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
       double invhg = 1.0/(P.h*Tm.gamma); const double *Jn = &rec.J[rec.JOff[nn]];
       P.Wlu.resize(nfx); P.piv.resize(n);
       for (int a = 0; a < n; ++a) for (int b = 0; b < n; ++b) P.Wlu[a*n+b] = (a==b?invhg:0.0) - Jn[a*n+b];
-      luFactor(P.Wlu.data(), n, P.piv.data());
+      if (!luFactorOrFail(P.Wlu.data(), n, P.piv.data(), ind)) return;
       P.kf.assign(&rec.k[rec.kOff[nn]], &rec.k[rec.kOff[nn]] + (size_t)s*n);
     }
   }
