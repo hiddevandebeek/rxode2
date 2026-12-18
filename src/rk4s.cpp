@@ -8574,7 +8574,8 @@ static inline bool rks_replay_take(rxStepReplay &rp, const rksTableau &T, rx_sol
   return true;
 }
 
-extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, double xout, double *dt0, int *istate,
+extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, double xout, double *dt0,
+                               double hmax, int *istate,
                                rx_solving_options *op, rx_solving_options_ind *ind);
 extern "C" void radauiia5_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate,
                                        rx_solving_options *op, rx_solving_options_ind *ind);
@@ -8587,7 +8588,7 @@ static inline bool rks_plain_solve(const rksTableau &T, rx_solving_options_ind *
   if (rk4sKeep != NULL) rk4sKeep->scalarTol = T.keptRec == 2;
   if (T.keptRec == 2) {
     double dt0 = rk4sKeep != NULL ? rk4sKeep->first(0.0, op, ind, neq, nAll, dydt, xp, yp) : 0.0;
-    rxRos4Interval(neq, dydt, yp, &xp, xout, &dt0, &istate, op, ind);
+    rxRos4Interval(neq, dydt, yp, &xp, xout, &dt0, ind->HMAX, &istate, op, ind);
     if (rk4sKeep != NULL && istate > 0) rk4sKeep->solved(dt0);
     return istate > 0;
   }

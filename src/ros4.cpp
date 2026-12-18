@@ -282,15 +282,16 @@ extern "C" void par_ros4(rx_solve *rx){
 }
 
 // One ros4 solve of [xp, xout] from the step *dt0 (0: the default start): *dt0 becomes the step to take next.  Its
-// accepted steps go to the step record the caller has open (rxStepRec.h), if any.
-extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, double xout, double *dt0, int *istate,
+// accepted steps go to the step record the caller has open (rxStepRec.h), if any.  hmax > 0 caps the step.
+extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, double xout, double *dt0,
+                               double hmax, int *istate,
                                rx_solving_options *op, rx_solving_options_ind *ind) {
   int eff = rxEffNeq(ind, op);
   int neqOde = eff - op->numLin - op->numLinSens - op->numLinCarry;
   typedef boost::numeric::ublas::vector<double> state_type;
   typedef rxRosenbrock4 stepper_base_type;
   typedef boost::numeric::odeint::rosenbrock4_controller<stepper_base_type> error_stepper_type;
-  const double maxdt = ind->HMAX > 0.0 && std::isfinite(ind->HMAX) ? ind->HMAX : 0.0;   // the step cap (hmax)
+  const double maxdt = hmax > 0.0 && std::isfinite(hmax) ? hmax : 0.0;
   error_stepper_type stepper(ind->atol2[0], ind->rtol2[0], maxdt, stepper_base_type());
   auto sys = rxRos4System(ind, c_dydt, neq, neqOde);
   if (neqOde > 0) {
@@ -327,7 +328,7 @@ extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, 
 extern "C" void ros4_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate,
                                   rx_solving_options *op, rx_solving_options_ind *ind) {
   double dt0 = 0.0;
-  rxRos4Interval(neq, dydt, yp, xp, xout, &dt0, istate, op, ind);
+  rxRos4Interval(neq, dydt, yp, xp, xout, &dt0, 0.0, istate, op, ind);
 }
 
 // Solve one dense segment [xp, xout] with ros4 (see rxOdeintDenseSegment).
