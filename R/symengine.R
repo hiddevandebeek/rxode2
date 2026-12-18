@@ -5075,6 +5075,12 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
         .fun <- eval(parse(text = paste0("quote(", .rxFromSE(x[[2]]), ")")))
         .what <- .stripP(x[[3]])
         .with <- .stripP(x[[4]])
+        ## .stripP() drops the parentheses around the value; a sum, product,
+        ## quotient or power substituted into `a/_xi_1` must keep them (else
+        ## a/(b*c) prints as a/b*c)
+        if (is.call(.with) && as.character(.with[[1]])[1] %in% c("+", "-", "*", "/", "^")) {
+          .with <- call("(", .with)
+        }
         .subs <- function(x) {
           if (identical(x, .what)) {
             return(.with)
