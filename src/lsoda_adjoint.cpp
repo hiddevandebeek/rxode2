@@ -45,7 +45,7 @@ struct lsAdjStep {
   int nIt = 0, pIdx = -1; bool chord = false;
   const double *it;
 };
-static const size_t lsMeta = 24;   // a block ends: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h
+static const size_t lsMeta = 26;   // a block ends: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h, rh, rInc
 // P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild (a J row)
 struct lsAdjP { double t, hl0; const double *y; };
 struct lsAdjRec {
@@ -56,6 +56,8 @@ struct lsAdjRec {
   const double *meta(size_t n) const { return R.k.data() + R.kEnd[n] - lsMeta; }
   double tn(size_t n) const { return meta(n)[14]; }
   double hNext(size_t n) const { return meta(n)[17]; }
+  int nq(size_t n) const { return (int)meta(n)[15]; }
+  int nqNext(size_t n) const { return (int)meta(n)[16]; }
   lsAdjStep operator[](size_t n) const {
     const double *m = meta(n);
     lsAdjStep s;
@@ -64,8 +66,7 @@ struct lsAdjRec {
     s.nqNext = (int)m[16]; s.hNext = m[17]; s.meth = (int)m[18]; s.seg = (int)m[19];
     s.nIt = (int)m[20]; s.pIdx = (int)m[21]; s.chord = m[22] != 0.0;
     s.it = m - (size_t)(s.nIt + 1) * nb;
-    s.dOrder = s.nqNext - s.nq; s.rh = s.hNext / s.h;
-    s.rInc = s.dOrder == 1 ? s.el[s.nq + 1] / (double)(s.nq + 1) : 0.0;
+    s.dOrder = s.nqNext - s.nq; s.rh = m[24]; s.rInc = m[25];
     return s;
   }
 };
@@ -358,7 +359,7 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);
   m[19] = (double)R.seg.size();   // (the open segment: the closed ones before it)
   m[20] = T.curN; m[21] = (double)R.J.size() - (double)(nb + 2); m[22] = T.curMiter != 0;   // (the last J row's start)
-  m[23] = hu;
+  m[23] = hu; m[24] = m[17] / hu; m[25] = m[16] - m[15] == 1.0 ? m[nq + 1] / (double)(nq + 1) : 0.0;
   R.kEnd.push_back(k0 + nb + lsMeta);
 }
 
@@ -1988,7 +1989,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   std::vector<double> Pmat;   // (the self-check's replay)
   std::vector<int> piv;
   int maxRows = 2;
-  for (size_t s = 0; s < nStep; ++s) maxRows = std::max(maxRows, std::max(LSs[s].nq, LSs[s].nqNext) + 1);
+  for (size_t s = 0; s < nStep; ++s) maxRows = std::max(maxRows, std::max(LSs.nq(s), LSs.nqNext(s)) + 1);
   Pmat.assign((size_t)nBase * nBase, 0.0);
   piv.assign(nBase, 0);
   double *lhs = ind->lhs;
