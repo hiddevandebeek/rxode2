@@ -311,8 +311,8 @@ extern "C" void lsAdjSetActive(int a) {
 // the open segment of the record ends at x1 (the state kept is the last step's)
 static void lsAdjSegClose(lsAdjTlsT &T, double x1) {
   const rxStepRec &R = *T.R; const size_t nb = (size_t)T.nbase;
-  if (!T.A->segs.empty())
-    rxStepRecSegEnd(T.R, x1, R.kEnd.empty() ? T.A->segs.back().y0.data() : R.k.data() + R.kEnd.back() - lsMeta - nb, (int)nb, 1);
+  const double *last = R.kEnd.empty() ? NULL : R.k.data() + R.kEnd.back() - lsMeta - nb;   // (the last step's states)
+  if (!T.A->segs.empty()) rxStepRecSegEnd(T.R, x1, last != NULL ? last : T.A->segs.back().y0.data(), (int)nb, 1);
 }
 extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
