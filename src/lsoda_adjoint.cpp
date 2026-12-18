@@ -575,6 +575,16 @@ struct lsAdjSp {
   }
 };
 
+// true when f(k) holds for some k < n
+template <class F> static inline bool lsAdjAny(int n, F &&f) {
+  for (int k = 0; k < n; ++k) if (f(k)) return true;
+  return false;
+}
+// row += x g over n entries; a zero x adds nothing (the sums are the same)
+static inline void lsAdjAxpyNz(double *row, double x, const double *g, int n) {
+  if (x != 0.0) for (int q = 0; q < n; ++q) row[q] += x * g[q];
+}
+
 // ---- pair quadratures ----------------------------------------------------------
 // The second-order tangent of the solve along directions (a, b) obeys the step recursion of a parameter tangent
 // with the forcing g_ab = D2F[W_a, W_b] at the step's state, W_d = (the recorded tangent states of d, e_par[d]):
@@ -829,22 +839,34 @@ struct lsAdjPr {
   // the same for several weight sets: the entries [ea, eb) contracted with the directions once, G[r * npr + pair] for the
   // r-th row that has entries, gRow[r] (less row0); a set's row then gains sum_r w(gRow[r]) G[r]
   std::vector<double> G; std::vector<int> gRow;
-  void contract(int ea, int eb, int row0, const double *H) {
+  // g[pair (da, db)] += T W[da][u] W[db][r] over the direction lists of u and r (doubled for u != r on the diagonal)
+  void pairsOf(double *g, double T, int u, int r) const {
+    const double *Wr = &W[r];
+    for (int xa = dOff[u]; xa < dOff[u + 1]; ++xa) {
+      const int da = dList[xa]; const double ta = T * W[(size_t)da * nVar + u];
+      if (ta == 0.0) continue;
+      const int ka = da * nDir - da * (da - 1) / 2 - da;
+      for (int xb = (u == r ? xa : dOff[r]); xb < dOff[r + 1]; ++xb) {
+        const int db = dList[xb]; const double v = ta * Wr[(size_t)db * nVar];
+        g[da <= db ? ka + db : rk4sPairK(db, da, nDir)] += (u != r && da == db) ? 2.0 * v : v;
+      }
+    }
+  }
+  // keep(c): false for a row c whose costates are zero on every set (its G row is never read)
+  template <class Keep> void contract(int ea, int eb, int row0, const double *H, Keep &&keep) {
     gRow.clear();
-    int at = -1; double *g = NULL;
+    int at = -1; bool skip = false; double *g = NULL;
     if (G.size() < (size_t)npr * nB) rxMemAssign(adjointSweep, G, (size_t)npr * nB, 0.0);
     for (int e = ea; e < eb; ++e) {
       const int *q = h2 + 4 * e, u = q[1], r = q[2];
       const double T = H[q[3]];
       if (T == 0.0) continue;
-      if (q[0] != at) { at = q[0]; g = &G[gRow.size() * npr]; gRow.push_back(at - row0); for (int k = 0; k < npr; ++k) g[k] = 0.0; }
-      for (int xa = dOff[u]; xa < dOff[u + 1]; ++xa) {
-        const int da = dList[xa]; const double ta = T * W[(size_t)da * nVar + u];
-        for (int xb = (u == r ? xa : dOff[r]); xb < dOff[r + 1]; ++xb) {
-          const int db = dList[xb]; const double v = ta * W[(size_t)db * nVar + r];
-          g[da <= db ? rk4sPairK(da, db, nDir) : rk4sPairK(db, da, nDir)] += (u != r && da == db) ? 2.0 * v : v;
-        }
-      }
+      if (q[0] != at) {
+        at = q[0]; skip = !keep(at - row0);
+        if (skip) continue;
+        g = &G[gRow.size() * npr]; gRow.push_back(at - row0); for (int k = 0; k < npr; ++k) g[k] = 0.0;
+      } else if (skip) continue;
+      pairsOf(g, T, u, r);
     }
   }
   // row[pair (a, b)] += sc * W_a' M W_b, M = sum_i w(i - row0) D2(row i) over the entries [ea, eb) (H: the companion's
@@ -2925,10 +2947,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       const bool prOn = !prK.empty();
       auto pairQ = [&](const XPlan &P, const double *V, double sc, int ea, int eb, int row0, const double *H) {
         if (nSet == 1) { pr.quad(prK[0], sc, [&](int c) { return valZ(P, V, 0, c); }, ea, eb, row0, H); return; }
-        pr.contract(ea, eb, row0, H);
+        auto live = [&](int k, int c) { return valZ(P, V, k, c) != 0.0; };
+        pr.contract(ea, eb, row0, H, [&](int c) { return lsAdjAny(nSet, [&](int k) { return live(k, c); }); });
         for (int k = 0; k < nSet; ++k) {
           double *row = prK[k]; const double *g = pr.G.data();
-          for (int c : pr.gRow) { const double x = sc * valZ(P, V, k, c); for (int q = 0; q < pr.npr; ++q) row[q] += x * g[q]; g += pr.npr; }
+          for (int c : pr.gRow) { lsAdjAxpyNz(row, sc * valZ(P, V, k, c), g, pr.npr); g += pr.npr; }
         }
       };
       // the pair forcings of a window (rateF) / of an event (per base state and pair) on every set's row
