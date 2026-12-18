@@ -31,7 +31,7 @@ rxTest({
     })
     .c <- rxC(mod)
     .x <- readLines(.c)
-    .j <- grep("__calc_jac(int", .x, fixed = TRUE)[1]
+    .j <- grep(paste0(rxModelVars(mod)$trans[["calc_jac"]], "(int"), .x, fixed = TRUE)[1]
     .l <- .x[.j:(.j + 60)]
     .a <- grep("linCmtA(", .l, fixed = TRUE)[1]
     expect_true(any(grepl("central = _ind->linCmtSave[1]", .l[.a:length(.l)], fixed = TRUE)))

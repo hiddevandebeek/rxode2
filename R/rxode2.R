@@ -2466,11 +2466,14 @@ rxCompile.rxModelVars <- function(
       }
     }
   }
-  .dir <- suppressMessages(.normalizePath(.dir, mustWork = FALSE))
   if (!file.exists(.dir)) {
     dir.create(.dir, recursive = TRUE, showWarnings = FALSE)
     writeLines("rxode2", file.path(.dir, paste0(rxode2.md5, ".md5")))
   }
+  # after the directory exists: on Windows shortPathName() changes the spelling
+  # of a path only once it exists, so the same library got two names (the
+  # compile-async keys and the cache-directory reload then did not match)
+  .dir <- suppressMessages(.normalizePath(.dir, mustWork = FALSE))
 
   .cFile <- file.path(.dir, sprintf("%s.c", substr(prefix, 0, nchar(prefix) - 1)))
   .cDllFile <- file.path(.dir, sprintf("%s%s", substr(prefix, 0, nchar(prefix) - 1), .Platform$dynlib.ext))

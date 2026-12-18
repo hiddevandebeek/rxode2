@@ -52,7 +52,8 @@ rxTest({
 
   .dydt <- function(m) {
     .c <- readLines(rxC(m))
-    .s <- grep("__dydt\\(int", .c)[1]
+    # the C name's prefix ends in the architecture on Windows, in "_" elsewhere
+    .s <- grep(paste0(rxModelVars(m)$trans[["dydt"]], "(int"), .c, fixed = TRUE)[1]
     .c[.s:(.s + grep("^}", .c[-(1:.s)])[1])]
   }
 
