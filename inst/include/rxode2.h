@@ -869,6 +869,9 @@ static inline double dabs2(double x) {
   extern "C" int _rxEsPrN;
   extern "C" const int *_rxEsPrOff;
   extern "C" const int *_rxEsPrCmt;
+  extern "C" int _rxAdjTanNB;
+  extern "C" int _rxAdjTanND;
+  extern "C" const int *_rxAdjTan;
   extern "C" thread_local int _esSSDurOffCmt;
   extern "C" thread_local int _esSSRateOffCmt;
   extern "C" thread_local int _esSSFOffCmt;
@@ -918,6 +921,9 @@ static inline double dabs2(double x) {
   extern int _rxEsPrN;
   extern const int *_rxEsPrOff;
   extern const int *_rxEsPrCmt;
+  extern int _rxAdjTanNB;
+  extern int _rxAdjTanND;
+  extern const int *_rxAdjTan;
   extern __thread int _esSSDurOffCmt;
   extern __thread int _esSSRateOffCmt;
   extern __thread int _esSSFOffCmt;
