@@ -44,6 +44,16 @@ error control does not see the sensitivity either: \code{"liblsodaadj"} then
 runs at order 2, so its error falls only as \code{hmax^2}, and \code{"dop853s"} needs
 a finite \code{hmax}; \code{"ros4s"} and \code{"radauiia5s"} are not affected.
 }
+\details{
+\code{"dop853s"} reverses the steps dop853 itself takes, as they are.  On a strongly
+stiff model dop853's error test accepts steps outside its stability region
+(the forward solve stays stable only through feedback on its tiny stiff
+mode), and the transposed steps lack that feedback, so the sensitivities lose
+accuracy (about 6e-4 relative at \code{atol = rtol = 1e-6} on a model with rate
+constants of a few hundred).  Plain dop853 gives no stiffness warning here, so
+for a stiff model choose \code{"ros4s"} or \code{"radauiia5s"}, which reverse their own
+steps at the accuracy of the forward sensitivities.
+}
 \examples{
 \donttest{
 pk <- function() {

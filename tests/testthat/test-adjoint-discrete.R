@@ -3157,10 +3157,10 @@ rxTest({
       expect_equal(.s$rx__sens_y_BY_tlag__, 7 * exp(-0.7 * c(1, 2)), tolerance = 1e-7, label = .meth)
     }
   })
-  test_that("dop853s adjoint on a stiff model stays exact (stability-capped steps)", {
-    # k12, k21 ~ 400, 200: the error test alone accepted steps with |R(h lam)| > 1
-    # (feedback on the forward's tiny stiff mode); the frozen-step map the adjoint
-    # transposes has no such feedback, so the reverse sweep blew up (1e18 .. 1e77 off)
+  test_that("the stiff adjoint methods stay exact on a stiff model", {
+    # k12, k21 ~ 400, 200: reversing the steps of the non-stiff dop853s here is not exact (its error test accepts steps
+    # outside the stability region through feedback on the forward's tiny stiff mode, which the frozen-step map the
+    # adjoint transposes lacks), so a stiff model takes ros4s or radauiia5s, whose own steps reverse exactly
     .txt <- paste(
       "d/dt(depot) = -exp(lka)*depot",
       "d/dt(center) = exp(lka)*depot - exp(lvm)*center/(exp(lkm)+center) - exp(lk12)*center + exp(lk21)*periph",
@@ -3192,18 +3192,20 @@ rxTest({
       returnType = "data.frame",
       addDosing = FALSE
     ))
-    for (.tol in c(1e-6, 1e-10, 1e-12)) {
-      .a <- rxSolveAdjointRk4(
-        rxode2(.txt),
-        .ev,
-        params = .prm,
-        calcSens = .cs,
-        method = "dop853s",
-        atol = .tol,
-        rtol = .tol,
-        addDosing = FALSE
-      )
-      expect_equal(as.matrix(.a[, .cols]), as.matrix(.tr[, .cols]), tolerance = 1e-7, ignore_attr = TRUE)
+    for (.meth in c("ros4s", "radauiia5s")) {
+      for (.tol in c(1e-8, 1e-10, 1e-12)) {
+        .a <- rxSolveAdjointRk4(
+          rxode2(.txt),
+          .ev,
+          params = .prm,
+          calcSens = .cs,
+          method = .meth,
+          atol = .tol,
+          rtol = .tol,
+          addDosing = FALSE
+        )
+        expect_equal(as.matrix(.a[, .cols]), as.matrix(.tr[, .cols]), tolerance = 1e-7, ignore_attr = TRUE, label = .meth)
+      }
     }
   })
   test_that("adaptive explicit adjoint with a complex dominant eigenvalue pair stays stable", {

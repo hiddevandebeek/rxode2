@@ -2288,6 +2288,15 @@
 #' runs at order 2, so its error falls only as `hmax^2`, and `"dop853s"` needs
 #' a finite `hmax`; `"ros4s"` and `"radauiia5s"` are not affected.
 #'
+#' `"dop853s"` reverses the steps dop853 itself takes, as they are.  On a strongly
+#' stiff model dop853's error test accepts steps outside its stability region
+#' (the forward solve stays stable only through feedback on its tiny stiff
+#' mode), and the transposed steps lack that feedback, so the sensitivities lose
+#' accuracy (about 6e-4 relative at `atol = rtol = 1e-6` on a model with rate
+#' constants of a few hundred).  Plain dop853 gives no stiffness warning here, so
+#' for a stiff model choose `"ros4s"` or `"radauiia5s"`, which reverse their own
+#' steps at the accuracy of the forward sensitivities.
+#'
 #' @inheritParams .rxDiscreteAdjointBuild
 #' @param events an rxode2 event table / data set.
 #' @param params optional named parameter vector or data frame (per subject).
@@ -3188,7 +3197,7 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #'   radauiia5, `3` takes the Radau5 estimate instead), dop853s uses dop853's own error combination, step limits
 #'   and initial step, the other adaptive methods carry the predicted step across intervals, and the reversal
 #'   runs on the small blocks of `z = (x, dx/deta)` (one n x n factorisation per step for all blocks and cover
-#'   sets); `2` also drops dop853s' stability cap (tests only).  `FALSE` (default) keeps every driver and every sum
+#'   sets).  `FALSE` (default) keeps every driver and every sum
 #'   as it was (identical results); `NULL` only reports.
 #' @return the previous setting
 #' @keywords internal
