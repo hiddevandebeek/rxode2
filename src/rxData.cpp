@@ -9631,18 +9631,23 @@ static void rxAdjBlkLayout(CharacterVector state, const std::string &key) {
 }
 // The layout for a sweep of nBase base states: the solve's own model is not the swept (contracted) one, and the
 // global layout is the last assigned model's, so take the layout of the assigned models whose blocks fill nBase (when
-// they agree).  A wrong pick only declines the block form: the sweep checks the structure.
+// they agree).  The global is reset for every sweep: it keeps the last assigned model's layout only when that fits
+// nBase, otherwise it is cleared (dense path), so a layout of an earlier model never leaks into this sweep.  A wrong
+// pick only declines the block form: the sweep checks the structure.
 extern "C" void rxAdjBlkSelect(int nBase) {
-  if (rxAdjBlkN > 0 && rxAdjBlkN * rxAdjBlkNb == nBase) return;
   const std::array<int, 3> *got = NULL;
+  bool amb = false;
   for (const auto &kv : rxAdjBlkMap) {
     const std::array<int, 3> &l = kv.second;
     if (l[0] <= 0 || l[0] * l[1] != nBase) continue;
-    if (got != NULL && *got != l) return;
+    if (got != NULL && *got != l) amb = true;
     got = &l;
   }
-  if (got == NULL) return;
-  rxAdjBlkN = (*got)[0]; rxAdjBlkNb = (*got)[1]; rxAdjBlkSg = (*got)[2];
+  if (got != NULL && !amb) {
+    rxAdjBlkN = (*got)[0]; rxAdjBlkNb = (*got)[1]; rxAdjBlkSg = (*got)[2];
+  } else if (!(rxAdjBlkN > 0 && rxAdjBlkN * rxAdjBlkNb == nBase)) {
+    rxAdjBlkN = rxAdjBlkNb = rxAdjBlkSg = 0;
+  }
 }
 
 extern "C" {
