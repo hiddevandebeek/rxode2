@@ -1002,7 +1002,8 @@ static void rk4sSeedKSets(rx_solving_options *op, rx_solving_options_ind *ind, i
     const int pkSet = pairs && done ? pairSet : -1;
     // declined: the subject stays not ok (the callback is not told)
     if (!rk4sSeedOutCoverOk(outCov, ind->id, K, nObs, nBase, np, neq, obsI, tObs, zObs, oseed, nOut, cover, exMu)) break;
-    if (outCov && pc != NULL) pc->oseed = oseed.data() + (size_t)(pkSet > 0 ? pkSet : 0) * nObs * nOut;   // the pair set's
+    // the pair set's output seeds
+    if (outCov && pc != NULL) pc->oseed = oseed.data() + (size_t)(pkSet > 0 ? pkSet : 0) * nObs * nOut;
     havePair = rk4sSeedKRunPass(K, pkSet, pairSet, all, merge, nObs, nBase, nOut, pc, obsI, cover, cv, oseed,
                                 g, grad, prow, porow, runSet, runSets);
     if (outCov && pc != NULL) pc->oseed = NULL;

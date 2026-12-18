@@ -27,7 +27,8 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByV
 const double *rk4sSpJv(void *p);
 void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
-// pair terms (the accumulator of adjPair.h): ok = the companion carries second derivatives and no dosing-modifier pair rows
+// pair terms (the accumulator of adjPair.h): ok = the companion carries second derivatives and no dosing-modifier
+// pair rows
 bool rk4sSpPairOk(void *p);
 void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, double *row);
 void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row);
@@ -11129,7 +11130,8 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   };
   pc.selfCover = true; pc.all = true;   // (K sets: only the first carries the pair row; the est callback asks for one)
   pc.done = spH != NULL && rk4sSpPairOk(spH) && ssN == 0 && !ssContOn && !dde.active;
-  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin, stepKBlk, &pc);
+  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin,
+                stepKBlk, &pc);
 }
 
 
@@ -11823,7 +11825,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   if (adj && !localBadSolve && ind->err == 0) {
     _rxAdjLagDydt = c_dydt;
     int fxO = op->adjFxOff, fpO = op->adjFpOff;
-    if (fxO < 0 && spGuard.h != NULL) rk4sSpDenseOff(spGuard.h, &fxO, &fpO);   // the pair solve: no dense J in the lhs
+    rk4sSpDenseOff(spGuard.h, &fxO, &fpO);   // the pair solve: no dense J in the lhs, the companion's slots
     rk4s_backward_fill(rx, op, ind, neq[1], rec, T, op->adjNbase, op->adjNp,
                        fxO, fpO, op->adjDfOff, op->adjSensOff,
                        boundary, doseRec, infusRec, boundaryDose, ssActive ? &ssRec : NULL,

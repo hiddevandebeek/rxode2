@@ -4104,12 +4104,16 @@ static void rk4sSpTenList(rk4sSpHold *h, int nBase, int np) {
     }
   }
 }
-// the stand-in slots of the dense J / F_p when the model's lhs has none (-1: it has)
-extern "C" void rk4sSpDenseOff(void *p, int *fx, int *fp) { *fx = ((rk4sSpHold *)p)->fxLoc; *fp = ((rk4sSpHold *)p)->fpLoc; }
+// the dense J / F_p slots of the stand-in lhs: the model's own, or (its lhs has none) the companion's
+extern "C" void rk4sSpDenseOff(void *p, int *fx, int *fp) {
+  const rk4sSpHold *h = (const rk4sSpHold *)p;
+  if (h != NULL && h->fxLoc >= 0) { *fx = h->fxLoc; *fp = h->fpLoc; }
+}
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff) {
   if (rxAdjLhsFn != NULL) return NULL;   // a liblsodaadj reversal already holds the hook
   std::unique_ptr<rk4sSpHold> h(new rk4sSpHold());
-  // (the companion may cover fewer states than the solve records: the rest are the recorded tangent states of the pair sweep)
+  // (the companion may cover fewer states than the solve records: the rest are the recorded tangent states of the
+  // pair sweep)
   if (!h->sp.init(ind, cSub, nBase, np, eff) || h->sp.nB > nBase) return NULL;
   const int o6[6] = {op->adjDfOff, op->adjDlagOff, op->adjDrateOff, op->adjDx0Off, op->adjFxOff, op->adjFpOff};
   int mx = std::max(op->nlhs, 0);

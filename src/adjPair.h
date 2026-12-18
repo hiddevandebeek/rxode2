@@ -10,11 +10,12 @@
 // pairs comes from the companion's second-derivative states (one call per step, shared by the sets); the outputs'
 // D2G[W_a, W_b] at the observations and the initial values' second derivatives are the same contraction.
 struct lsAdjPr {
-  bool on = false, gOn = false;   // gOn: the output gradients [e3, e4) form the sets' covers from output seeds (pairs or not)
+  bool on = false, gOn = false;   // gOn: the output gradients [e3, e4) form the sets' covers from output seeds
   int nSeed = 0;   // outputs with seeds (the first nOut also have second derivatives)
-  int eM[5] = {0, 0, 0, 0, 0};   // [eM[k], eM[k + 1]): the rows of the dosing modifiers of kind k (RXADJ_MROW: f, lag, rate, dur)
+  int eM[5] = {0, 0, 0, 0, 0};   // [eM[k], eM[k + 1]): the rows of the dosing modifiers of kind k (f, lag, rate, dur)
   int eF0 = 0, eF1 = 0, eL1 = 0;   // (the bioavailability rows [eF0, eF1), the lag rows [eF1, eL1))
-  int nB = 0, nVar = 0, nDir = 0, npr = 0, nOut = 0, e1 = 0, e2 = 0, e3 = 0, e4 = 0;   // entries: [0, e1) equations, [e1, e2) outputs, [e2, e3) initial values, [e3, e4) the outputs' gradients (row, state)
+  int nB = 0, nVar = 0, nDir = 0, npr = 0, nOut = 0, e1 = 0, e2 = 0, e3 = 0, e4 = 0;
+  // entries: [0, e1) equations, [e1, e2) outputs, [e2, e3) initial values, [e3, e4) the outputs' gradients (row, state)
   const int *h2 = NULL, *tan = NULL;
   std::vector<int> dOff, dList, vOff, vList;   // the directions with a tangent in variable v; the variables of d
   std::vector<double> W, M, WT, PT, acc;   // W[d][v]; WT, PT by variable (v * ndp + d), ndp = nDir rounded up to even
@@ -32,7 +33,8 @@ struct lsAdjPr {
     while (e4 > 0 && h2[4 * (e4 - 1)] >= RXADJ_DROW) --e4;
     eM[0] = e4;
     for (int k = 0; k < 4; ++k)
-      for (eM[k + 1] = eM[k]; eM[k + 1] < (int)(A.h2.size() / 4) && h2[4 * eM[k + 1]] >= RXADJ_MROW && h2[4 * eM[k + 1]] < RXADJ_MROW + (k + 1) * RXADJ_MSTEP; ++eM[k + 1]) {}
+      for (eM[k + 1] = eM[k]; eM[k + 1] < (int)(A.h2.size() / 4) && h2[4 * eM[k + 1]] >= RXADJ_MROW &&
+                              h2[4 * eM[k + 1]] < RXADJ_MROW + (k + 1) * RXADJ_MSTEP; ++eM[k + 1]) {}
     eF0 = eM[0]; eF1 = eM[1]; eL1 = eM[2];
     for (e1 = 0; e1 < e4 && h2[4 * e1] < A.h2Nb; ++e1) {}
     for (e2 = e1; e2 < e4 && h2[4 * e2] < A.h2Nb + nOut; ++e2) {}
@@ -254,8 +256,8 @@ struct lsAdjPr {
   void setW(const double *y) {
     for (size_t x = 0; x < sDst.size(); ++x) W[sDst[x]] = y[sSrc[x]];
   }
-  // the same for several weight sets: the entries [ea, eb) contracted with the directions once, G[r * npr + pair] for the
-  // r-th row that has entries, gRow[r] (less row0); a set's row then gains sum_r w(gRow[r]) G[r]
+  // the same for several weight sets: the entries [ea, eb) contracted with the directions once, G[r * npr + pair] for
+  // the r-th row that has entries, gRow[r] (less row0); a set's row then gains sum_r w(gRow[r]) G[r]
   std::vector<double> G; std::vector<int> gRow;
   void contract(int ea, int eb, int row0, const double *H) {
     gRow.clear();
@@ -265,7 +267,10 @@ struct lsAdjPr {
       const int *q = h2 + 4 * e, u = q[1], r = q[2];
       const double T = H[q[3]];
       if (T == 0.0) continue;
-      if (q[0] != at) { at = q[0]; g = &G[gRow.size() * npr]; gRow.push_back(at - row0); for (int k = 0; k < npr; ++k) g[k] = 0.0; }
+      if (q[0] != at) {
+        at = q[0]; g = &G[gRow.size() * npr]; gRow.push_back(at - row0);
+        for (int k = 0; k < npr; ++k) g[k] = 0.0;
+      }
       for (int xa = dOff[u]; xa < dOff[u + 1]; ++xa) {
         const int da = dList[xa]; const double ta = T * W[(size_t)da * nVar + u];
         for (int xb = (u == r ? xa : dOff[r]); xb < dOff[r + 1]; ++xb) {
