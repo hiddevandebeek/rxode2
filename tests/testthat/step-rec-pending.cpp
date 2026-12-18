@@ -35,12 +35,12 @@ IntegerVector stepRecPendingDrive(std::string so) {
   int lay[16] = {0}; lay[1] = 2;
   pCtl(0, 2, NULL); pCtl(1, 0, lay); pCtl(2, 1, NULL);
   IntegerVector out(6);
-  solve(0, 1); out[0] = pAsk(5, 0);                      // kept (pending on this thread)
-  solve(0, 0); out[1] = pAsk(5, 0);                      // a failed solve of the subject: the older record is dropped
-  pCtl(3, 0, lay); out[2] = pAsk(5, 0);                  // the subject may replay: nothing stale is flushed into its slot
-  solve(0, 1); out[3] = pAsk(5, 0);                      // a good solve afterwards keeps again
-  pCtl(3, 0, lay); out[4] = pAsk(6, 0) > 0 ? 1 : 0;      // and that record is the one flushed
-  solve(1, 1); solve(0, 0); out[5] = pAsk(5, 1);         // another subject's pending record survives
+  solve(0, 1); out[0] = pAsk(5, 0);                      // kept
+  solve(0, 0); out[1] = pAsk(5, 0);                      // failed solve: older record dropped
+  pCtl(3, 0, lay); out[2] = pAsk(5, 0);                  // nothing stale flushed
+  solve(0, 1); out[3] = pAsk(5, 0);                      // kept again
+  pCtl(3, 0, lay); out[4] = pAsk(6, 0) > 0 ? 1 : 0;      // flushed
+  solve(1, 1); solve(0, 0); out[5] = pAsk(5, 1);         // other subject kept
   pCtl(2, 0, NULL); pCtl(1, 0, NULL); pCtl(4, -1, NULL);
   return out;
 }
