@@ -4191,6 +4191,23 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 ## in it is pi: baseenv() also binds T, F, LETTERS, ..., and a model variable
 ## of that name is a variable, not R's TRUE/FALSE (#1692).
 .rxSEfoldValue <- function(txt) {
+  ## a constant needs a digit or `pi`; the answer depends on the text only, so
+  ## it is looked up before anything is parsed
+  if (!grepl("[0-9]|pi", txt)) {
+    return(NULL)
+  }
+  .k <- .rxSEfoldMemo[[txt]]
+  if (!is.null(.k)) {
+    return(.k[[1L]])
+  }
+  .ret <- .rxSEfoldValue1(txt)
+  .rxSEfoldMemo[[txt]] <- list(.ret)
+  .ret
+}
+
+.rxSEfoldMemo <- new.env(parent = emptyenv())
+
+.rxSEfoldValue1 <- function(txt) {
   .e <- try(parse(text = txt), silent = TRUE)
   if (inherits(.e, "try-error") || !all(all.vars(.e) == "pi")) {
     return(NULL)
@@ -4296,42 +4313,76 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 
 #' @export
 #' @rdname rxToSE
+## the call a translated text parses to; the Subs() of every eta repeats the
+## same derivative text, so each distinct text is parsed once
+.rxQuoteMemo <- new.env(parent = emptyenv())
+
+.rxQuoteParse <- function(txt) {
+  .ret <- .rxQuoteMemo[[txt]]
+  if (is.null(.ret)) {
+    .ret <- list(eval(parse(text = paste0("quote(", txt, ")"))))
+    .rxQuoteMemo[[txt]] <- .ret
+  }
+  .ret[[1L]]
+}
+
+## the text of a name or a constant: a function of its rendering only, so
+## each distinct leaf is translated once
+.rxSEleafMemo <- new.env(parent = emptyenv())
+
+.rxFromSEleaf <- function(x) {
+  .k <- as.character(x)
+  if (length(.k) == 1L && !is.na(.k) && nzchar(.k)) {
+    .m <- .rxSEleafMemo[[.k]]
+    if (is.null(.m)) {
+      .m <- .rxFromSEleaf1(x)
+      .rxSEleafMemo[[.k]] <- .m
+    }
+    return(.m)
+  }
+  .rxFromSEleaf1(x)
+}
+
+.rxFromSEleaf1 <- function(x) {
+  .ret <- .rxFromSEnum(x)
+  .ret <- .rxRepRxQ(.ret)
+  .ret0 <- .rxSEreservedUnmask[.ret]
+  if (!is.na(.ret0)) {
+    return(.ret0)
+  }
+  .ret0 <- .rxSEreserved[[.ret]]
+  if (!is.null(.ret0)) {
+    if (is.character(.ret0)) {
+      return(.ret0)
+    } else if (is.numeric(.ret0)) {
+      return(sprintf("%.16f", .ret0))
+    }
+  }
+  if (.ret == "E") {
+    return("M_E")
+  }
+  ## the mangled names all start with rx; THETA_n_/ETA_n_ cannot
+  if (startsWith(.ret, "rx")) {
+    .ret <- sub(regDDt, "d/dt(\\1)", .ret)
+    .ret <- sub(regDfDyTh, "df(\\1)/dy(\\2[\\3])", .ret)
+    .ret <- sub(regDfDy, "df(\\1)/dy(\\2)", .ret)
+    .ret <- sub(regIni0, "\\1(0)", .ret)
+    .ret <- sub(.regF, "f(\\1)", .ret)
+    .ret <- sub(.regLag, "alag(\\1)", .ret)
+    .ret <- sub(.regDur, "dur(\\1)", .ret)
+    .ret <- sub(.regRate, "rate(\\1)", .ret)
+  } else if (grepl("ETA_", .ret, fixed = TRUE)) {
+    .ret <- sub(.regThEtAll, "\\1[\\2]", .ret)
+  }
+  .ret <- sub("(rx_SymPy_Res_", "(", .ret, fixed = TRUE)
+
+  return(.ret)
+}
+
 .rxFromSE <- function(x) {
   rxReq("symengine")
   if (is.name(x) || is.atomic(x)) {
-    .ret <- .rxFromSEnum(x)
-    .ret <- .rxRepRxQ(.ret)
-    .ret0 <- .rxSEreservedUnmask[.ret]
-    if (!is.na(.ret0)) {
-      return(.ret0)
-    }
-    .ret0 <- .rxSEreserved[[.ret]]
-    if (!is.null(.ret0)) {
-      if (is.character(.ret0)) {
-        return(.ret0)
-      } else if (is.numeric(.ret0)) {
-        return(sprintf("%.16f", .ret0))
-      }
-    }
-    if (.ret == "E") {
-      return("M_E")
-    }
-    ## the mangled names all start with rx; THETA_n_/ETA_n_ cannot
-    if (startsWith(.ret, "rx")) {
-      .ret <- sub(regDDt, "d/dt(\\1)", .ret)
-      .ret <- sub(regDfDyTh, "df(\\1)/dy(\\2[\\3])", .ret)
-      .ret <- sub(regDfDy, "df(\\1)/dy(\\2)", .ret)
-      .ret <- sub(regIni0, "\\1(0)", .ret)
-      .ret <- sub(.regF, "f(\\1)", .ret)
-      .ret <- sub(.regLag, "alag(\\1)", .ret)
-      .ret <- sub(.regDur, "dur(\\1)", .ret)
-      .ret <- sub(.regRate, "rate(\\1)", .ret)
-    } else if (grepl("ETA_", .ret, fixed = TRUE)) {
-      .ret <- sub(.regThEtAll, "\\1[\\2]", .ret)
-    }
-    .ret <- sub("(rx_SymPy_Res_", "(", .ret, fixed = TRUE)
-
-    return(.ret)
+    return(.rxFromSEleaf(x))
   } else if (is.call(x)) {
     if (identical(x[[1]], quote(`(`))) {
       return(paste0("(", .rxFromSE(x[[2]]), ")"))
@@ -5072,7 +5123,7 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
           stop("'Derivative' conversion only takes one function and one argument", call. = FALSE)
         }
       } else if (identical(x[[1]], quote(`Subs`))) {
-        .fun <- eval(parse(text = paste0("quote(", .rxFromSE(x[[2]]), ")")))
+        .fun <- .rxQuoteParse(.rxFromSE(x[[2]]))
         .what <- .stripP(x[[3]])
         .with <- .stripP(x[[4]])
         .subs <- function(x) {
