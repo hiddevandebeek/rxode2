@@ -11137,6 +11137,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
 // Jacobian companion (end of lsoda_adjoint.cpp)
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 extern "C" void rk4sSpClose(void *h);
+extern "C" void rk4sSpDenseOff(void *h, int *fx, int *fp);
 extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 struct rk4sSpGuard { void *h = NULL; ~rk4sSpGuard() { rk4sSpClose(h); } };
 
@@ -11821,8 +11822,10 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   if (adj && !localBadSolve && ind->err == 0) {
     _rxAdjLagDydt = c_dydt;
+    int fxO = op->adjFxOff, fpO = op->adjFpOff;
+    if (fxO < 0 && spGuard.h != NULL) rk4sSpDenseOff(spGuard.h, &fxO, &fpO);   // the pair solve: no dense J in the lhs
     rk4s_backward_fill(rx, op, ind, neq[1], rec, T, op->adjNbase, op->adjNp,
-                       op->adjFxOff, op->adjFpOff, op->adjDfOff, op->adjSensOff,
+                       fxO, fpO, op->adjDfOff, op->adjSensOff,
                        boundary, doseRec, infusRec, boundaryDose, ssActive ? &ssRec : NULL,
                        ssCont ? ssContY.data() : NULL,
                        &ss2Evs, &ss1Steps, &boundarySs1, &ss1Evs, spGuard.h);

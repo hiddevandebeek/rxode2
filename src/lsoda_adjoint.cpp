@@ -4075,7 +4075,7 @@ struct rk4sSpHold {
     }
   }
   rx_solving_options_ind *ind = NULL; double *lhsSave = NULL;
-  int jpOff = -1, jyOff = -1, nB = 0, np = 0;
+  int jpOff = -1, jyOff = -1, nB = 0, np = 0, fxLoc = -1, fpLoc = -1;
   static void hook(void *c, double t, const double *y, double *lhs) {
     rk4sSpHold *h = (rk4sSpHold *)c;
     h->sp.eval(t, y);
@@ -4104,6 +4104,8 @@ static void rk4sSpTenList(rk4sSpHold *h, int nBase, int np) {
     }
   }
 }
+// the stand-in slots of the dense J / F_p when the model's lhs has none (-1: it has)
+extern "C" void rk4sSpDenseOff(void *p, int *fx, int *fp) { *fx = ((rk4sSpHold *)p)->fxLoc; *fp = ((rk4sSpHold *)p)->fpLoc; }
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff) {
   if (rxAdjLhsFn != NULL) return NULL;   // a liblsodaadj reversal already holds the hook
   std::unique_ptr<rk4sSpHold> h(new rk4sSpHold());
@@ -4112,6 +4114,10 @@ extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind,
   const int o6[6] = {op->adjDfOff, op->adjDlagOff, op->adjDrateOff, op->adjDx0Off, op->adjFxOff, op->adjFpOff};
   int mx = std::max(op->nlhs, 0);
   for (int b = 0; b < 6; ++b) { h->sp.off[b] = o6[b]; mx = std::max(mx, o6[b] + nBase * std::max(nBase, np)); }
+  if (o6[4] < 0) {   // no dense J in the model's lhs (the pair solve): stand-in slots past it, read by the dense sweep
+    h->fxLoc = mx; h->fpLoc = mx + nBase * nBase; mx = h->fpLoc + nBase * std::max(np, 1);
+    h->sp.off[4] = h->fxLoc; h->sp.off[5] = h->fpLoc;
+  }
   h->sp.nBaseL = nBase;
   h->jpOff = op->adjJpOff; h->jyOff = op->adjJyOff; h->nB = h->sp.nB; h->np = np;
   if (h->jpOff >= 0) mx = std::max(mx, h->jpOff + nBase * nBase * np);
