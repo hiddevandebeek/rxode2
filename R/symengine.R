@@ -3711,6 +3711,39 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 #' @return character vector of rxode2 expressions
 #' @author Matthew L. Fidler
 #' @noRd
+#' Does substituting `with` for argument `i` of the operator call `x` need parentheses?
+#'
+#' symengine's text of a derivative of an unknown function reads `L/_xi_10`;
+#' substituting `exp(ETA)*THETA` for `_xi_10` as a call tree and printing it
+#' again gave `L/exp(ETA)*THETA`.  Only a substituted operator expression of a
+#' lower precedence than its parent operator needs them, so every other
+#' substitution keeps its text.
+#' @param x the call holding the substituted symbol
+#' @param i position of the symbol in `x`
+#' @param with the substituted expression
+#' @return logical
+#' @noRd
+.rxSubsNeedsParen <- function(x, i, with) {
+  if (!is.call(with) || !is.name(with[[1]]) || !is.name(x[[1]])) {
+    return(FALSE)
+  }
+  .prec <- c("+" = 1, "-" = 1, "*" = 2, "/" = 2, "^" = 4)
+  .w <- as.character(with[[1]])
+  .o <- as.character(x[[1]])
+  if (!(.w %in% names(.prec)) || !(.o %in% names(.prec))) {
+    return(FALSE)
+  }
+  .pw <- if (length(with) == 2L) 3 else .prec[[.w]] # a unary minus binds tighter than * and /
+  .po <- .prec[[.o]]
+  if (length(x) == 2L) {
+    return(.o == "-" && .pw < 3)
+  }
+  if (i == 2L) {
+    return(.pw < .po || (.o == "^" && .pw == .po))
+  }
+  .pw < .po || (.pw == .po && .o %in% c("-", "/"))
+}
+
 #' Rewrite symengine's TUPLE-form `Subs` into nested single substitutions
 #'
 #' A MIXED second partial of a multi-argument registered function makes symengine
@@ -5075,17 +5108,17 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
         .fun <- eval(parse(text = paste0("quote(", .rxFromSE(x[[2]]), ")")))
         .what <- .stripP(x[[3]])
         .with <- .stripP(x[[4]])
-        ## .stripP() drops the parentheses around the value; a sum, product,
-        ## quotient or power substituted into `a/_xi_1` must keep them (else
-        ## a/(b*c) prints as a/b*c)
-        if (is.call(.with) && as.character(.with[[1]])[1] %in% c("+", "-", "*", "/", "^")) {
-          .with <- call("(", .with)
-        }
         .subs <- function(x) {
           if (identical(x, .what)) {
             return(.with)
           } else if (is.call(x)) {
-            as.call(lapply(x, .subs))
+            .args <- lapply(x, .subs)
+            for (.i in seq_along(.args)[-1]) {
+              if (identical(x[[.i]], .what) && .rxSubsNeedsParen(x, .i, .with)) {
+                .args[[.i]] <- call("(", .with)
+              }
+            }
+            as.call(.args)
           } else if (is.pairlist(x)) {
             as.pairlist(lapply(x, .subs))
           } else {

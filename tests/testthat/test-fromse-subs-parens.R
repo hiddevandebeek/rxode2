@@ -18,4 +18,19 @@ rxTest({
     ))
     expect_true(grepl("exp(ETA[3])*THETA[3])/(exp(ETA[2])*THETA[2])", .r, fixed = TRUE))
   })
+
+  test_that("only a lower-precedence substitution is parenthesized", {
+    .n <- rxode2:::.rxSubsNeedsParen
+    expect_true(.n(quote(a / b), 3L, quote(c * d)))
+    expect_true(.n(quote(a * b), 3L, quote(c + d)))
+    expect_true(.n(quote(a - b), 3L, quote(c - d)))
+    expect_true(.n(quote(a^b), 2L, quote(c * d)))
+    expect_true(.n(quote(-b), 2L, quote(c + d)))
+    expect_false(.n(quote(a - b), 2L, quote(c + d)))
+    expect_false(.n(quote(a + b), 3L, quote(c * d)))
+    expect_false(.n(quote(a * b), 3L, quote(c * d)))
+    expect_true(.n(quote(a^b), 3L, quote(c * d)))
+    expect_false(.n(quote(a^b), 3L, quote(c^d)))
+    expect_false(.n(quote(f(b)), 2L, quote(c * d)))
+  })
 })
