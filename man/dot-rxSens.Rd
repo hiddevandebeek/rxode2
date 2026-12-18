@@ -11,7 +11,7 @@
   vars3,
   symmetric = getOption("rxode2.sensSymmetric", FALSE),
   prune = getOption("rxode2.sensPrune", FALSE),
-  share = FALSE
+  share = TRUE
 )
 }
 \arguments{

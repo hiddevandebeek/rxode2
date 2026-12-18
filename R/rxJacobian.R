@@ -622,7 +622,7 @@ rxExpandGrid <- function(x, y, type = 0L) {
   vars3,
   symmetric = getOption("rxode2.sensSymmetric", FALSE),
   prune = getOption("rxode2.sensPrune", FALSE),
-  share = FALSE
+  share = TRUE
 ) {
   .state <- rxStateOde(model)
   if (length(.state) > 0L) {
