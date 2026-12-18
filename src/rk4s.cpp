@@ -10043,7 +10043,8 @@ static void rk4sPairEnds(rx_solving_options *op, rx_solving_options_ind *ind, vo
     std::vector<int> obsI; rxAdjVec tObs, zObs;
     rk4sObsData(op, ind, obsI, tObs, zObs);
     const int neq = rxEffNeq(ind, op), nS = rk4sAdj().pairNOut;
-    for (size_t o = 0; o < obsI.size(); ++o) rk4sSpPairOut(spH, obsI[o], tObs[o], &zObs[o * neq], pc.oseed + o * nS, pc.row);
+    for (size_t o = 0; o < obsI.size(); ++o)
+      rk4sSpPairOut(spH, obsI[o], tObs[o], &zObs[o * neq], pc.oseed + o * nS, pc.row);
   }
   rk4sSpPairIni(spH, t0, y0, lam.data(), pc.row);
 }
@@ -10399,7 +10400,8 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   };
   pc.selfCover = true; pc.all = true;
   pc.done = spH != NULL && rk4sSpPairOk(spH) && !ssic && !dde.active && !ft;
-  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin, stepKBlk, &pc);
+  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin, stepKBlk,
+                &pc);
 }
 
 // Fully-implicit RK (Radau IIA) backward transpose.  EXACT with first derivatives
