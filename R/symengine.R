@@ -5295,18 +5295,47 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 
 ## symengine text with its hard-switch placeholders replaced by the comparisons
 .rxSEunHard <- function(x) {
-  if (length(.rxSEstate$hardTab) == 0L || !any(grepl("rx_hs_", x, fixed = TRUE))) {
+  if (length(.rxSEstate$hardTab) == 0L || !any(grepl("rx_h[spq]_", x))) {
     return(x)
   }
   repeat {
-    .nm <- unique(unlist(regmatches(x, gregexpr("rx_hs_[0-9]+", x))))
+    .nm <- unique(unlist(regmatches(x, gregexpr("rx_h[spq]_[0-9]+", x))))
     if (length(.nm) == 0L) {
       return(x)
     }
     for (.n in .nm) {
-      x <- gsub(paste0(.n, "(?![0-9])"), paste0("(", .rxSEstate$hardTab[[.n]], ")"), x, perl = TRUE)
+      .hs <- paste0("rx_hs_", substring(.n, 7L))
+      .cmp <- paste0("(", .rxSEstate$hardTab[[.hs]], ")")
+      .rep <- switch(
+        substr(.n, 5L, 5L),
+        s = .cmp,
+        p = paste0("ifelse(", .cmp, ", 1, 0)"),
+        paste0("ifelse(", .cmp, ", 0, 1)")
+      )
+      x <- gsub(paste0(.n, "(?![0-9])"), .rep, x, perl = TRUE)
     }
   }
+}
+
+## ifelse(rx_hs_N, a, b) (a hard-switch condition, see above) as
+## rx_hp_N*a + rx_hq_N*b with the 0/1 indicators of the condition as constant symbols.
+## symengine then differentiates the branches separately (ifelse() is linear in
+## them) instead of keeping Subs(Derivative(ifelse(..), _xi_2), _xi_2, <whole argument>)
+## tuples that repeat the whole branch text.  .rxSEunHard() turns the indicators back
+## into ifelse(c, 1, 0) and ifelse(c, 0, 1), and .rxIfelseOp() moves every factor into
+## the branch, so a non-finite value in the untaken branch never meets the 0.
+.rxSEhardIfelse <- function(.args) {
+  .c <- .args[[1L]]
+  if (!inherits(.c, "Basic") || symengine::get_type(.c) != "Symbol") {
+    return(NULL)
+  }
+  .nm <- as.character(.c)
+  if (!grepl("^rx_hs_[0-9]+$", .nm)) {
+    return(NULL)
+  }
+  .b <- lapply(.args[2:3], function(.a) if (inherits(.a, "Basic")) .a else symengine::S(as.character(.a)))
+  .n <- substring(.nm, 7L)
+  symengine::S(paste0("rx_hp_", .n)) * .b[[1L]] + symengine::S(paste0("rx_hq_", .n)) * .b[[2L]]
 }
 
 .rxFunctionMake <- cmpfun(function(name) {
@@ -5343,6 +5372,10 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
       .c <- .rxSEexactBasic(.args[[3L]])
       if (!is.null(.b) && !is.null(.c) && .rxSEsameValue(.b, .c)) {
         return(.b)
+      }
+      .hi <- .rxSEhardIfelse(.args)
+      if (!is.null(.hi)) {
+        return(.hi)
       }
     }
     if (any(name == .rxSEstepFun)) {
