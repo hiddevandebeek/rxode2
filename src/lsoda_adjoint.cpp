@@ -3807,7 +3807,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (xk.dk[i] < 0) continue;
           const double x = h * Jv[xk.dk[i]];
           if (x < -aLim) lsUns.push_back(i);   // (aLim = +Inf: never)
-          else if (lsMode == 0 && st.meth == 1 && x < -lsP0 && x <= lsAdjRhoThreshold(st.nq, st.el, lsP0, lsP1, limCache))
+          else if (lsMode == 0 && st.meth == 1 && x < -lsP0 &&
+                   x <= lsAdjRhoThreshold(st.nq, st.el, lsP0, lsP1, limCache))
             lsUns.push_back(i);
         }
         double *c0 = cA.data(), *a = aC.data(), *w = W.data();
