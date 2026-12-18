@@ -1602,6 +1602,8 @@
   replace or multiply record that a reset or `ss = 1` dose cancels before (or
   at) its landing time; its lag and `f()` terms moved the sensitivities after
   the reset (#2222).
+- The second-order (lag, lag) forward event sensitivities after such a lagged classic ss = 2 record now include
+  the time partial of a right-hand side that reads `t` or a time-varying covariate; that pair was off (#2445).
 - With `alag()` exactly 0, the lag sensitivity column of a dose whose `f()` reads
   a linearly interpolated covariate now carries the covariate's time slope, as
   the one-sided (right) derivative at that kink, for a bolus, an infusion with a
