@@ -1,5 +1,9 @@
 # rxode2 (development version)
 
+## Internal
+
+- `linCmt()` models are solved by the one-kernel rxode2lincmt (>= 0.1.1.9001); install both together.  Second-order `linCmtB()` reads (`which1 = -20/-21`) are served by an inline function from the record block rxode2lincmt publishes.  `linCmtDeltaMemo()` is removed and the counters `linCmtSeqStats()` reports are those of the kernel.
+
 ## New features
 
 - `method = "liblsoda"` solves a model with forward sensitivities (`calcSens`, `calcSens2`, or the tangent
