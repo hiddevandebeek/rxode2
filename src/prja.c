@@ -138,6 +138,7 @@ static int prjaDense(struct lsoda_context_t * ctx, double *y, const rxLsodaLay *
 	const int neq = blkn ? blkn : ctx->neq; /* columns and LU size */
 	prjaFdJac(ctx, y, neq, hl0);
 	_rxC(pdnorm) = fnorm0(neq, _rxC(wm), _rxC(ewt)) / fabs(hl0);
+	if (ctx->common->adjPmat) ctx->common->adjPmat(ctx);
 	for (int i = 1; i <= neq; i++)
 		_rxC(wm)[i][i] += 1.;
 	if (blkn && !rxLsodaBlkFactor(ctx, L, blkn))

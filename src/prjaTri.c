@@ -180,6 +180,7 @@ int prjaTri(struct lsoda_context_t * ctx, double *y, const rxLsodaLay *L, double
 {
 	prjaTriJac(ctx, y, L, hl0);
 	_rxC(pdnorm) = fnorm0(ctx->neq, _rxC(wm), _rxC(ewt)) / fabs(hl0);
+	if (ctx->common->adjPmat) ctx->common->adjPmat(ctx);
 	for (int i = 1; i <= L->n; i++)
 		_rxC(wm)[i][i] += 1.;
 	return rxLsodaTriFactor(ctx, L);

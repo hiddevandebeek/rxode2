@@ -33,6 +33,8 @@ struct lsoda_common_t {
 	   corrector, y the predicted state; m > 0: iterate m), adjPrja before P is rebuilt at y */
 	void (*adjIter)(struct lsoda_context_t *ctx, const double *y, int m);
 	void (*adjPrja)(struct lsoda_context_t *ctx, const double *y);
+	/* the chord matrix as built: adjPmat after its finite-difference J (scaled by -h el1, in wm), before the +I */
+	void (*adjPmat)(struct lsoda_context_t *ctx);
 	/* delay() history: called after every accepted step, like adjPush; set
 	   per subject in ind_liblsoda0 (NULL = off). */
 	void (*stepPush)(struct lsoda_context_t *ctx);

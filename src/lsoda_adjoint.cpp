@@ -47,11 +47,14 @@ struct lsAdjStep {
 };
 static const size_t lsMeta = 26;   // el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h, rh, rInc
 // P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild (a J row)
-struct lsAdjP { double t, hl0; const double *y; };
+// (S: the scaled finite-difference Jacobian -hl0 J that liblsoda formed, nb x nb row-major: P = I + S)
+struct lsAdjP { double t, hl0; const double *y, *S; };
 struct lsAdjRec {
   const rxStepRec &R; size_t nb;
-  size_t nP() const { return R.J.size() / (nb + 2); }
-  lsAdjP P(size_t i) const { const double *p = R.J.data() + i; return {p[0], p[1], p + 2}; }   // i: the row's start
+  size_t stride() const { return nb + 2 + nb * nb; }
+  size_t nP() const { return R.J.size() / stride(); }
+  // i: the row's start
+  lsAdjP P(size_t i) const { const double *p = R.J.data() + i; return {p[0], p[1], p + 2, p + 2 + nb}; }
   size_t size() const { return R.nStep(); }
   const double *meta(size_t n) const { return R.k.data() + R.kEnd[n] - lsMeta; }
   double tn(size_t n) const { return meta(n)[14]; }
@@ -283,6 +286,14 @@ extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y) {
   rxStepRec &R = *T.R;
   R.J.push_back(_rxC(tn)); R.J.push_back(_rxC(h) * _rxC(el)[1]);
   R.J.insert(R.J.end(), y + 1, y + 1 + T.nbase);
+  R.J.resize(R.J.size() + (size_t)T.nbase * T.nbase, 0.0);   // (lsAdjPmat fills it)
+}
+extern "C" void lsAdjPmat(struct lsoda_context_t *ctx) {
+  lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
+  if (!T.active || !T.passes) return;
+  const size_t nb = (size_t)T.nbase;
+  double *S = T.R->J.data() + T.R->J.size() - nb * nb;
+  for (size_t i = 0; i < nb; ++i) for (size_t j = 0; j < nb; ++j) S[i * nb + j] = _rxC(wm)[i + 1][j + 1];
 }
 
 extern "C" int lsAdjIsActive(void) { return lsAdjTls.active ? 1 : 0; }
@@ -370,7 +381,8 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);
   m[19] = (double)R.seg.size();   // (the open segment: the closed ones before it)
-  m[20] = T.curN; m[21] = (double)R.J.size() - (double)(nb + 2); m[22] = T.curMiter != 0;   // (the last J row's start)
+  m[20] = T.curN; m[22] = T.curMiter != 0;
+  m[21] = (double)R.J.size() - (double)(nb * nb + nb + 2);   // (the last J row's start)
   m[23] = hu; m[24] = m[17] / hu; m[25] = m[16] - m[15] == 1.0 ? m[nq + 1] / (double)(nq + 1) : 0.0;
   R.kEnd.push_back(k0 + nb + lsMeta);
 }
@@ -1335,6 +1347,21 @@ struct lsAdjX {
   }
 };
 
+// the sweep marks the steps it transposed as executed; the self-check replays the same map
+static bool lsMarkExec(std::vector<char> &v, size_t n, size_t i, bool ex) {
+  if (v.size() != n) v.assign(n, 0);
+  v[i] = ex;
+  return ex;
+}
+static bool lsExecAt(int mode, const std::vector<char> &v, size_t i) {
+  return mode == 2 || (mode == 0 && i < v.size() && v[i]);
+}
+// the companion's J entries replaced by the ones of P as liblsoda formed it (S = -hl0 J_fd)
+static void lsAdjJFromS(const lsAdjSp &sp, const lsAdjP &Ps, int nBase, std::vector<double> &Jv) {
+  for (int i = 0; i < sp.nB; ++i)
+    for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e)
+      if (sp.rw[e].a < sp.nB) Jv[sp.rw[e].k] = -Ps.S[(size_t)i * nBase + sp.rw[e].a] / Ps.hl0;
+}
 // ---- backward transpose driver -------------------------------------------------
 
 // Evaluate J (F_X) and F_p at (t, base state yBase) via calc_lhs, like cvodesadj.
@@ -2285,6 +2312,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   std::vector<double *> prK;           // the sets' pair rows of the pass (empty: none)
   bool prBad = false;
   std::vector<int> lsUns;
+  std::vector<char> lsStepExec;   // the steps the sweep transposed as executed (the self-check replays the same map)
   double lsXexMin = 0.0;   // the most negative h J_cc over the steps transposed as executed (the check's gate)
   bool spBad = false;   // a singular block: the subject's gradients are NA
   // the rule: is the prepared step transposed as executed
@@ -3758,7 +3786,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         }
         double *c0 = cA.data(), *a = aC.data(), *w = W.data();
         double *__restrict__ p1 = c0 + (size_t)T, *__restrict__ p2 = c0 + (size_t)2 * T;
-        if (lsMode == 2 || ruleExec((long)ns)) {
+        if (lsMarkExec(lsStepExec, LSs.size(), ns, lsMode == 2 || ruleExec((long)ns))) {
           // The step as liblsoda executed it (on the vectors): the corrector passes in reverse, one companion
           // call per recorded pass; functional iteration a_k = el1 h J(y_k)^T r, chord r = P^-T a through liblsoda's
           // own P (its Jacobian entries kept in JvP)
@@ -3773,6 +3801,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             const lsAdjP &Ps = LSs.P(st.pIdx);
             sp.eval(Ps.t, Ps.y);
             rxMemAssign(adjointSweep, JvP, sp.J(), sp.J() + nJ);
+            // liblsoda's own P (its finite-difference J), not the companion's J at its state
+            lsAdjJFromS(sp, Ps, nBase, JvP);
             if (!xk.factor(JvP.data(), Ps.hl0)) spBad = true;
             MiP = xk.Mi; curPx = st.pIdx;
           }
@@ -4133,13 +4163,13 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           rhs[(size_t)a*np+p] = h*jr - YHS[IDX(2,a,p)] + h*fp[a*np+p];
         }
         for (int p = 0; p < np; ++p) { std::vector<double> col(nBase); for (int a=0;a<nBase;++a) col[a]=rhs[(size_t)a*np+p]; luSolve(P2.data(), nBase, piv.data(), col.data()); for (int a=0;a<nBase;++a) dac[(size_t)a*np+p]=col[a]; }
-        if (!lsConv) {
+        if (lsExecAt(lsMode, lsStepExec, n)) {   // (the step as the sweep transposed it)
           // the corrector as executed: primal and tangent pass by pass (the recorded number of passes; the chord
           // passes through liblsoda's own P)
           if (st.chord) {
             const lsAdjP &Ps = LSs.P(st.pIdx);
-            const double *fxP, *fpP; evalJ(Ps.t, Ps.y, &fxP, &fpP);
-            for (int a = 0; a < nBase; ++a) for (int b2 = 0; b2 < nBase; ++b2) P2[(size_t)a*nBase+b2] = (a==b2?1.0:0.0) - Ps.hl0*fxP[a*nBase+b2];
+            for (int a = 0; a < nBase; ++a)
+              for (int b2 = 0; b2 < nBase; ++b2) P2[(size_t)a*nBase+b2] = (a==b2?1.0:0.0) + Ps.S[(size_t)a*nBase+b2];
             luFactor(P2.data(), nBase, piv.data());
           }
           std::vector<double> yk(nBase), dyk((size_t)nBase * np), col(nBase);
