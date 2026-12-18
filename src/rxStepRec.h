@@ -41,9 +41,9 @@ struct rxStepRec {
 struct rxStepReplay {
   const rxStepRec *R = nullptr; size_t seg = 0, miss = 0; bool failed = false;
   // the next segment of the record that is [xp, xout], ny states wide and starts from the very state ys holds (bit
-  // for bit; y is the state to move on to the end) is taken: its steps and end state go to dst / y.  A call the record has no such segment for (a solve the
-  // objective did not make the same way: a steady-state iteration, say) is a miss: the caller solves it, and the
-  // replay goes on from the segment it had reached.
+  // for bit; y is the state to move on to the end) is taken: its steps and end state go to dst / y.  A call the
+  // record has no such segment for (a solve the objective did not make the same way: a steady-state iteration,
+  // say) is a miss: the caller solves it, and the replay goes on from the segment it had reached.
   template <class D> bool take(D &dst, double xp, double xout, double *y, int ny, const double *ys) {
     if (R == nullptr || failed) return false;
     if (R->ny != ny || R->s != dst.s || R->nq != dst.nq) { failed = true; return false; }
