@@ -188,10 +188,18 @@ struct rk4sSpPat {
   std::vector<char> sgBlk;
   bool sg() const { return !sgRow.empty(); }
 };
+// y[j] = c * x[j] and y[j] += c * x[j] on disjoint arrays (restrict: the loops vectorize; the products and sums are the
+// scalar loop's, one rounding each)
+static inline void rk4sScaleTo(double *__restrict y, double c, const double *__restrict x, int n) {
+  for (int j = 0; j < n; ++j) y[j] = c * x[j];
+}
+static inline void rk4sAxpyTo(double *__restrict y, const double *__restrict x, double c, int n) {
+  for (int j = 0; j < n; ++j) y[j] += c * x[j];
+}
 static inline bool rk4sSpDiagEq(const rk4sSpPat &P, const double *Jv) {
   for (size_t i = 0; i < P.dgK.size(); ++i) {
     const double v = Jv[P.dgK[i]], w = Jv[P.dgK0[i]];
-    if (std::fabs(v - w) > 1e-9 * (1.0 + std::fabs(w))) return false;
+    if (v != w && std::fabs(v - w) > 1e-9 * (1.0 + std::fabs(w))) return false;
   }
   return true;
 }

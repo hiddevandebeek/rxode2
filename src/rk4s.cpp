@@ -8781,8 +8781,8 @@ static inline void rk4s_eval_jac(int cSub, double t, const double *a, int nBase,
   for (int i = 0; i < eff; ++i) Ascratch[i] = 0.0;
   for (int i = 0; i < nBase; ++i) Ascratch[i] = a[i];
   calc_lhs(cSub, t, Ascratch, ind->lhs);
-  for (int i = 0; i < nBase * nBase; ++i) fx[i] = ind->lhs[fxOff + i];
-  for (int i = 0; i < nBase * np; ++i)  fp[i] = ind->lhs[fpOff + i];
+  std::copy(ind->lhs + fxOff, ind->lhs + fxOff + (size_t)nBase * nBase, fx);
+  std::copy(ind->lhs + fpOff, ind->lhs + fpOff + (size_t)nBase * np, fp);
   // a switched-off compartment has d/dt = 0 (and is read as 0): its rows are zero
   if (sc.off != NULL) for (int i = 0; i < nBase && i < sc.nb; ++i) if (sc.off[i] == 0.0) {
     for (int j = 0; j < nBase; ++j) fx[i * nBase + j] = 0.0;
@@ -11025,8 +11025,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     dde.endState(n, lamR, muR);
     double h = rec.h[n];
     for (int j = 0; j < nBase; ++j) Ybar[j] = lamR[j];
-    for (int i = 0; i < sN; ++i)
-      for (int j = 0; j < nBase; ++j) kbar[i * nBase + j] = h * T.b[i] * lamR[j];
+    for (int i = 0; i < sN; ++i) rk4sScaleTo(&kbar[i * nBase], h * T.b[i], lamR.data(), nBase);
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
@@ -11035,10 +11034,10 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       dde.stage(n, i, kb, muR);
       // infusion forcing: in-window steps add F_p[ci] += dR/dtheta to the quadrature.
       infM.forcing(n, kb, muR);   // and the bioavailability forcing
-      for (int j = 0; j < nBase; ++j) Ybar[j] += abar[j];
+      rk4sAxpyTo(Ybar.data(), abar.data(), 1.0, nBase);
       for (int jstage = 0; jstage < i; ++jstage) {
         double aij = T.A[i * sN + jstage];
-        if (aij != 0.0) { double *kbj = &kbar[jstage * nBase]; for (int j = 0; j < nBase; ++j) kbj[j] += h * aij * abar[j]; }
+        if (aij != 0.0) rk4sAxpyTo(&kbar[jstage * nBase], abar.data(), h * aij, nBase);
       }
     }
     for (int j = 0; j < nBase; ++j) lamR[j] = Ybar[j];   // additive bolus: dD/dX = I
