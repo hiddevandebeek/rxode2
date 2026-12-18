@@ -2883,14 +2883,13 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #'   negative h J_cc over the executed steps, the check's statistic, its threshold, and 1 when the subject was
 #'   flagged or could not be verified, 2 when `check = FALSE` returned its unverified values.
 #' @details
-#' With `"liblsodaadj"` the solver runs forward as chosen and the backward sweep reverses its own recorded steps; the
-#' dop853s substitution of the per-observation interface (a subject whose recorded Adams steps are unstable) does
-#' not apply to a seeded solve.  A step is transposed in implicit-function form, except a step on which liblsoda's
-#' corrector was converged only in a norm that ignores an unresolved fast mode (past the stability limit of its
-#' formula, or Adams-labelled with h J_cc < -5 on a mode the formula keeps): that step is transposed as the
-#' corrector passes liblsoda executed.  The environment variable `RX_LSADJ_SELFCHECK` is a debugging switch: it prints
-#' the replay of the transposed steps against the recorded solve, and the values `converged` / `executed` force one
-#' form on every step (for a per-observation solve this also skips the dop853s fallback).
+#' With `"liblsodaadj"` the solver runs forward as chosen and the backward sweep reverses its own recorded steps, on
+#' every subject (no other solver is substituted).  A step is transposed in implicit-function form, except a step on
+#' which liblsoda's corrector was converged only in a norm that ignores an unresolved fast mode (past the stability
+#' limit of its formula, or Adams-labelled with h J_cc < -5 on a mode the formula keeps): that step is transposed as
+#' the corrector passes liblsoda executed.  The environment variable `RX_LSADJ_SELFCHECK` is a debugging switch: it
+#' prints the replay of the transposed steps against the recorded solve, and the values `converged` / `executed`
+#' force one form on every step.
 #' @author Matthew L. Fidler
 #' @export
 #' @keywords internal
