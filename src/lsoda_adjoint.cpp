@@ -18,24 +18,16 @@
 // recording hooks reuse liblsoda's common block (common.h, already #included by
 // par_solve.cpp; no include guard, so do not re-include).
 
-// One recorded accepted step: the linearisation point + step metadata + the
-// post-step transition (order change + scaleh) that stoda applied before the next
-// step / before an observation interpolated in this step's interval.
-// A step's converged state and corrector iterates live in one arena per thread (lsAdjTlsT::yArena / itArena); the
-// step holds views into it, set once the forward has finished (the arena may move while it grows)
-struct lsAdjSpan {
-  const double *p = NULL; size_t n = 0;
-  const double *data() const { return p; }
-  size_t size() const { return n; }
-  const double &operator[](size_t i) const { return p[i]; }
-};
+// One accepted step as the sweep reads it: the linearisation point + step metadata + the post-step transition (order
+// change + scaleh) that stoda applied before the next step / before an observation interpolated in the step's interval.
+// The steps live in the shared record (rxStepRec.h): step n is one block of k, [corrector iterates, the states at tn,
+// lsMeta metadata (with the size USED)], kEnd = where the block ends; lsAdjRec builds this view of it.
 struct lsAdjStep {
   double tn, h;               // end-time and step size actually USED (hu)
   int nq;                     // order USED (nqu)
-  double el[14];              // el[1..nq+1] for the USED order (from the elco table,
-                              // NOT _rxC(el) which is already reset for the next step)
-  lsAdjSpan y;                // converged base states at tn (yh[1][1..nBase])
-  size_t yOff = 0, itOff = 0; // where they and the iterates sit in the arenas
+  const double *el;           // el[1..nq+1] for the USED order (from the elco table, NOT _rxC(el), which is already
+                              // reset for the next step)
+  const double *y;            // converged base states at tn (yh[1][1..nBase])
   // transition applied AFTER update, BEFORE step n+1 (and before any obs interp):
   //   dOrder = nq_next - nq  (+1 order increase adds a Nordsieck row = acor*rInc,
   //            -1 decrease drops the top row, 0 none; a method switch capped by
@@ -45,19 +37,39 @@ struct lsAdjStep {
   double rInc;                // order-increase new-row factor el[nq+1]/(nq+1)
   int nqNext;                 // order after transition (= order liblsoda's intdy uses)
   double hNext;               // h after transition (= h liblsoda's intdy uses)
-  int meth;                   // method USED this step (1 Adams / 2 BDF); Adams<->BDF
-                              // switches change el only (recorded from elco), so the
-                              // transpose needs no special handling -- kept for the
-                              // self-check to confirm switches are actually exercised.
+  int meth;                   // method USED this step (1 Adams / 2 BDF); Adams<->BDF switches change el only
   int seg;                    // segment index (a fresh liblsoda init starts a segment)
   // the corrector as liblsoda executed it: nIt function evaluations at the iterates it[k] (nBase each;
   // it[0] the predicted state); chord: Newton passes through the matrix P of snapshot pIdx (else
   // functional iteration)
   int nIt = 0, pIdx = -1; bool chord = false;
-  lsAdjSpan it;
+  const double *it;
 };
-// P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild
-struct lsAdjP { double t, hl0; std::vector<double> y; };
+static const size_t lsMeta = 26;   // el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h, rh, rInc
+// P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild (a J row)
+struct lsAdjP { double t, hl0; const double *y; };
+struct lsAdjRec {
+  const rxStepRec &R; size_t nb;
+  size_t nP() const { return R.J.size() / (nb + 2); }
+  lsAdjP P(size_t i) const { const double *p = R.J.data() + i; return {p[0], p[1], p + 2}; }   // i: the row's start
+  size_t size() const { return R.nStep(); }
+  const double *meta(size_t n) const { return R.k.data() + R.kEnd[n] - lsMeta; }
+  double tn(size_t n) const { return meta(n)[14]; }
+  double hNext(size_t n) const { return meta(n)[17]; }
+  int nq(size_t n) const { return (int)meta(n)[15]; }
+  int nqNext(size_t n) const { return (int)meta(n)[16]; }
+  lsAdjStep operator[](size_t n) const {
+    const double *m = meta(n);
+    lsAdjStep s;
+    s.tn = m[14]; s.h = m[23]; s.nq = (int)m[15]; s.el = m;
+    s.y = m - nb;
+    s.nqNext = (int)m[16]; s.hNext = m[17]; s.meth = (int)m[18]; s.seg = (int)m[19];
+    s.nIt = (int)m[20]; s.pIdx = (int)m[21]; s.chord = m[22] != 0.0;
+    s.it = m - (size_t)(s.nIt + 1) * nb;
+    s.dOrder = s.nqNext - s.nq; s.rh = m[24]; s.rInc = m[25];
+    return s;
+  }
+};
 // A segment is a maximal run of accepted steps between liblsoda re-initialisations.
 // liblsoda resets ctx->state=1 after every interior dose/reset, so the
 // Nordsieck history restarts at order 1 with a fresh (t0,y0,h0) at each event -- the
@@ -75,9 +87,9 @@ struct lsAdjP { double t, hl0; std::vector<double> y; };
 struct lsAdjEv { int type, cmt; double factor, amt, amtF; int ni = 2; double pre = 0.0; bool ss2 = false; int rec = -1; double amtFt = 0.0; };   // ss2: an ss = 2 bolus (read as the bolus it is here)
 
 struct lsAdjSeg {
-  double t0, h0;              // segment start time and its initial step h0
+  double t0, h0;              // segment start time (the record's, set when the sweep starts) and its initial step h0
+  size_t stepBegin, stepEnd;  // [begin,end) range of steps (the record's)
   std::vector<double> y0;     // base state at segment start (post-event, yh[1])
-  size_t stepBegin, stepEnd;  // [begin,end) range into lsAdjSteps
   // the events at this segment's start time (the interior events that opened it)
   std::vector<lsAdjEv> ev;   // those events in forward order (empty for seg 0 without one)
   // Infusion duals per cmt (empty = none), summed over overlapping windows:
@@ -120,53 +132,51 @@ static inline void lsAdjDoseSet(rx_solving_options_ind *ind, int nc, const doubl
   for (int i = 0; i < nc; ++i) { ind->tlastS[i] = o[3 + i]; ind->tfirstS[i] = o[3 + nc + i]; ind->curDoseS[i] = o[3 + 2 * nc + i]; }
 }
 
+// what the thread holds while it solves and the kept record after: the states before the records' events (time, sorted
+// position, state; for a lag time that reads a direction) and the flag that a compartment was switched off
+struct lsPre {
+  bool anyOff = false;
+  std::vector<double> preT; std::vector<int> preI; std::vector<std::vector<double> > preY;
+};
+// What liblsoda keeps with its step record (rxStepRec::aux): the segments and, for a kept record, what the forward left
+struct lsAux : rxStepAux, lsPre {
+  std::vector<lsAdjSeg> segs;
+  bool passes = false, keepPre = false;
+  std::vector<double> solve;            // the subject's solve table
+  // the solver's position and dose-history words of the subject record, the infusion rates and compartment flags
+  std::vector<uint64_t> words;
+  std::vector<double> infRate, dose; std::vector<int> on;
+  void clear() override { segs.clear(); }
+  size_t bytes() const override { return solve.capacity() * 8 + segs.capacity() * sizeof(lsAdjSeg); }
+};
+
 // Thread-local recording state (serial per subject; par is P6).
 // (one thread_local object: each access to a thread_local from a shared library is a call, so a hook takes one reference)
-struct lsAdjTlsT {
+struct lsAdjTlsT : lsPre {
   bool active = false; int nbase = 0;
-  std::vector<lsAdjStep> steps; std::vector<lsAdjSeg> segs; std::vector<lsAdjP> ps;
+  rxStepRec *R = NULL; lsAux *A = NULL;  // the steps (the thread's open record) and what liblsoda keeps with them
   rx_solving_options_ind *ind = NULL;   // for the InfusionRate snapshot
-  std::vector<double> yArena, itArena;  // the steps' states and corrector iterates (rows of nbase), in step order
-  size_t itCommitted = 0;               // itArena size at the last accepted step; the running corrector's iterates follow
-  bool anyOff = false;                  // a compartment was switched off at some segment's start
   int curN = 0, curMiter = 0;
+  size_t kHint = 0;                     // the size of the recent solves' k
   bool passes = false;                  // record the corrector passes (a seeded solve, or the debugging switch)
   // rxode2AdjXComb: the model-state vectors of sets 0 .. xcN - 1 of the next pass are combinations of set xcSrc's block vectors
   int xcN = 0, xcSrc = -1, xcBlk = 0; std::vector<double> xcCoef;
   // the state right before each record's events (kept when a lag time reads a direction: lagPair)
   std::vector<char> tanCmt;   // the pair sweep's tangent states (see lsTanSet): no state kept before a record into one
-  bool keepPre = false; std::vector<double> preT; std::vector<int> preI; std::vector<std::vector<double> > preY;   // (time, sorted position, state)
+  bool keepPre = false;
+  rxStepRec own;                        // the record the sweep reads (the shared open record is free for ss solves)
 };
 RX_TLS_OBJ(static, lsAdjTlsT, lsAdjTls);
 
-// Kept forward record (est: the last inner solve of a subject, replayed by the gradient solve at the same point).  One
-// slot per subject; a record is swapped in (no copy), together with a copy of the subject's solve table.
-struct lsKeepSlot {
-  bool valid = false, passes = false, keepPre = false;
-  std::vector<lsAdjStep> steps; std::vector<lsAdjSeg> segs; std::vector<lsAdjP> ps;
-  std::vector<double> yArena, itArena; size_t itCommitted = 0; bool anyOff = false;
-  std::vector<double> preT; std::vector<int> preI; std::vector<std::vector<double> > preY;
-  std::vector<double> solve;
-  // what the forward leaves in the subject's state and the sweep reads: the solver's position and dose-history words of
-  // the subject record, its times and lhs buffer, the infusion rates and compartment flags
-  std::vector<uint64_t> words;
-  std::vector<double> infRate, dose; std::vector<int> on;
-};
-static std::vector<lsKeepSlot> lsKeepStore;
-static std::vector<char> lsKeepAllow;               // the subjects whose next adjoint solve may replay
-static std::vector<char> lsKeepDone;                // the subjects whose last adjoint solve really replayed
+// Kept forward record (est: the last inner solve of a subject, replayed by the gradient solve at the same point): the
+// shared step-record slots (rxStepRec.cpp), one per subject; the record is swapped in (no copy) with its lsAux.
 static int lsKeepLay[RXADJ_LAY_N] = {0};
 static bool lsKeepLayOn = false;
 static thread_local bool lsKeepStashNow = false;    // the inner solve now running keeps its record (no sweep)
-static void lsKeepSwap(lsKeepSlot &K, lsAdjTlsT &T) {
-  K.steps.swap(T.steps); K.segs.swap(T.segs); K.ps.swap(T.ps);
-  K.yArena.swap(T.yArena); K.itArena.swap(T.itArena); std::swap(K.itCommitted, T.itCommitted);
-  std::swap(K.anyOff, T.anyOff); K.preT.swap(T.preT); K.preI.swap(T.preI); K.preY.swap(T.preY);
-}
 // the words of the subject record the forward writes (tlast .. tfirst, ixds, idx .. yj and the saved wh fields, the
 // error and update flags, the extra-dose position, the low / high / prior / out times), as 8-byte words of the struct
 static const int lsKeepWordRng[][2] = {{8, 12}, {32, 33}, {43, 56}, {59, 61}, {84, 90}};
-static void lsKeepSaveInd(lsKeepSlot &K, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
+static void lsKeepSaveInd(lsAux &K, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
   K.words.clear();
   for (const int *r : lsKeepWordRng)
     for (int w = r[0]; w < r[1]; ++w) K.words.push_back(((const uint64_t *)ind)[w]);
@@ -180,7 +190,7 @@ static void lsKeepSaveInd(lsKeepSlot &K, const rx_solving_options *op, rx_solvin
     lsAdjDoseGet(ind, nc, K.dose.data());
   }
 }
-static void lsKeepLoadInd(const lsKeepSlot &K, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
+static void lsKeepLoadInd(const lsAux &K, const rx_solving_options *op, rx_solving_options_ind *ind, int nBase) {
   size_t k = 0;
   for (const int *r : lsKeepWordRng)
     for (int w = r[0]; w < r[1]; ++w) ((uint64_t *)ind)[w] = K.words[k++];
@@ -221,45 +231,16 @@ bool rxStepRecNoSs(const rx_solving_options *op, rx_solving_options_ind *ind) {
 static bool lsKeepSimple(const rx_solving_options *op, rx_solving_options_ind *ind) {
   return _lsSsAll.empty() && _lsSsKind == 0 && lsKeepSimpleEvents(op, ind);
 }
-static int lsKeepBytes(int sub) {
-  if (sub < 0 || sub >= (int)lsKeepStore.size()) return 0;
-  const lsKeepSlot &K = lsKeepStore[(size_t)sub];
-  size_t b = K.yArena.capacity() * 8 + K.itArena.capacity() * 8 + K.solve.capacity() * 8 +
-    K.steps.capacity() * sizeof(lsAdjStep) + K.segs.capacity() * sizeof(lsAdjSeg);
-  return (int)std::min<size_t>(b, 2000000000u);
-}
-static void lsKeepDrop(int sub) {
-  if (sub < 0) for (lsKeepSlot &K : lsKeepStore) K.valid = false;
-  else if (sub < (int)lsKeepStore.size()) lsKeepStore[(size_t)sub].valid = false;
-}
-static void lsKeepSetLay(const int *lay) {
-  lsKeepLayOn = lay != NULL;
-  if (lay != NULL) std::copy(lay, lay + RXADJ_LAY_N, lsKeepLay);
-}
 // est's control of the kept forward records: what = 0 size to sub subjects, 1 the adjoint layout of the solve (lay,
 // NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub may replay its record (lay
 // non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes,
 // 7 did its last solve really replay (1) or redo the forward (0)
-static int lsKeepAsk(int what, int sub) {
-  const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
-  if (what == 6) return lsKeepBytes(sub) + rxStepKeepAsk(6, sub);
-  if (!inRange) return 0;
-  return ((what == 5 ? lsKeepStore[(size_t)sub].valid : lsKeepDone[(size_t)sub]) || rxStepKeepAsk(what, sub)) ? 1 : 0;
-}
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
-  const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
-  rxStepKeepCtl(what, sub, lay);   // the plain solvers' kept step records (rxStepRec.h) follow the same controls
-  if (what == 0) {
-    rxMemResize(adjointSweep, lsKeepStore, (size_t)sub);
-    rxMemAssign(adjointSweep, lsKeepAllow, (size_t)sub, 0);
-    rxMemAssign(adjointSweep, lsKeepDone, (size_t)sub, 0);
-  }
-  else if (what == 1) lsKeepSetLay(lay);
+  rxStepKeepCtl(what, sub, lay);   // the kept step records (rxStepRec.h) follow the same controls
+  if (what == 1) { lsKeepLayOn = lay != NULL; if (lay != NULL) std::copy(lay, lay + RXADJ_LAY_N, lsKeepLay); }
   else if (what == 2) lsKeepStashNow = sub != 0;
-  else if (what == 3) { if (inRange) lsKeepAllow[(size_t)sub] = lay != NULL; }
-  else if (what == 4) lsKeepDrop(sub);
-  else if (what >= 5 && what <= 7) return lsKeepAsk(what, sub);
-  else return -1;
+  else if (what >= 5 && what <= 7) return rxStepKeepAsk(what, sub);
+  else if (what < 0 || what > 4) return -1;
   return 0;
 }
 // (retired: the two-pass form with known costate rows is gone; the call is kept for the pointer table and does nothing)
@@ -278,20 +259,30 @@ extern "C" void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef) 
   rxMemAssign(adjointSweep, T.xcCoef, coef, coef + (size_t)nRow * nBlk);
 }
 
+// k is written in place (size = the arena, grown when a row would not fit; used part = lsKPos: no zero fill)
+static inline size_t lsKPos(const rxStepRec &R) { return R.kEnd.empty() ? 0 : R.kEnd.back(); }
+static void lsKGrow(rxStepRec &R, size_t used, size_t need) {
+  R.k.resize(used);
+  rxMemTag(adjointSweep, R.k.reserve(need + need / 4));
+  R.k.resize(need + need / 4);
+}
 // the corrector's function evaluations of the step being tried (a new corrector, m = 0, drops the last one's)
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
   if (!T.active || !T.passes) return;   // only a seeded solve (or the debugging switch) reverses the executed passes
-  if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); rxMemResize(adjointSweep, T.itArena, T.itCommitted); }
-  T.itArena.insert(T.itArena.end(), y + 1, y + 1 + T.nbase);
+  if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); }
+  const size_t nb = (size_t)T.nbase;
+  const size_t o = lsKPos(*T.R) + (size_t)T.curN * nb;
+  if (o + nb > T.R->k.size()) lsKGrow(*T.R, lsKPos(*T.R) + (size_t)T.curN * nb, o + nb);
+  memcpy(T.R->k.data() + o, y + 1, nb * sizeof(double));
   ++T.curN;
 }
 extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
   if (!T.active || !T.passes) return;
-  lsAdjP P; P.t = _rxC(tn); P.hl0 = _rxC(h) * _rxC(el)[1];
-  rxMemAssign(adjointSweep, P.y, y + 1, y + 1 + T.nbase);
-  T.ps.push_back(std::move(P));
+  rxStepRec &R = *T.R;
+  R.J.push_back(_rxC(tn)); R.J.push_back(_rxC(h) * _rxC(el)[1]);
+  R.J.insert(R.J.end(), y + 1, y + 1 + T.nbase);
 }
 
 extern "C" int lsAdjIsActive(void) { return lsAdjTls.active ? 1 : 0; }
@@ -330,17 +321,21 @@ extern "C" void *lsAdjUserPtr(void) { return &lsAdjTls; }   // the hooks' state 
 extern "C" void lsAdjSetActive(int a) {
   lsAdjTlsT &T = lsAdjTls; T.active = (a != 0); }
 
+// the open segment of the record ends at x1 (the state kept is the last step's)
+static void lsAdjSegClose(lsAdjTlsT &T, double x1) {
+  const rxStepRec &R = *T.R; const size_t nb = (size_t)T.nbase;
+  const double *last = R.kEnd.empty() ? NULL : R.k.data() + R.kEnd.back() - lsMeta - nb;   // (the last step's states)
+  if (!T.A->segs.empty()) rxStepRecSegEnd(T.R, x1, last != NULL ? last : T.A->segs.back().y0.data(), (int)nb, 1);
+}
 extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
   if (!T.active) return;   // paused (e.g. during a steady-state pre-solve)
-  if (!T.segs.empty()) T.segs.back().stepEnd = T.steps.size();  // close prev
+  lsAdjSegClose(T, _rxC(tn));
   lsAdjSeg s;
-  s.t0 = _rxC(tn);
   s.h0 = _rxC(h);
   rxMemResize(adjointSweep, s.y0, T.nbase);
   for (int i = 1; i <= T.nbase; ++i) s.y0[i - 1] = _rxC(yh)[1][i];
-  s.stepBegin = T.steps.size();
-  s.stepEnd = T.steps.size();
+  rxStepRecSegBegin(T.R, _rxC(tn), s.y0.data());
   if (T.ind != NULL) rxAdjAssign(s.infRate, T.ind->InfusionRate, T.ind->InfusionRate + T.nbase);
   if (T.ind != NULL && T.ind->on != NULL) {
     rxAdjAssign(s.onS, (size_t)T.nbase, 1.0);
@@ -352,7 +347,7 @@ extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx) {
     rxAdjAssign(s.doseS, (size_t)(4 + 3 * nc), 0.0);
     lsAdjDoseGet(T.ind, nc, s.doseS.data());
   }
-  T.segs.push_back(std::move(s));
+  T.A->segs.push_back(std::move(s));
 }
 
 // Called after every accepted step.  At this point stoda has already run UPDATE +
@@ -363,26 +358,21 @@ extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx) {
 extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
   if (!T.active) return;   // paused (e.g. during a steady-state pre-solve)
-  lsAdjStep s;
-  s.tn = _rxC(tn);
-  s.h  = _rxC(hu);
-  s.nq = _rxC(nqu);
-  // el for the USED order from the fixed elco table (el[i] = elco[nq][i]); _rxC(el)
-  // has already been reset to the next step's order by resetcoeff.
-  memcpy(s.el, _rxC(elco)[s.nq], sizeof(s.el));   // (the whole row of 14: cheaper than a loop over nq + 1)
-  s.yOff = T.yArena.size();
-  T.yArena.insert(T.yArena.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + T.nbase);
-  s.nqNext = _rxC(nq);
-  s.hNext  = _rxC(h);
-  s.dOrder = s.nqNext - s.nq;
-  s.rh     = s.hNext / s.h;
-  s.rInc   = (s.dOrder == 1) ? s.el[s.nq + 1] / (double)(s.nq + 1) : 0.0;
-  s.meth   = _rxC(mused);     // method used in this (just-accepted) step
-  s.seg    = T.segs.empty() ? 0 : (int)(T.segs.size() - 1);
-  s.nIt = T.curN; s.chord = T.curMiter != 0; s.pIdx = (int)T.ps.size() - 1;
-  s.itOff = T.itCommitted; s.it.n = (size_t)T.curN * T.nbase;
-  T.itCommitted = T.itArena.size();
-  T.steps.push_back(std::move(s));
+  rxStepRec &R = *T.R;
+  const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
+  const double tn = _rxC(tn), hu = _rxC(hu);
+  const size_t nb = (size_t)T.nbase;   // (the block goes after the committed steps' k and this step's iterates)
+  const size_t k0 = lsKPos(R) + (size_t)T.curN * nb;
+  if (k0 + nb + lsMeta > R.k.size()) lsKGrow(R, k0, k0 + nb + lsMeta);
+  double *w = R.k.data() + k0;
+  memcpy(w, _rxC(yh)[1] + 1, nb * sizeof(double));
+  double *m = w + nb;
+  memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
+  m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);
+  m[19] = (double)R.seg.size();   // (the open segment: the closed ones before it)
+  m[20] = T.curN; m[21] = (double)R.J.size() - (double)(nb + 2); m[22] = T.curMiter != 0;   // (the last J row's start)
+  m[23] = hu; m[24] = m[17] / hu; m[25] = m[16] - m[15] == 1.0 ? m[nq + 1] / (double)(nq + 1) : 0.0;
+  R.kEnd.push_back(k0 + nb + lsMeta);
 }
 
 // ---- stability of the transpose -------------------------------------------------
@@ -1513,49 +1503,58 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
 }
 
 // the kept record of subject cSub is the one this solve would make (same recording form and solve table)
-static bool lsKeepCanReplay(const lsKeepSlot *K, int cSub, const lsAdjTlsT &T, const rx_solving_options *op,
+static bool lsKeepCanReplay(int cSub, const lsAdjTlsT &T, const rx_solving_options *op,
                             const rx_solving_options_ind *ind) {
-  return K != NULL && K->valid && lsKeepAllow[(size_t)cSub] && K->passes == T.passes && K->keepPre == T.keepPre &&
-    K->solve.size() == lsKeepSolveN(op, ind);
+  const rxStepRec *K = rxStepKeepGet(cSub);
+  const lsAux *A = K != NULL && K->auxOn ? dynamic_cast<const lsAux *>(K->aux.get()) : NULL;
+  return A != NULL && A->passes == T.passes && A->keepPre == T.keepPre && A->solve.size() == lsKeepSolveN(op, ind);
 }
-// an inner solve keeps its record (a subject lsKeepSimple declines keeps none)
-static void lsKeepPut(lsKeepSlot *K, lsAdjTlsT &T, const rx_solving_options *op, rx_solving_options_ind *ind,
-                      int nBase) {
-  if (K == NULL || T.steps.empty() || T.segs.empty() || !lsKeepSimple(op, ind)) return;
-  T.segs.back().stepEnd = T.steps.size();
-  lsKeepSwap(*K, T);
-  K->passes = T.passes; K->keepPre = T.keepPre;
-  rxMemAssign(adjointSweep, K->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
-  lsKeepSaveInd(*K, op, ind, nBase);
-  K->valid = true;
-}
-// The forward of ind_liblsodaadj_0: the solve, or this very point's kept record.  True: nothing more to do (the solve
-// failed, or it was an inner solve that keeps its record and has no sweep to run).
+// The forward of ind_liblsodaadj_0: the solve (its steps go to the thread's record), or this very point's kept record.
+// True: nothing more to do (the solve failed, or it was an inner solve that keeps its record and has no sweep to run).
 static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt_t opt, int solveid,
                           t_dydt_liblsoda c_dydt_ll, t_update_inis u_inis, rx_solving_options_ind *ind, int cSub,
                           int nBase) {
   lsAdjTlsT &T = lsAdjTls;
   const bool stash = lsKeepStashNow;
-  lsKeepSlot *KS = cSub >= 0 && cSub < (int)lsKeepStore.size() ? &lsKeepStore[(size_t)cSub] : NULL;
-  const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(KS, cSub, T, op, ind);
-  if (KS != NULL) { KS->valid = false; if (!stash) lsKeepAllow[(size_t)cSub] = 0; }   // spent, or about to be redone
-  if (KS != NULL) lsKeepDone[(size_t)cSub] = 0;
+  const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(cSub, T, op, ind);
+  rxStepRecBegin(nBase, 1);
+  rxStepRec &R = *(rxStepRec *)rxStepRecHandle();
+  if (!dynamic_cast<lsAux *>(R.aux.get())) R.aux.reset(new lsAux());
+  R.auxOn = true; T.R = &R; T.A = static_cast<lsAux *>(R.aux.get());
+  T.A->passes = T.passes; T.A->keepPre = T.keepPre;
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
-    lsKeepSwap(*KS, T);
-    lsKeepDone[(size_t)cSub] = 1;
-    std::copy(KS->solve.begin(), KS->solve.end(), ind->solve);
-    lsKeepLoadInd(*KS, op, ind, nBase);
+    std::swap(*rxStepKeepGet(cSub), R);   // (the kept record in, no copy)
+    rxStepKeepSpend(cSub, true); T.A = static_cast<lsAux *>(R.aux.get());
+    rxStepRecEnd(-1, 1);
+    std::swap(T.own, R); T.R = &T.own;
+    std::copy(T.A->solve.begin(), T.A->solve.end(), ind->solve);
+    std::swap<lsPre>(*T.A, T);
+    lsKeepLoadInd(*T.A, op, ind, nBase);
     return false;
   }
+  rxStepKeepSpend(cSub, false);   // spent, or about to be redone
+  R.k.resize(T.kHint);             // (the arena; its rows are written in place)
   T.active = true;                 // ind_liblsoda0 installs the ctx hooks
   T.ind = ind;
   ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
   T.active = false;
   T.ind = NULL;
   // this subject's failure, not op->badSolve, which any subject's sets
-  if (ind->rc[0] < 0 || ind->err != 0) return true;
-  if (stash) lsKeepPut(KS, T, op, ind, nBase);
-  return stash;
+  const bool bad = ind->rc[0] < 0 || ind->err != 0;
+  T.kHint = std::max(lsKPos(R) + lsKPos(R) / 16, T.kHint - T.kHint / 8);
+  lsAdjSegClose(T, R.nStep() > 0 ? lsAdjRec{R, (size_t)nBase}.tn(R.nStep() - 1) : 0.0);
+  // an inner solve keeps its record
+  if (!bad && stash && R.nStep() > 0 && !T.A->segs.empty() && lsKeepSimple(op, ind)) {
+    rxMemAssign(adjointSweep, T.A->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
+    lsKeepSaveInd(*T.A, op, ind, nBase);
+    std::swap<lsPre>(*T.A, T);
+    rxMemResize(adjointSweep, R.k, lsKPos(R));   // (a dropped corrector's rows)
+    rxStepRecEnd(cSub, 1);
+    return true;
+  }
+  rxStepRecEnd(-1, 1);
+  std::swap(T.own, R); T.R = &T.own;   // (the sweep's own record: an ss period's solve opens the shared one)
+  return bad || stash;
 }
 
 extern int lsAdjUnver_global;
@@ -1577,11 +1576,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
 
   // ---- forward: run the ordinary liblsoda solve, with recording hooks on -------
   lsAdjTlsT &T = lsAdjTls;
-  T.steps.clear();
-  T.segs.clear();
-  T.anyOff = false;
-  T.ps.clear(); T.curN = 0;
-  T.yArena.clear(); T.itArena.clear(); T.itCommitted = 0;
+  T.curN = 0; T.anyOff = false;
   _lsSsKind = 0; _lsSsBolusIi = 0.0; _lsSsBolusLag = -1.0; _lsSsInfLag = -1.0; _lsSsIs2 = 0; _lsSsCmt = -1; _lsSsT = 0.0; _lsSsIdx = -1; _lsSsNi = 2;   // reset the sticky ss snapshot
   _lsSsY.clear(); _lsSsAll.clear();
   _lsSsFixed = 0; _lsSsFixW = 0.0; _lsSsFixW2 = 0.0; _lsSsMdl = 0; _lsSsMdlAmt = _lsSsMdlAmtRaw = 0.0; _lsSsMembers.clear();
@@ -1601,13 +1596,14 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   if (lsKeepForward(rx, op, opt, solveid, c_dydt_ll, u_inis, ind, cSub, nBase)) return;
 
   // (the thread's recording through plain references: every use of a thread_local in a shared library is a call)
-  std::vector<lsAdjStep> &LSs = T.steps; std::vector<lsAdjSeg> &LSg = T.segs; std::vector<lsAdjP> &LSp = T.ps;
-  for (lsAdjStep &st : LSs) { st.y.p = T.yArena.data() + st.yOff; st.y.n = (size_t)nBase; st.it.p = T.itArena.data() + st.itOff; }
-  if (LSs.empty() || LSg.empty()) {   // no step taken: still at the initial conditions
+  const lsAdjRec LSs{*T.R, (size_t)nBase}; std::vector<lsAdjSeg> &LSg = T.A->segs;
+  if (LSs.size() == 0 || LSg.empty()) {   // no step taken: still at the initial conditions
     rk4sIniOnlyFill(op, ind, cSub, nBase, np, sensOff);
     return;
   }
-  LSg.back().stepEnd = LSs.size();     // close the final segment
+  for (size_t i = 0; i < LSg.size(); ++i) {
+    const rxStepSeg &g = T.R->seg[i]; LSg[i].t0 = g.x0; LSg[i].stepBegin = g.n0; LSg[i].stepEnd = g.n1;
+  }
   size_t nStep = LSs.size();
 
   // The events at time t among the first `upTo` records, in the order the
@@ -1628,7 +1624,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   auto preAt = [&](double t, size_t nStepBefore) -> const double * {
     if (nStepBefore == 0 || nStepBefore > LSs.size()) return NULL;
     const lsAdjStep &st = LSs[nStepBefore - 1];
-    return fabs(st.tn - t) <= 1e-8 * std::max(1.0, fabs(t)) ? st.y.data() : NULL;
+    return fabs(st.tn - t) <= 1e-8 * std::max(1.0, fabs(t)) ? st.y : NULL;
   };
   // A replace loses the state it overwrote: replay the events forward from the state before them (preState) and keep
   // each replace's / multiply's pre-event y[cmt] in E.pre, when the replay ends at y (else it stays as it was)
@@ -2007,7 +2003,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   std::vector<double> Pmat;   // (the self-check's replay)
   std::vector<int> piv;
   int maxRows = 2;
-  for (size_t s = 0; s < nStep; ++s) maxRows = std::max(maxRows, std::max(LSs[s].nq, LSs[s].nqNext) + 1);
+  for (size_t s = 0; s < nStep; ++s) maxRows = std::max(maxRows, std::max(LSs.nq(s), LSs.nqNext(s)) + 1);
   Pmat.assign((size_t)nBase * nBase, 0.0);
   piv.assign(nBase, 0);
   double *lhs = ind->lhs;
@@ -2303,7 +2299,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       if (!R_FINITE(a)) continue;
       lsEnter(st.seg);
       const double *fx, *fp;
-      evalJ(st.tn, st.y.data(), &fx, &fp);
+      evalJ(st.tn, st.y, &fx, &fp);
       for (int c = 0; c < nBase && !unstable; ++c) {
         const double x = st.h * fx[c * nBase + c];
         if (x < -a) { grow[c] += log(lsAdjStepRho(st.nq, st.el, x, 10)); unstable = grow[c] > log(lsAdjGrowMax); }
@@ -2337,7 +2333,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // bracketing step in segment seg for time t: first step with tn >= t (clamp).
   auto bracketStep = [&](int seg, double t) -> size_t {
     size_t b = LSg[seg].stepBegin, e = LSg[seg].stepEnd, S = b;
-    while (S < e && LSs[S].tn < t - 1e-9) ++S;
+    while (S < e && LSs.tn(S) < t - 1e-9) ++S;
     if (S >= e) S = e - 1;
     return S;
   };
@@ -3770,7 +3766,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       std::vector<double> cA(nRow * (size_t)T, 0.0), aC(T, 0.0), W(T, 0.0), carry(T, 0.0), exR, exG, exWs, JvP, MiP;
       int curPx = -1;
       auto seedAt = [&](size_t S, double t, const double *sv) {
-        const int nqSeed = LSs[S].nqNext; const double sS = (t - LSs[S].tn) / LSs[S].hNext;
+        const int nqSeed = LSs[S].nqNext; const double sS = (t - LSs.tn(S)) / LSs.hNext(S);
         double spw = 1.0;
         for (int j = 0; j <= nqSeed; ++j) {
           double *__restrict__ row = cA.data() + (size_t)(j + 1) * T;
@@ -3790,7 +3786,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         const double h = st.h, hl = st.h * st.el[1], el1 = st.el[1];
         const lsAdjSeg &Sw = LSg[st.seg];
         const bool inf = (op->adjDrateOff >= 0 && !Sw.infDurMult.empty()) || (op->adjDfOff >= 0 && !Sw.infDfMult.empty());
-        evalD(st.tn, st.y.data(), inf);
+        evalD(st.tn, st.y, inf);
         const double *Jv = sp.J();
         lsUns.clear();
         const double aLim = lsAdjStabLimit(st.nq, st.el, limCache);
@@ -3814,8 +3810,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           lsAdjRowsIn(st, c0, T, a);
           for (int c = 0; c < T; ++c) exWs[c] = 0.0;
           if (st.chord && st.pIdx != curPx) {
-            const lsAdjP &Ps = LSp[st.pIdx];
-            sp.eval(Ps.t, Ps.y.data());
+            const lsAdjP &Ps = LSs.P(st.pIdx);
+            sp.eval(Ps.t, Ps.y);
             rxMemAssign(adjointSweep, JvP, sp.J(), sp.J() + nJ);
             if (!xk.factor(JvP.data(), Ps.hl0)) spBad = true;
             MiP = xk.Mi; curPx = st.pIdx;
@@ -3823,7 +3819,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           for (int k = st.nIt - 1; k >= 0; --k) {
             evalD(st.tn, &st.it[(size_t)k * nBase], inf);
             const double *r = a;
-            if (st.chord) { solveX(P1, MiP.data(), LSp[st.pIdx].hl0, JvP.data(), a, exR.data()); r = exR.data(); }
+            if (st.chord) { solveX(P1, MiP.data(), LSs.P(st.pIdx).hl0, JvP.data(), a, exR.data()); r = exR.data(); }
             jtX(P1, r, Jv, exG.data());
             quadX(P1, h, r, Jv, muK);
             if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, &st.it[(size_t)k * nBase], r, h);
@@ -3834,7 +3830,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
           if (inf) infX(Sw, h, exWs.data());
           if (prOn) pairF(P1, exWs.data(), h, st.seg);
-          lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs[ns - 1].hNext, c0, T);
+          lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs.hNext(ns - 1), c0, T);
           return;
         }
         if (!xk.factor(Jv, hl)) spBad = true;
@@ -3844,10 +3840,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           #pragma omp simd
           for (int c = 0; c < T; ++c) { p1[c] += (w[c] - a[c]) * r1; p2[c] -= w[c]; } }
         quadX(P1, h, w, Jv, muK);
-        if (prOn) { pr.setW(st.y.data()); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
+        if (prOn) { pr.setW(st.y); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
         if (inf) infX(Sw, h, w);
-        if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y.data(), w, h);
-        lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs[ns - 1].hNext, c0, T);
+        if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y, w, h);
+        lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs.hNext(ns - 1), c0, T);
       };
       // a segment's head (on the vectors): the costate of its start state into carry, the start's quadrature
       // and the terms of the events there; at the window start the steady-state or initial-condition term
@@ -4079,7 +4075,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       double ti = ind->timeThread[ind->ix[i]];
       int sg = 0; for (int s = (int)LSg.size()-1; s >= 0; --s) { if (LSg[s].t0 <= ti + 1e-9) { sg = s; break; } }
       size_t S = LSg[sg].stepBegin, e = LSg[sg].stepEnd;
-      while (S < e && LSs[S].tn < ti - 1e-9) ++S; if (S >= e) S = e - 1;
+      while (S < e && LSs.tn(S) < ti - 1e-9) ++S; if (S >= e) S = e - 1;
       obsIdx.push_back(i); obsBrk.push_back(S);
     }
     // forward replay, segment by segment (re-init the Nordsieck at each; carry the
@@ -4143,9 +4139,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
       for (size_t n = Sg.stepBegin; n < Sg.stepEnd; ++n) {
         const lsAdjStep &st = LSs[n]; int nq = st.nq; double h = st.h, el1 = st.el[1];
-        const double *fx, *fp; evalJ(st.tn, st.y.data(), &fx, &fp);
+        const double *fx, *fp; evalJ(st.tn, st.y, &fx, &fp);
         // BRIDGE scaleh (segment-aware hPrevEnd)
-        { double hPrevEnd = (n == Sg.stepBegin) ? Sg.h0 : LSs[n - 1].hNext;
+        { double hPrevEnd = (n == Sg.stepBegin) ? Sg.h0 : LSs.hNext(n - 1);
           double rhB = h / hPrevEnd;
           if (rhB != 1.0) { double rp = 1.0; for (int j = 1; j <= nq + 1; ++j) {
             for (int c = 0; c < nBase; ++c) yhP[SX(j, c)] *= rp;
@@ -4181,8 +4177,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           // the corrector as executed: primal and tangent pass by pass (the recorded number of passes; the chord
           // passes through liblsoda's own P)
           if (st.chord) {
-            const lsAdjP &Ps = LSp[st.pIdx];
-            const double *fxP, *fpP; evalJ(Ps.t, Ps.y.data(), &fxP, &fpP);
+            const lsAdjP &Ps = LSs.P(st.pIdx);
+            const double *fxP, *fpP; evalJ(Ps.t, Ps.y, &fxP, &fpP);
             for (int a = 0; a < nBase; ++a) for (int b2 = 0; b2 < nBase; ++b2) P2[(size_t)a*nBase+b2] = (a==b2?1.0:0.0) - Ps.hl0*fxP[a*nBase+b2];
             luFactor(P2.data(), nBase, piv.data());
           }
@@ -4260,13 +4256,13 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       int nA = 0, nBd = 0, nAc = 0, nBf = 0, it1 = 0, it2 = 0, it3 = 0; double xA = 0.0, xB = 0.0;
       for (size_t n = 0; n < nStep; ++n) {
         const lsAdjStep &st = LSs[n];
-        const double *fxk, *fpk; evalJ(st.tn, st.y.data(), &fxk, &fpk);
+        const double *fxk, *fpk; evalJ(st.tn, st.y, &fxk, &fpk);
         double xm = 0.0; for (int c = 0; c < nBase; ++c) xm = std::max(xm, fabs(st.h * st.el[1] * fxk[c * nBase + c]));
         if (st.meth == 1) { ++nA; if (st.chord) ++nAc; xA = std::max(xA, xm); } else { ++nBd; if (!st.chord) ++nBf; xB = std::max(xB, xm); }
         if (st.nIt <= 1) ++it1; else if (st.nIt == 2) ++it2; else ++it3;
       }
       lsAdjSelfCheckAdd("[lsadj] Adams steps %d (chord-flagged %d, max |h el1 J_ii| %.3g) BDF steps %d (functional-flagged %d, max %.3g) passes 1/2/3+: %d/%d/%d | max|sens| %.3e max|d acor| %.3e | P rebuilds %zu\n",
-               nA, nAc, xA, nBd, nBf, xB, it1, it2, it3, sensMax, worstGrow, LSp.size());
+               nA, nAc, xA, nBd, nBf, xB, it1, it2, it3, sensMax, worstGrow, LSs.nP());
     }
   }
 }

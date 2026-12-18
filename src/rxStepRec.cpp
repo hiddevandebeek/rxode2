@@ -87,7 +87,9 @@ void rxStepRecEnd(int sub, int ok) {
   if (t->pendSub == sub) t->pendSub = -1;   // (this solve replaces the subject's earlier one)
   if (!ok || t->cur.bad || t->cur.seg.empty() || sub < 0 || sub >= (int)rxKeepSlots.size()) return;
   rxMemResize(adjointSweep, t->cur.a, t->cur.ac);   // (the buffers of a trial that was not taken)
-  rxMemResize(adjointSweep, t->cur.J, t->cur.jc); rxMemResize(adjointSweep, t->cur.k, t->cur.kc);
+  if (!t->cur.auxOn) {   // (a solver with an aux sizes its own J and k)
+    rxMemResize(adjointSweep, t->cur.J, t->cur.jc); rxMemResize(adjointSweep, t->cur.k, t->cur.kc);
+  }
   rxPendToSlot(t);
   std::swap(t->pend, t->cur);
   t->pendSub = sub; t->pendSeq = ++rxSeq;
@@ -131,7 +133,7 @@ const rxStepRec *rxStepScratchEnd(bool ok) {
   t->on = false;
   return ok && !t->cur.bad && !t->cur.seg.empty() ? &t->cur : nullptr;
 }
-const rxStepRec *rxStepKeepGet(int sub) {
+rxStepRec *rxStepKeepGet(int sub) {
   if (sub < 0 || sub >= (int)rxKeepSlots.size()) return nullptr;
   rxStepKeepSlot &K = rxKeepSlots[(size_t)sub];
   return K.valid && K.allow ? &K.rec : nullptr;

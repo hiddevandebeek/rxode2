@@ -17,24 +17,38 @@
 #include <vector>
 #include <cstddef>
 #include <cstring>
+#include <memory>
+// what a solver keeps with its record besides the steps (liblsoda: segments, events' states); replay skips it
+struct rxStepAux { virtual ~rxStepAux() {} virtual void clear() = 0; virtual size_t bytes() const { return 0; } };
 struct rxStepSeg { double x0, x1; size_t n0, n1; };
+// an allocator whose resize leaves new doubles unset (a buffer written row by row, never zero-filled and then written)
+template <class T> struct rxNoInit : std::allocator<T> {
+  template <class U> struct rebind { typedef rxNoInit<U> other; };
+  template <class U> void construct(U *p) { ::new ((void *)p) U; }
+  template <class U, class... A> void construct(U *p, A &&...a) { ::new ((void *)p) U(std::forward<A>(a)...); }
+};
 struct rxStepRec {
   int s = 0, nq = 0, ny = 0;
   size_t ac = 0, sn0 = 0;                 // stage values of the accepted steps; the open segment's first step
   size_t jc = 0, kc = 0, tj = 0, tk = 0;  // accepted J and k values; the open trial's
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
-  std::vector<double> t0, h, a, J, k, yEnd, yStart;   // yStart: the first nq states of each segment
-  std::vector<double> sy0;                            // ... the open segment's
+  std::vector<double> t0, h, a, J, yEnd, yStart;   // yStart: the first nq states of each segment
+  std::vector<double> sy0;                         // ... the open segment's
+  std::vector<double, rxNoInit<double>> k;  // extras; liblsoda: step n's block [corrector iterates, a row, metadata]
+  std::vector<size_t> kEnd;               // where step n's extras end in k (a solver whose extras vary in width)
   std::vector<rxStepSeg> seg;
+  std::unique_ptr<rxStepAux> aux;
+  bool auxOn = false;                     // this record's solver fills aux (the buffer may hold an earlier solver's)
   void clear() {
     ac = sn0 = jc = kc = tj = tk = 0; sx0 = 0.0;
-    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); yStart.clear(); sy0.clear(); seg.clear();
-    bad = false;
+    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear(); yStart.clear(); sy0.clear();
+    seg.clear(); bad = auxOn = false; if (aux) aux->clear();
   }
-  size_t nStep() const { return h.size(); }
+  size_t nStep() const { return kEnd.empty() ? h.size() : kEnd.size(); }
   size_t bytes() const {
-    return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity());
+    return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity() +
+                kEnd.capacity()) + (aux ? aux->bytes() : 0);
   }
 };
 // Replay of a kept record into the backward driver's own record (dst: s, nq, t0, h, a, J, k), a segment per solver call
@@ -45,7 +59,7 @@ struct rxStepReplay {
   // record has no such segment for (a solve the objective did not make the same way: a steady-state iteration,
   // say) is a miss: the caller solves it, and the replay goes on from the segment it had reached.
   template <class D> bool take(D &dst, double xp, double xout, double *y, int ny, const double *ys) {
-    if (R == nullptr || failed) return false;
+    if (R == nullptr || failed || R->auxOn) return false;   // (a record with an aux is read by its own solver)
     if (R->ny != ny || R->s != dst.s || R->nq != dst.nq) { failed = true; return false; }
     size_t j = seg;
     for (; j < R->seg.size(); ++j)
@@ -67,7 +81,7 @@ struct rxStepReplay {
   bool complete() const { return R != nullptr && !failed && miss == 0 && taken > 0; }
 };
 // the subject's kept record (est's inner solve wrote it, the gradient's solve replays it): null when none may be used
-const rxStepRec *rxStepKeepGet(int sub);
+rxStepRec *rxStepKeepGet(int sub);
 void rxStepKeepSpend(int sub, bool replayed);
 // the record of a solve opened with rxStepRecBegin that nobody keeps (an adjoint's interval solve), null on failure
 const rxStepRec *rxStepScratchEnd(bool ok);
