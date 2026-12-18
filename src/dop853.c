@@ -157,6 +157,40 @@ double contd8 (dop853_ctx_t *ctx, int ii, double x)
    one interval to the next, and written back on every exit.  Kept in these two
    helpers rather than inline so dopcor carries one call each instead of the
    defaulting and the NULL check repeated at every seed and every return. */
+/* A caller that wants the largest h*rho(J) estimate of a solve (and no verdict) sets this to a double: every accepted
+   step then scores hlamb and the maximum is kept there (no f evaluation, one pass over k3, k4, k5 and ys12). */
+__thread double *dop853HlambMax = NULL;
+
+/* whether this accepted step scores hlamb: the maximum is asked for, or by Hairer's every-nstiff rule */
+static int dopHlambDue (const double *track, long int nstiff, long int naccptAll, long int iasti)
+{
+  return track != NULL || (nstiff > 0 && (!(naccptAll % nstiff) || (iasti > 0)));
+}
+
+/* Hairer II's estimate h*rho(J) from the last stages of the step, kept in *dop853HlambMax when it is the largest */
+static __attribute__((noinline)) double dopHlamb (double *track, int n, double h, const double *k3,
+                                                    const double *k4, const double *k5, const double *ys12)
+{
+  double stnum = 0.0, stden = 0.0, hlamb = 0.0, sqr;
+  int i;
+  for (i = 0; i < n; i++)
+    {
+      sqr = k4[i] - k3[i];
+      stnum += sqr*sqr;
+      sqr = k5[i] - ys12[i];
+      stden += sqr*sqr;
+    }
+  /* A step that moved the state by nothing measurable carries no stiffness signal.  Hairer keeps the previous estimate
+     there, which is fine within one call because that estimate is one step old -- but this one persists across
+     intervals, so a value left over from an earlier stiff stretch would be read as a fresh stiff verdict on a flat
+     trajectory.  Score it clean, as the per-call code did by starting hlamb at zero. */
+  if (stden > 0.0)
+    hlamb = fabs (h) * sqrt (stnum / stden);
+  if (track != NULL && hlamb > *track)
+    *track = hlamb;
+  return hlamb;
+}
+
 static void dopStiffBegin (dop853_stiff_t *out, const dop853_stiff_t *st, double x)
 {
   out->hlamb = 0.0;
@@ -260,7 +294,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   void *rec = rxStepRecHandle ();
   double   facold, expo1, facc1, facc2, posneg, xph;
   double   hlamb, err, hnew, ydiff, bspl;
-  double   stnum, stden, sqr;
+  double  *hlTrack = dop853HlambMax;   /* (read once: a thread-local) */
   int      iord, irtrn, reject, last;
   long int iasti, nonsti;
   /* Accepted-step count and stiffness verdict counters.  When `st` is supplied
@@ -411,6 +445,8 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   iord = 8;
   if (h == 0.0)
     h = dop853Hinit (nptr, fcn, x, y, posneg, k1, k2, k3, iord, hmax, atoler, rtoler, itoler);
+  else if (fabs (h) > hmax)
+    h = posneg * hmax;   /* a given first step (the one the last interval ended on) obeys hmax as the later ones do */
   ctx->nfcn += 2;
   reject = 0;
   ctx->xold = x;
@@ -534,28 +570,11 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
 
           /* stiffness detection -- gated on naccptAll, which continues across
              calls when the caller supplies a dop853_stiff_t */
-          if (nstiff > 0 && (!(naccptAll % nstiff) || (iasti > 0)))
+          if (dopHlambDue (hlTrack, nstiff, naccptAll, iasti))
             {
-              stnum = 0.0;
-              stden = 0.0;
-              for (i = 0; i < n; i++)
-                {
-                  sqr = k4[i] - k3[i];
-                  stnum += sqr*sqr;
-                  sqr = k5[i] - ys12[i];
-                  stden += sqr*sqr;
-                }
-              if (stden > 0.0)
-                hlamb = fabs (h) * sqrt (stnum / stden);
-              else
-                /* The step moved the state by nothing measurable, so it carries
-                   no stiffness signal.  Hairer keeps the previous estimate here,
-                   which is fine within one call because that estimate is one
-                   step old -- but this one persists across intervals, so a value
-                   left over from an earlier stiff stretch would be read as a
-                   fresh stiff verdict on a flat trajectory.  Score it clean, as
-                   the per-call code did by starting hlamb at zero. */
-                hlamb = 0.0;
+              hlamb = dopHlamb (hlTrack, n, h, k3, k4, k5, ys12);
+              if (nstiff > 0)
+              {
               if (hlamb > stiffLim)
                 {
                   nonsti = 0;
@@ -592,6 +611,7 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
                       nonsti = 0;
                     }
                 }
+              }
             }
 
           /* final preparation for dense output */

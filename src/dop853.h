@@ -267,6 +267,9 @@ extern double dop853Hinit
  (int *nptr, FcnEqDiff fcn, double x, double* y, double posneg, double* f0, double* f1, double* yy1,
   int iord, double hmax, double* atoler, double* rtoler, int itoler);
 
+/* When set, every accepted step's h*rho(J) estimate (Hairer II) raises *dop853HlambMax: no verdict, no f evaluation */
+extern __thread double *dop853HlambMax;
+
 /* dop853() that also returns, in *hNext, the step size it would take next:
    the larger of the step it proposes after the last accepted step and the one
    it proposed before that step was cut to end at xend (0 on failure). */
