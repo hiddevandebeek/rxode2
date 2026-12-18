@@ -137,7 +137,7 @@ d/dt(periph) <- (q/v)*central*exp(-0.1*t) - (q/vp)*periph"
         .c[[.n]],
         .p2,
         meth = c("ros4s", "dop853s+ros4s"),
-        tol = 1e-6
+        tol = 1e-8
       )
     }
   })
