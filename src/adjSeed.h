@@ -704,6 +704,11 @@ static void rk4sSeedFixedSet(rx_solving_options *op, rx_solving_options_ind *ind
   for (double v : g) fin = fin && std::isfinite(v);
   if (A.seedOk != NULL) A.seedOk[cSub] = fin;
 }
+// the pair context reads the seeds of its set (on), or none
+template <class V>
+static inline void rk4sPairSetSeed(rk4sPairCtx *pc, bool on, const V &oseed, int pkSet, size_t nObs, size_t nOut) {
+  if (pc != NULL) pc->oseed = on ? oseed.data() + (size_t)std::max(pkSet, 0) * nObs * nOut : NULL;
+}
 template <class RunSet, class RunSets>
 static void rk4sSeedKSets(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np,
                           rk4sPairCtx *pc, RunSet &runSet, RunSets &runSets, bool merge);
@@ -1002,11 +1007,10 @@ static void rk4sSeedKSets(rx_solving_options *op, rx_solving_options_ind *ind, i
     const int pkSet = pairs && done ? pairSet : -1;
     // declined: the subject stays not ok (the callback is not told)
     if (!rk4sSeedOutCoverOk(outCov, ind->id, K, nObs, nBase, np, neq, obsI, tObs, zObs, oseed, nOut, cover, exMu)) break;
-    // the pair set's output seeds
-    if (outCov && pc != NULL) pc->oseed = oseed.data() + (size_t)(pkSet > 0 ? pkSet : 0) * nObs * nOut;
+    rk4sPairSetSeed(pc, outCov, oseed, pkSet, nObs, nOut);   // the pair set's output seeds
     havePair = rk4sSeedKRunPass(K, pkSet, pairSet, all, merge, nObs, nBase, nOut, pc, obsI, cover, cv, oseed,
                                 g, grad, prow, porow, runSet, runSets);
-    if (outCov && pc != NULL) pc->oseed = NULL;
+    rk4sPairSetSeed(pc, false, oseed, pkSet, nObs, nOut);
     rk4sSeedAddExMu(outCov, grad, exMu, K, np);
     // a pass with a non-finite gradient (a backward that could not walk) stops here: the callback is not told
     if (!rk4sAllFinite(grad)) break;

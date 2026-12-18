@@ -1,4 +1,4 @@
-// The solver-independent pair accumulator of the exact outer Hessian sweep (lsAdjPr): row[pair (a, b)] += sc W_a' M W_b.
+// The solver-independent pair accumulator of the exact outer Hessian sweep (lsAdjPr): row[(a, b)] += sc W_a' M W_b.
 // Included after adjSeed.h by lsoda_adjoint.cpp (the Nordsieck sweep) and read by the one-step engines of rk4s.cpp
 // through the rk4sSp* bridge, so every solver forms its pair rows with the same code.
 #ifndef RXODE2_ADJPAIR_H
