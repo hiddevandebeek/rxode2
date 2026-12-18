@@ -20,8 +20,8 @@
 
 // One accepted step as the sweep reads it: the linearisation point + step metadata + the post-step transition (order
 // change + scaleh) that stoda applied before the next step / before an observation interpolated in the step's interval.
-// The steps live in the shared record (rxStepRec.h): a = the states at tn, h = the size USED, k = [corrector iterates,
-// lsMeta metadata], kEnd = where the step's k ends; lsAdjRec builds this view of them.
+// The steps live in the shared record (rxStepRec.h): step n is one block of k, [corrector iterates, the states at tn,
+// lsMeta metadata (with the size USED)], kEnd = where the block ends; lsAdjRec builds this view of it.
 struct lsAdjStep {
   double tn, h;               // end-time and step size actually USED (hu)
   int nq;                     // order USED (nqu)
@@ -45,7 +45,7 @@ struct lsAdjStep {
   int nIt = 0, pIdx = -1; bool chord = false;
   const double *it;
 };
-static const size_t lsMeta = 23;   // k, after the iterates: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord
+static const size_t lsMeta = 24;   // a block ends: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h
 // P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild (a J row)
 struct lsAdjP { double t, hl0; const double *y; };
 struct lsAdjRec {
@@ -59,11 +59,11 @@ struct lsAdjRec {
   lsAdjStep operator[](size_t n) const {
     const double *m = meta(n);
     lsAdjStep s;
-    s.tn = m[14]; s.h = R.h[n]; s.nq = (int)m[15]; s.el = m;
-    s.y = R.a.data() + n * nb;
+    s.tn = m[14]; s.h = m[23]; s.nq = (int)m[15]; s.el = m;
+    s.y = m - nb;
     s.nqNext = (int)m[16]; s.hNext = m[17]; s.meth = (int)m[18]; s.seg = (int)m[19];
     s.nIt = (int)m[20]; s.pIdx = (int)m[21]; s.chord = m[22] != 0.0;
-    s.it = m - (size_t)s.nIt * nb;
+    s.it = m - (size_t)(s.nIt + 1) * nb;
     s.dOrder = s.nqNext - s.nq; s.rh = s.hNext / s.h;
     s.rInc = s.dOrder == 1 ? s.el[s.nq + 1] / (double)(s.nq + 1) : 0.0;
     return s;
@@ -156,7 +156,7 @@ struct lsAdjTlsT : lsPre {
   rxStepRec *R = NULL; lsAux *A = NULL;  // the steps (the thread's open record) and what liblsoda keeps with them
   rx_solving_options_ind *ind = NULL;   // for the InfusionRate snapshot
   int curN = 0, curMiter = 0;
-  size_t kHint = 0, aHint = 0;          // the sizes of the recent solves' k and a
+  size_t kHint = 0;                     // the size of the recent solves' k
   bool passes = false;                  // record the corrector passes (a seeded solve, or the debugging switch)
   // rxode2AdjXComb: the model-state vectors of sets 0 .. xcN - 1 of the next pass are combinations of set xcSrc's block vectors
   int xcN = 0, xcSrc = -1, xcBlk = 0; std::vector<double> xcCoef;
@@ -246,13 +246,12 @@ extern "C" void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef) 
   rxMemAssign(adjointSweep, T.xcCoef, coef, coef + (size_t)nRow * nBlk);
 }
 
-// k and a are appended to (size = the used part: a zero-filled arena resized again per solve costs a memset of it)
+// k is written in place (size = the arena, grown when a row would not fit; used part = lsKPos: no zero fill)
 static inline size_t lsKPos(const rxStepRec &R) { return R.kEnd.empty() ? 0 : R.kEnd.back(); }
-// the vector at size n (a shorter one is a dropped corrector's rows), with room for the recent solves' size
-static inline void lsAppendAt(std::vector<double> &v, size_t n, size_t add, size_t hint) {
-  if (v.size() != n) v.resize(n);
-  if (v.capacity() < n + add)   // (reserved: no doubling, lean records)
-    rxMemTag(adjointSweep, v.reserve(n + add <= hint ? hint : std::max(n + add, n + n / 4)));
+static void lsKGrow(rxStepRec &R, size_t used, size_t need) {
+  R.k.resize(used);
+  rxMemTag(adjointSweep, R.k.reserve(need + need / 4));
+  R.k.resize(need + need / 4);
 }
 // the corrector's function evaluations of the step being tried (a new corrector, m = 0, drops the last one's)
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m) {
@@ -261,8 +260,8 @@ extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m) {
   if (m == 0) { T.curN = 0; T.curMiter = _rxC(miter); }
   const size_t nb = (size_t)T.nbase;
   const size_t o = lsKPos(*T.R) + (size_t)T.curN * nb;
-  lsAppendAt(T.R->k, o, nb, T.kHint);
-  rxMemTag(adjointSweep, T.R->k.insert(T.R->k.end(), y + 1, y + 1 + nb));
+  if (o + nb > T.R->k.size()) lsKGrow(*T.R, lsKPos(*T.R) + (size_t)T.curN * nb, o + nb);
+  memcpy(T.R->k.data() + o, y + 1, nb * sizeof(double));
   ++T.curN;
 }
 extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y) {
@@ -313,7 +312,7 @@ extern "C" void lsAdjSetActive(int a) {
 static void lsAdjSegClose(lsAdjTlsT &T, double x1) {
   const rxStepRec &R = *T.R; const size_t nb = (size_t)T.nbase;
   if (!T.A->segs.empty())
-    rxStepRecSegEnd(T.R, x1, R.ac >= nb ? R.a.data() + R.ac - nb : T.A->segs.back().y0.data(), (int)nb, 1);
+    rxStepRecSegEnd(T.R, x1, R.kEnd.empty() ? T.A->segs.back().y0.data() : R.k.data() + R.kEnd.back() - lsMeta - nb, (int)nb, 1);
 }
 extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx) {
   lsAdjTlsT &T = *(lsAdjTlsT *)ctx->common->adjUser;
@@ -349,19 +348,18 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   rxStepRec &R = *T.R;
   const int nq = _rxC(nqu);   // the order and step USED; el for the USED order from the fixed elco table
   const double tn = _rxC(tn), hu = _rxC(hu);
-  const size_t nb = (size_t)T.nbase;   // (the rows go where Accept keeps them: a's tail, the committed steps' k)
-  lsAppendAt(R.a, R.ac, nb, T.aHint);
-  rxMemTag(adjointSweep, R.a.insert(R.a.end(), _rxC(yh)[1] + 1, _rxC(yh)[1] + 1 + nb));
-  R.ac += nb; R.h.push_back(hu);   // (a step's end time is in its metadata: no t0 row)
+  const size_t nb = (size_t)T.nbase;   // (the block goes after the committed steps' k and this step's iterates)
   const size_t k0 = lsKPos(R) + (size_t)T.curN * nb;
-  double m[lsMeta];
+  if (k0 + nb + lsMeta > R.k.size()) lsKGrow(R, k0, k0 + nb + lsMeta);
+  double *w = R.k.data() + k0;
+  memcpy(w, _rxC(yh)[1] + 1, nb * sizeof(double));
+  double *m = w + nb;
   memcpy(m, _rxC(elco)[nq], 14 * sizeof(double));   // (the whole row of 14: cheaper than a loop over nq + 1)
   m[14] = tn; m[15] = nq; m[16] = _rxC(nq); m[17] = _rxC(h); m[18] = _rxC(mused);
   m[19] = (double)R.seg.size();   // (the open segment: the closed ones before it)
   m[20] = T.curN; m[21] = (double)R.J.size() - (double)(nb + 2); m[22] = T.curMiter != 0;   // (the last J row's start)
-  lsAppendAt(R.k, k0, lsMeta, T.kHint);
-  rxMemTag(adjointSweep, R.k.insert(R.k.end(), m, m + lsMeta));
-  R.kEnd.push_back(k0 + lsMeta);
+  m[23] = hu;
+  R.kEnd.push_back(k0 + nb + lsMeta);
 }
 
 // ---- stability of the transpose -------------------------------------------------
@@ -1521,6 +1519,7 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
     return false;
   }
   rxStepKeepSpend(cSub, false);   // spent, or about to be redone
+  R.k.resize(T.kHint);             // (the arena; its rows are written in place)
   T.active = true;                 // ind_liblsoda0 installs the ctx hooks
   T.ind = ind;
   ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
@@ -1529,10 +1528,9 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   // this subject's failure, not op->badSolve, which any subject's sets
   const bool bad = ind->rc[0] < 0 || ind->err != 0;
   T.kHint = std::max(lsKPos(R) + lsKPos(R) / 16, T.kHint - T.kHint / 8);
-  T.aHint = std::max(R.ac + R.ac / 16, T.aHint - T.aHint / 8);
   lsAdjSegClose(T, R.nStep() > 0 ? lsAdjRec{R, (size_t)nBase}.tn(R.nStep() - 1) : 0.0);
   // an inner solve keeps its record
-  if (!bad && stash && !R.h.empty() && !T.A->segs.empty() && lsKeepSimple(op, ind)) {
+  if (!bad && stash && R.nStep() > 0 && !T.A->segs.empty() && lsKeepSimple(op, ind)) {
     rxMemAssign(adjointSweep, T.A->solve, ind->solve, ind->solve + lsKeepSolveN(op, ind));
     lsKeepSaveInd(*T.A, op, ind, nBase);
     std::swap<lsPre>(*T.A, T);

@@ -21,12 +21,19 @@
 // what a solver keeps with its record besides the steps (liblsoda: segments, events' states); replay skips it
 struct rxStepAux { virtual ~rxStepAux() {} virtual void clear() = 0; virtual size_t bytes() const { return 0; } };
 struct rxStepSeg { double x0, x1; size_t n0, n1; };
+// an allocator whose resize leaves new doubles unset (a buffer written row by row, never zero-filled and then written)
+template <class T> struct rxNoInit : std::allocator<T> {
+  template <class U> struct rebind { typedef rxNoInit<U> other; };
+  template <class U> void construct(U *p) { ::new ((void *)p) U; }
+  template <class U, class... A> void construct(U *p, A &&...a) { ::new ((void *)p) U(std::forward<A>(a)...); }
+};
 struct rxStepRec {
   int s = 0, nq = 0, ny = 0;
   size_t ac = 0, sn0 = 0;                 // stage values of the accepted steps; the open segment's first step
   double sx0 = 0.0;                       // ... and its start
   bool bad = false;                       // a solver call failed
-  std::vector<double> t0, h, a, J, k, yEnd;
+  std::vector<double> t0, h, a, J, yEnd;
+  std::vector<double, rxNoInit<double>> k;  // extras; liblsoda: step n's block [corrector iterates, a row, metadata]
   std::vector<size_t> kEnd;               // where step n's extras end in k (a solver whose extras vary in width)
   std::vector<rxStepSeg> seg;
   std::unique_ptr<rxStepAux> aux;
@@ -35,7 +42,7 @@ struct rxStepRec {
     ac = sn0 = 0; sx0 = 0.0; t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear();
     seg.clear(); bad = auxOn = false; if (aux) aux->clear();
   }
-  size_t nStep() const { return h.size(); }
+  size_t nStep() const { return kEnd.empty() ? h.size() : kEnd.size(); }
   size_t bytes() const {
     return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity() +
                 kEnd.capacity()) + (aux ? aux->bytes() : 0);
