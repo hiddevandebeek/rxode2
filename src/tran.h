@@ -124,6 +124,7 @@ lhs symbols?
   int ncmt;
   int linB;
   int ndiff; // flag of the linCmtB derivatives requested
+  unsigned long long linCmtHessPairs; // lane pairs of the second-order linCmtB reads (linCmtHessMarks)
   int linCmtBraw; // model reads raw linCmtB amount-Jacobian rows (which1 >= 0)
   int linCmtCarryN; // linCmt() carry states: m * the carry pairs the model uses
   // curPropN
