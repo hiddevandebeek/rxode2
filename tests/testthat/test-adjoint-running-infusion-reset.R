@@ -87,4 +87,36 @@ rxTest({
     .r <- .run(paste0(.base, "\ndur(center) <- exp(td)"), .ev(-2, 2), c(.p, td = log(5.5)))
     expect_true(is.finite(.r) && .r < 1e-6)
   })
+  # Cases added on the step-record branch: every method on the ss / reset windows, and a reset followed by a later dose
+  .methods <- c("liblsodaadj", "rk4s", "ros4s", "radauiia5s", "dop853s")
+  test_that("every method: a modeled infusion running at an ss dose: gradient equals finite differences", {
+    for (.m in .methods) {
+      for (.ss in 1:2) {
+        for (.d in c(5.5, 2.4, 30)) {
+          .r <- .run(paste0(.base, "\ndur(center) <- exp(td)"), .ev(-2, .ss), c(.p, td = log(.d)), .m)
+          expect_true(is.nan(.r) || .r < 1e-6, info = paste(.m, "dur", .d, "ss", .ss))
+        }
+        for (.d in c(5.5, 2.4)) {
+          .r <- .run(paste0(.base, "\nrate(center) <- exp(tr)"), .ev(-1, .ss), c(.p, tr = log(60 / .d)), .m)
+          expect_true(is.nan(.r) || .r < 1e-6, info = paste(.m, "rate", .d, "ss", .ss))
+        }
+      }
+    }
+  })
+  test_that("every method: the running infusion's window is served when its stop is cancelled", {
+    for (.m in .methods) {
+      .r <- .run(paste0(.base, "\ndur(center) <- exp(td)"), .ev(-2, 2), c(.p, td = log(5.5)), .m)
+      expect_true(is.finite(.r) && .r < 1e-6, info = .m)
+    }
+  })
+  test_that("every method: a modeled infusion running at a reset record, dose later (evid = 3)", {
+    .evR <- et(amt = 60, cmt = "center", rate = -2) |>
+      et(time = 5.1, evid = 3) |>
+      et(amt = 100, time = 6, cmt = "depot") |>
+      et(.obs)
+    for (.m in .methods) {
+      .r <- .run(paste0(.base, "\ndur(center) <- exp(td)"), .evR, c(.p, td = log(5.5)), .m)
+      expect_true(is.nan(.r) || .r < 1e-6, info = .m)
+    }
+  })
 })

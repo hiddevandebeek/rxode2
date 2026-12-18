@@ -343,23 +343,8 @@ static inline bool rk4sStopIgnored(rx_solving_options_ind *ind, int raw) {
   return false;
 }
 
-// An evid = 3 or a steady-state dose zeroes every infusion rate: the modeled windows still open end at that record
-// (their stop is ignored by the solve, so they get no stop term and the end does not move with the parameters).
-// The windows started at this record (an ss infusion's source and its tangent copies, one record each) stay.
-static inline void rk4sCancelRunning(std::vector<rk4s_infus> &infus, int evid, size_t step) {
-  int wh, cmt, wh100, whI, wh0;
-  getWh(evid, &wh, &cmt, &wh100, &whI, &wh0);
-  bool ss = wh0 == EVID0_SS || wh0 == EVID0_SS2 || wh0 == EVID0_SS0 || wh0 == EVID0_SS20 || wh0 == EVID0_SSINF;
-  if (!(evid == 3 || (isDose(evid) && ss))) return;
-  for (size_t w = 0; w < infus.size(); ++w) {
-    rk4s_infus &F = infus[w];
-    if (F.fixed || F.offStep != (size_t)-1 || F.onStep >= step) continue;   // not the windows of this very record
-    F.offStep = step; F.cut = true;
-  }
-}
-
 // The stop record of a modeled infusion: closes its window and pushes the stop jump.  A stop the solve ignored
-// (its infusion was cancelled by a reset record, see rk4sCancelRunning) has neither; a window still open then
+// (its infusion was cancelled by a reset record, see rk4sCutModeledWindows) has neither; a window still open then
 // is one the sweep cannot end correctly: the solve fails instead of returning a wrong gradient.
 static void rk4sModeledStop(std::vector<rk4s_dose> &doseRec, std::vector<rk4s_infus> &infus,
                             rx_solving_options_ind *ind, int cmt, int whI, int raw, double xout, double *yp,
@@ -11422,7 +11407,6 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
       const size_t _lagN0 = doseRec.size();   // the records of this event, for their before/after states
       if (adj) {
         int _evCur = getEvid(ind, ind->ix[i]);
-        rk4sCancelRunning(infusRec, _evCur, rec.nStep());
         if (op->adjDlagOff >= 0 || op->adjDfOff >= 0) {
           _lagRateCmt = rk4sInfusionEventCmt(_evCur, op->adjNbase, true);
           if (_lagRateCmt >= 0) {
