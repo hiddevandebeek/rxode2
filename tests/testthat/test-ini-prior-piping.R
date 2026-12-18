@@ -82,7 +82,12 @@ rxTest({
     expect_true(grepl("prior(eta.cl, eta.v) ~ invWishart(4)", .txt, fixed = TRUE))
 
     ## what is printed parses back to the same priors
+    ## evaluating ini({}) stores it for the next model({}); no model follows,
+    ## so drop it or it leaks into the next model without an ini (test-lhs-str)
     .again <- eval(.u$iniFun)
+    .st <- rxode2:::.rxState
+    .st$lastIni <- NULL
+    .st$lastIniQ <- NULL
     expect_equal(as.data.frame(.again)$prior[c(1, 5)], c("dnorm(0, 10)", "invWishart(4)"))
   })
 })
