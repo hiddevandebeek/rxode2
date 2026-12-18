@@ -10563,6 +10563,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
       (size_t)-1, lagDf, ssic && !ssic->S2K.empty() ? &ssic->S2K : NULL);
   };
   // block form: S sets through one step; a set (or block) with zero costate does no work
+  rk4sPairCtx pc;   // the pair row of the set that carries the pairs (T1 terms only: the stage states are exact)
   auto stepBlk = [&](size_t nn, int S, std::vector<double> *const *lamS, std::vector<double> *const *muS) {
     const int nb = blk.nb;
     double h = rec.h[nn]; const double *Mn = &Mf[nn*sbn*sbn]; const int *pn = &pivf[nn*sbn];
@@ -10606,6 +10607,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
       for (int c = 0; c < n; ++c) yb[c] = lamR[c];
       for (int i = 0; i < s; ++i) {
         const double *zi = zf + (size_t)i*n;
+        rk4sPairStageAt(spH, pc, rec, ind, T, s, n, nn, i, zi, false);
         if (useSp) rk4sBlkApplyJ(spP, &JV[(nn*s+i)*nJ], zi, ac, bsc.abar.data(), muR.data());
         else rk4sBlkApply(bpat, &FC[(nn*s+i)*nfc], &FP[(nn*s+i)*nfp], zi, ac, bsc.abar.data(), muR.data());
         for (int c = 0; c < n; ++c) yb[c] += bsc.abar[c];
@@ -10624,6 +10626,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
     luSolveT(Mn, sn, pn, z.data());                    // M^T z = h b (x) lam
     for (int c = 0; c < n; ++c) ybar[c] = lamR[c];
     for (int i = 0; i < s; ++i) { const double *Ji = &FX[(nn*s+i)*nfx]; const double *zi = &z[i*n];
+      rk4sPairStageAt(spH, pc, rec, ind, T, s, n, nn, i, zi, false);
       for (int c = 0; c < n; ++c) { double v = 0; for (int a = 0; a < n; ++a) v += Ji[a*n+c]*zi[a]; ybar[c] += v; } }
     for (int i = 0; i < s; ++i) { const double *Fpi = &FP[(nn*s+i)*nfp]; const double *zi = &z[i*n];
       for (int p = 0; p < np; ++p) { double v = 0; for (int a = 0; a < n; ++a) v += Fpi[a*np+p]*zi[a]; muR[p] += v; }
@@ -10648,8 +10651,10 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
     if (ssic) ssic->applyWindowIC(lam, mu);               // window-start monodromy / continuous IC
     if (!(ssic && ssic->fromSteadyState())) rk4sAddIni(dx0P, lam.data(), mu.data(), n, np);
+    rk4sPairEndsIf(op, ind, spH, pc, rec.t0[0], &rec.a[0], lam, !ssic);
   };
-  rk4sObsSweeps(op, ind, cSub, nStep, n, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin, stepKBlk);
+  rk4sPairArm(pc, spH, {!ssic, !dde.active});
+  rk4sObsSweeps(op, ind, cSub, nStep, n, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin, stepKBlk, &pc);
 }
 
 

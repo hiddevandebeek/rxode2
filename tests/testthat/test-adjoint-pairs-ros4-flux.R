@@ -1,8 +1,8 @@
 rxTest({
-  # The ros4 step-record sweep forms the exact outer Hessian on a rational (Michaelis-Menten) flux: the frozen stage
+  # The ros4 and radauiia5 step-record sweeps form the exact outer Hessian on a rational (Michaelis-Menten) flux. For ros4 the frozen stage
   # Jacobian's dependence on the step-start state enters the costate recursion of the pair solve (rk4sSpJyBar).  1 state,
   # an eta on vm; the sweep Hessian equals the finite-difference-of-gradient route.
-  test_that("ros4 sweep Hessian on a Michaelis-Menten flux equals the grid route", {
+  test_that("ros4 and radauiia5 sweep Hessians on a Michaelis-Menten flux equal the grid route", {
     skip_on_cran()
     skip_if_not_installed("nlmixr2est")
     .mod <- function() {
@@ -30,7 +30,7 @@ rxTest({
       .e$cmt <- ifelse(.e$evid == 1, 1, NA)
       .e[, c("id", "time", "amt", "evid", "cmt", "dv")]
     }))
-    .hess <- function(.sweep) {
+    .hess <- function(.sweep, .method) {
       .G <- new.env()
       .G$H <- list()
       .ns <- asNamespace("nlmixr2est")
@@ -51,7 +51,7 @@ rxTest({
       )
       on.exit(.un(".trustOuterCurvature", .o, "nlmixr2est"))
       withr::local_options(nlmixr2est.outerHessianSweep = .sweep)
-      .rc <- rxControl(method = "ros4", cores = 1L, atol = 1e-10, rtol = 1e-10)
+      .rc <- rxControl(method = .method, cores = 1L, atol = 1e-10, rtol = 1e-10)
       .ctl <- nlmixr2est::foceiControl(
         print = 0L, covMethod = "", calcTables = FALSE, rxControl = .rc, sigdig = 6L, fast = TRUE,
         adjointGrad = FALSE, outerOpt = "trust", maxOuterIterations = 1L
@@ -59,8 +59,10 @@ rxTest({
       suppressWarnings(nlmixr2est::nlmixr2(.mod, .d, est = "focei", control = .ctl))
       .G$H[[length(.G$H)]]
     }
-    .hs <- .hess(TRUE)
-    .hg <- .hess(FALSE)
-    expect_equal(.hs, .hg, tolerance = 1e-8)
+    for (.m in c("ros4", "radauiia5")) {
+      .hs <- .hess(TRUE, .m)
+      .hg <- .hess(FALSE, .m)
+      expect_equal(.hs, .hg, tolerance = 1e-8, info = .m)
+    }
   })
 })
