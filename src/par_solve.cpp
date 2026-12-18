@@ -630,7 +630,6 @@ static void rxSolveErrPush(int id, int err, int errExt) {
 rx_solving_options op_global;
 extern int nPastEvid_global;
 extern int ssNotConv_global;
-extern int lsAdjFallback_global;
 extern int lsAdjFlag_global;
 extern int lsAdjUnver_global;
 // A caller's own full-length copy of the state, which rxDydtState() keeps as is

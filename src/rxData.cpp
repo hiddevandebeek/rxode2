@@ -129,7 +129,6 @@ int nPastEvid_global = 0;
 // set when an iterated steady state stops at maxSS without converging (#1749)
 int ssNotConv_global = 0;
 // subjects liblsodaadj solved with dop853s (unstable recorded Adams steps)
-int lsAdjFallback_global = 0;
 // subjects whose liblsodaadj reversal failed its a-posteriori check (handed to the forward gradient)
 int lsAdjFlag_global = 0;
 // subjects whose liblsodaadj reversal needed the check and none was supplied (not verified, returned as NA)
@@ -6807,9 +6806,6 @@ List rxSolve_df(const RObject &obj,
   if (ssNotConv_global) {
     warning(_("steady state did not converge within 'maxSS' doses (increase with `rxSolve(..., maxSS=#)`)"));
   }
-  if (lsAdjFallback_global > 0) {
-    warning(_("liblsodaadj solved %d subject(s) with dop853s: their Adams steps were unstable for the adjoint"), lsAdjFallback_global);
-  }
   if (lsAdjFlag_global > 0) {
     warning(_("liblsodaadj: %d subject(s) failed the reversal check (the reversed gradient disagrees with the forward sensitivities of the same solve): their gradients are NA so the forward gradient is used"), lsAdjFlag_global);
   }
@@ -7321,7 +7317,6 @@ static inline SEXP rxSolve_finalize(const RObject &obj,
   // subjects pushed in between survive until its flush.
   rxSolveWarnReset();
   ssNotConv_global = 0;
-  lsAdjFallback_global = 0;
   lsAdjFlag_global = 0;
   lsAdjUnver_global = 0;
   par_solve(rx);

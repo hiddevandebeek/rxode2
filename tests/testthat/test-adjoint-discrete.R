@@ -2644,11 +2644,10 @@ rxTest({
 
   # A fast absorption (ka = 2000): the depot falls below atol and liblsoda keeps taking Adams steps with
   # h ka ~ 10, outside the Adams stability interval (its error and stiffness tests weigh the depot by
-  # atol).  Their exact transpose amplifies the depot's costate without bound (d central / d lka 21.65
-  # instead of -0.0136 at tol 1e-8), so liblsodaadj solves that subject with dop853s; the sensitivities
-  # then match finite differences (at 1e-6 the growth stays small and liblsodaadj is kept and right).
-  # At ka = 1.2 the subject keeps liblsodaadj (not dop853s's numbers).
-  test_that("liblsodaadj: Adams steps outside their stability interval fall back to dop853s", {
+  # atol).  The reversal transposes those steps as executed (liblsoda's own steps, no other solver is
+  # substituted), so the sensitivities match finite differences at the original tolerance (1e3 * tol) and
+  # no warning is given.
+  test_that("liblsodaadj: Adams steps outside their stability interval are reversed as executed", {
     skip_on_cran()
     .txt <- "d/dt(depot) = -exp(lka)*depot\nd/dt(central) = exp(lka)*depot - exp(lcl - lv)*central"
     .madj <- rxode2::rxode2(rxode2::.rxAdjointExpand(.txt, c("lka", "lcl", "lv"))$text)
@@ -2660,22 +2659,8 @@ rxTest({
         .solve <- function(m) {
           as.data.frame(rxode2::rxSolve(.madj, .ev, params = .p, method = m, cores = 1, atol = .tol, rtol = .tol))
         }
-        # (ka = 2000 at 1e-6 is near the threshold: kept here, but a build with other floating-point
-        # rounding (covr's) falls back; either way the sensitivities must be right)
-        .fb <- .lka > 1 && .tol < 1e-7
-        .edge <- .lka > 1 && !.fb
-        # the fallback is reported, and only when it happens
-        if (.fb) {
-          expect_warning(.a <- .solve("liblsodaadj"), "liblsodaadj solved 1 subject\\(s\\) with dop853s")
-        } else if (.edge) {
-          .a <- suppressWarnings(.solve("liblsodaadj"), classes = "warning")
-        } else {
-          expect_no_warning(.a <- .solve("liblsodaadj"), message = "dop853s")
-        }
-        .d <- .solve("dop853s")
-        # (the fallback is dop853s itself, whose reversal on a stiff model (ka = 2000) is not exact, see the stiff
-        # test above: only that it is dop853s is checked there)
-        for (.cn in if (.fb) character() else names(.fd)) {
+        expect_no_warning(.a <- .solve("liblsodaadj"))
+        for (.cn in names(.fd)) {
           # depot by lcl or lv is exactly 0 and the adjoint gives 0, but the finite-difference
           # reference of it is rounding noise (6e-10 here, 1.6e-9 on another platform) whatever
           # the tolerance, so the denominator has a floor of 1e-3 (the other columns are 1e2).
@@ -2685,35 +2670,26 @@ rxTest({
             label = paste(.lka, .tol, .cn)
           )
         }
-        .sens <- grep("rx__sens", names(.a), value = TRUE)
-        if (.fb) {
-          expect_identical(.a[, .sens], .d[, .sens])
-        } else if (!.edge) {
-          expect_false(identical(.a[, .sens], .d[, .sens]))
-        }
       }
     }
-    # a population where only some subjects fall back, solved on 2 threads: each subject
-    # matches its own single-subject solve
+    # a population solved on 2 threads: each subject matches its own single-subject solve
     .evP <- et(amt = 320, cmt = "depot", ii = 6, addl = 1) |>
       et(c(0.5, 1, 2, 4, 6, 8, 12, 24)) |>
       et(id = 1:4)
     .pP <- data.frame(id = 1:4, lka = log(c(2000, 1.2, 2000, 1.2)), lcl = log(3), lv = log(30))
-    expect_warning(
-      .aP <- as.data.frame(rxode2::rxSolve(
-        .madj,
-        .evP,
-        params = .pP,
-        method = "liblsodaadj",
-        cores = 2,
-        atol = 1e-8,
-        rtol = 1e-8
-      )),
-      "liblsodaadj solved 2 subject\\(s\\) with dop853s"
-    )
+    .aP <- as.data.frame(rxode2::rxSolve(
+      .madj,
+      .evP,
+      params = .pP,
+      method = "liblsodaadj",
+      cores = 2,
+      atol = 1e-8,
+      rtol = 1e-8
+    ))
+    .sens <- grep("rx__sens", names(.aP), value = TRUE)
     for (.id in 1:2) {
       .p1 <- unlist(.pP[.id, -1])
-      .a1 <- suppressWarnings(as.data.frame(rxode2::rxSolve(
+      .a1 <- as.data.frame(rxode2::rxSolve(
         .madj,
         .ev,
         params = .p1,
@@ -2721,25 +2697,11 @@ rxTest({
         cores = 1,
         atol = 1e-8,
         rtol = 1e-8
-      )))
+      ))
       for (.idP in c(.id, .id + 2)) {
         expect_equal(.aP[.aP$id == .idP, .sens], .a1[, .sens], ignore_attr = TRUE, tolerance = 1e-12)
       }
     }
-    # a fallback that fails (dop853s exceeds maxsteps) fails the solve, not NA rows
-    expect_error(
-      suppressWarnings(rxode2::rxSolve(
-        .madj,
-        .ev,
-        params = c(lka = log(2000), lcl = log(3), lv = log(30)),
-        method = "liblsodaadj",
-        cores = 1,
-        atol = 1e-8,
-        rtol = 1e-8,
-        maxsteps = 500
-      )),
-      "could not solve"
-    )
   })
 
   test_that("in-engine dop54s / dp54s / vern98s (explicit-RK tableau additions)", {

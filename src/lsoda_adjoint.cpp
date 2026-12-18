@@ -383,9 +383,8 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
 // the solution's (forward sensitivities, finite differences).  Per diagonal entry of J
 // (a decoupled mode, invariant under the scaling of the states), a step with h J_ii
 // below the real stability limit of its method and order adds the log of its scalar
-// step's spectral radius to the mode's growth; above lsAdjGrowMax the subject is solved
-// with dop853s instead.  A few such steps late in a dosing interval (growth < 1e2 on
-// theo-like data) are reversed correctly and keep liblsodaadj.
+// step's spectral radius to the mode's growth.  Such a step is transposed as executed
+// (see lsMode below): liblsoda's own steps are reversed, no other solver is substituted.
 //
 // The scalar Nordsieck step at x = h lambda (order q, el[1..q+1]): PREDICT (Pascal),
 // the converged corrector acor = (x zp0 - zp1) / (1 - x el1), rows += el acor; its
@@ -429,7 +428,6 @@ static double lsAdjStabLimit(int q, const double *el, lsAdjLimCache &lc) {
 }
 static lsAdjLimCache &lsAdjLimTls() { static thread_local lsAdjLimCache lc; return lc; }
 static double lsAdjStabLimit(int q, const double *el) { return lsAdjStabLimit(q, el, lsAdjLimTls()); }
-static const double lsAdjGrowMax = 1e4;
 
 // ---- self-check report (RX_LSADJ_SELFCHECK) -------------------------------------
 // R's API is not thread safe, so a subject solved on a worker thread keeps its report
@@ -2015,11 +2013,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // formula's converged scalar step keeps that mode (spectral radius above 1/2; BDF damps it).  Such a step is
   // transposed as executed, corrector pass by pass.  The solver the user chose is the one reversed: no other solver
   // is substituted.  A subject whose reversal still cannot be trusted is flagged by the check (ok = 0).
-  // The per-observation (not seeded) interface keeps the implicit-function form on every step and the dop853s
-  // fallback of a subject whose recorded Adams steps are unstable (lsAdjStepRho).
+  // The per-observation (not seeded) interface keeps the implicit-function form on every step.
   // RX_LSADJ_SELFCHECK (debugging): prints the replay of the transposed map against the recorded solve;
   // "converged" / "executed" also force the implicit-function form / the executed passes on every step, record the
-  // passes of a per-observation solve too, and skip its dop853s fallback (so the replay is of liblsoda's own steps).
+  // passes of a per-observation solve too.
   const int lsMode = lsDbg != NULL && !strcmp(lsDbg, "executed") ? 2 : (!lsSeeded || (lsDbg != NULL && !strcmp(lsDbg, "converged")) ? 1 : 0);
   const bool lsConv = lsMode != 2;
   const double lsP0 = 5.0, lsP1 = 0.5;
@@ -2290,42 +2287,6 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   bool prBad = false;
   std::vector<int> lsUns;
   double lsXexMin = 0.0;   // the most negative h J_cc over the steps transposed as executed (the check's gate)
-  if (!lsSeeded && !lsForce) {
-    std::vector<double> grow(nBase, 0.0);
-    bool unstable = false;
-    for (size_t n = 0; n < nStep && !unstable; ++n) {
-      const lsAdjStep &st = LSs[n];
-      const double a = lsAdjStabLimit(st.nq, st.el);
-      if (!R_FINITE(a)) continue;
-      lsEnter(st.seg);
-      const double *fx, *fp;
-      evalJ(st.tn, st.y, &fx, &fp);
-      for (int c = 0; c < nBase && !unstable; ++c) {
-        const double x = st.h * fx[c * nBase + c];
-        if (x < -a) { grow[c] += log(lsAdjStepRho(st.nq, st.el, x, 10)); unstable = grow[c] > log(lsAdjGrowMax); }
-      }
-    }
-    if (unstable) {
-      rx_solving_options opS = *op;
-      opS.stiff = 200;   // dop853s
-      int neqS[2] = {op->neq, 0};
-      ind_rk4s_0(rx, &opS, cSub, neqS, c_dydt, u_inis);
-      ind->op = op;      // (iniSubject pointed it at the local copy)
-#pragma omp atomic
-      lsAdjFallback_global++;   // warned after the solve
-      // the solve flags it set on the copy belong to the solve
-      if (opS.badSolve) {
-#pragma omp atomic write
-        op->badSolve = 1;
-      }
-      if (opS.naTimeInputWarn) {
-#pragma omp atomic write
-        op->naTimeInputWarn = 1;
-      }
-      return;
-    }
-  }
-
   bool spBad = false;   // a singular block: the subject's gradients are NA
   // the rule: is the prepared step transposed as executed
   auto ruleExec = [&](long) -> bool { return lsMode == 0 && !lsUns.empty(); };
