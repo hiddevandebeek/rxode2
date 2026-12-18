@@ -27,6 +27,11 @@ bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByV
 const double *rk4sSpJv(void *p);
 void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
+// pair terms (the accumulator of adjPair.h): ok = the companion carries second derivatives and no dosing-modifier pair rows
+bool rk4sSpPairOk(void *p);
+void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, double *row);
+void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row);
+void rk4sSpPairIni(void *p, double t, const double *y0, const double *lam, double *row);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
 const double *rk4sSpHv(void *p);
 extern "C" void rxAdjBlkSelect(int nBase);   // (rxData.cpp)
@@ -10905,6 +10910,14 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // jump transpose adds lambda^T S2 at each ss=2 dose's position
   rk4sSsIc ssInt;
   rk4sBlkScratch bsc;
+  rk4sPairCtx pc;   // the pair row of the set that carries the pairs (the K-set protocol points pc.row at it)
+  // stage i of step n: row += W' H(kb) W at the stage state, kb the stage costate (the companion's second derivatives)
+  auto pairStage = [&](size_t n, int i, const double *kb) {
+    const double h = rec.h[n], t0 = rec.t0[n];
+    rxAdjCovStepScope _cs(t0, h);
+    rk4sCtxScope _cx(&rec, n, ind);
+    rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * sN + i) * nBase], kb, pc.row);
+  };
   // the post-RK part of a step (infusion off-boundary, event jumps), per set
   auto postStep = [&](size_t n, std::vector<double> &lamR, std::vector<double> &muR) {
     infM.offBoundary(n, lamR.data(), muR);   // and the bioavailability off-boundary
@@ -10929,7 +10942,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       if (rk4sBlkAny(ac, nb)) ac[0] = 1;
       rk4sSgAct(spP, ac, useSp);
     }
-    if (useSp && !infM.forces(n)) {
+    if (useSp && !infM.forces(n) && pc.row == NULL) {
       for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
       rk4sLaneStep(spP, sN, T.A, T.b, h, spJvP.data(), S, bsc.act.data(), lamS, muS, lsc);
       for (int k = 0; k < S; ++k) if (bsc.act[(size_t)k * nb]) postStep(n, *lamS[k], *muS[k]);
@@ -10946,6 +10959,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       std::vector<double> &muR = *muS[k];
       for (int i = sN - 1; i >= 0; --i) {
         double *kb = kb0 + i * nBase;
+        if (pc.row != NULL) pairStage(n, i, kb);
         if (useSp) rk4sBlkApplyJ(spP, &JVs[i][n * nJ], kb, ac, bsc.abar.data(), muR.data());
         else rk4sBlkApply(bpat, &FCs[i][n * nfc], &FPs[i][n * nfp], kb, ac, bsc.abar.data(), muR.data());
         infM.forcing(n, kb, muR);
@@ -10970,6 +10984,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
+      if (pc.row != NULL) pairStage(n, i, kb);
       rk4sStageT(pl, fx, fp, kb, nBase, np, abar, muS, muR);
       dde.stage(n, i, kb, muR);
       // infusion forcing: in-window steps add F_p[ci] += dR/dtheta to the quadrature.
@@ -11058,6 +11073,17 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // interior ss=1: add lambda^T dY_ss/dp, then reset lambda := 0 (the event re-establishes a
   // steady state, wiping the pre-event sensitivity)
   auto interior = [&](size_t n, std::vector<double> &lam, std::vector<double> &mu) { ssInt.applyInterior(n, lam, mu); };
+  // the pair terms at the ends: the outputs' second derivatives at the observations (sum_o seed_o D2G_o[W_a, W_b], the
+  // pass's output seeds of the set that carries the pairs) and the initial values' (the costate at the window start)
+  auto pairEnds = [&](const std::vector<double> &lam) {
+    if (pc.oseed != NULL) {
+      std::vector<int> obsI; rxAdjVec tObs, zObs;
+      rk4sObsData(op, ind, obsI, tObs, zObs);
+      const int neq = rxEffNeq(ind, op), nS = rk4sAdj().pairNOut;
+      for (size_t o = 0; o < obsI.size(); ++o) rk4sSpPairOut(spH, obsI[o], tObs[o], &zObs[o * neq], pc.oseed + o * nS, pc.row);
+    }
+    rk4sSpPairIni(spH, rec.t0[0], &rec.a[0], lam.data(), pc.row);
+  };
   // the window-start initial condition
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
     if (ssN > 0) {                       // monodromy IC term (bolus / periodic infusion)
@@ -11076,9 +11102,12 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int p = 0; p < np; ++p) { double s = 0; for (int j = 0; j < nBase; ++j) s += w[j] * ssFP[j * np + p]; mu[p] -= s; }
     } else {                             // window starts from the model initial conditions
       rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
+      if (pc.row != NULL) pairEnds(lam);
     }
   };
-  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin, stepKBlk);
+  pc.selfCover = true; pc.all = true;   // (K sets: only the first carries the pair row; the est callback asks for one)
+  pc.done = spH != NULL && rk4sSpPairOk(spH) && ssN == 0 && !ssContOn && !dde.active;
+  rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin, stepKBlk, &pc);
 }
 
 

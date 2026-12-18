@@ -637,6 +637,7 @@ static void rk4sRefuse(rx_solving_options *op, rx_solving_options_ind *ind, int 
 struct rk4sPairCtx {
   double *row = NULL;
   bool lean = false, done = false;
+  bool selfCover = false;   // the engine forms the covers of the output seeds itself (rk4sSpCover), pairs or not
   // all: the engine's runSets fills a pair row for every set of a pass the callback marks with pairSet = -2
   // (row then holds K rows, output terms included); oseed: that pass's output seeds (K x nObs x nOut)
   bool all = false; const double *oseed = NULL;
@@ -788,14 +789,14 @@ template <class StepT, class SeedJ, class Interior, class Fin, class StepK = rk4
 static void rk4sObsSweeps(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, size_t nStep, int nBase,
                           int np, int sensOff, const std::vector<size_t> &boundary, rk4s_dde &dde,
                           const std::vector<rk4s_dose> &doses, StepT stepT, SeedJ seedJ, Interior interior, Fin fin,
-                          StepK stepK = StepK()) {
-  if (rk4sAdj().pairNDir > 0) {
-    // the one-step engines carry no pair state (pc = NULL below): refuse instead of returning NaN pair rows with ok = 1
+                          StepK stepK = StepK(), rk4sPairCtx *pc = NULL) {
+  if (rk4sAdj().pairNDir > 0 && (pc == NULL || !rk4sSeedActive())) {
+    // an engine without pair state (pc = NULL) refuses instead of returning NaN pair rows with ok = 1
     rk4sRefuse(op, ind, nBase, np, sensOff, "pair quadratures are not computed by this adjoint method");
     return;
   }
   if (rk4sSeedActive()) {
-    rk4sSeededSweep(op, ind, cSub, nStep, nBase, np, boundary, dde, doses, stepT, seedJ, interior, fin, NULL, stepK);
+    rk4sSeededSweep(op, ind, cSub, nStep, nBase, np, boundary, dde, doses, stepT, seedJ, interior, fin, pc, stepK);
     return;
   }
   std::vector<double> lam(nBase), mu(np);
@@ -965,7 +966,7 @@ static inline rk4sSeedKMode rk4sSeedKModeOf(const rk4sAdjSt &A, const rk4sPairCt
   m.npr = m.pairs ? rk4sPairN(A.pairNDir) : 0;
   m.all = (m.pairs || A.pairSeedCover) && pc != NULL && pc->all;
   // an engine without pair state (the one-step engines) forms the covers of output seeds itself (rk4sSpCover)
-  m.outCov = pc == NULL && A.pairSeedCover && A.pairNOut > 0 && !m.pairs;
+  m.outCov = A.pairSeedCover && A.pairNOut > 0 && (pc == NULL ? !m.pairs : pc->selfCover);
   m.nOut = (m.pairs || m.all || m.outCov) ? A.pairNOut : 0;
   return m;
 }
@@ -1001,8 +1002,10 @@ static void rk4sSeedKSets(rx_solving_options *op, rx_solving_options_ind *ind, i
     const int pkSet = pairs && done ? pairSet : -1;
     // declined: the subject stays not ok (the callback is not told)
     if (!rk4sSeedOutCoverOk(outCov, ind->id, K, nObs, nBase, np, neq, obsI, tObs, zObs, oseed, nOut, cover, exMu)) break;
+    if (outCov && pc != NULL) pc->oseed = oseed.data() + (size_t)(pkSet > 0 ? pkSet : 0) * nObs * nOut;   // the pair set's
     havePair = rk4sSeedKRunPass(K, pkSet, pairSet, all, merge, nObs, nBase, nOut, pc, obsI, cover, cv, oseed,
                                 g, grad, prow, porow, runSet, runSets);
+    if (outCov && pc != NULL) pc->oseed = NULL;
     rk4sSeedAddExMu(outCov, grad, exMu, K, np);
     // a pass with a non-finite gradient (a backward that could not walk) stops here: the callback is not told
     if (!rk4sAllFinite(grad)) break;
