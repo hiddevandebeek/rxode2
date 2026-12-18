@@ -10050,6 +10050,31 @@ static void rk4sPairEnds(rx_solving_options *op, rx_solving_options_ind *ind, vo
   rk4sSpPairIni(spH, t0, y0, lam.data(), pc.row);
 }
 
+// the end terms only where the pair row is carried and the window starts from the model's initial values
+static void rk4sPairEndsIf(rx_solving_options *op, rx_solving_options_ind *ind, void *spH, rk4sPairCtx &pc, double t0,
+                           const double *y0, const std::vector<double> &lam, bool fromModelIni) {
+  if (pc.row != NULL && fromModelIni) rk4sPairEnds(op, ind, spH, pc, t0, y0, lam);
+}
+
+// the pair row's per-stage terms of step n, stage i with costate rho (nothing when the set carries no pair row);
+// ros: the Rosenbrock stage (state at t0, stage value k) also adds the frozen-J terms
+static void rk4sPairStageAt(void *spH, rk4sPairCtx &pc, rk4s_rec &rec, rx_solving_options_ind *ind, const rksTableau &T,
+                            int s, int nBase, size_t n, int i, const double *rho, bool ros) {
+  if (pc.row == NULL) return;
+  const double h = rec.h[n], t0 = rec.t0[n];
+  rxAdjCovStepScope _cs(t0, h);
+  rk4sCtxScope _cx(&rec, n, ind);
+  rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * s + i) * nBase], rho, pc.row);
+  if (ros) rk4sSpPairRos(spH, t0, &rec.a[(n * s) * nBase], &rec.k[(n * s + i) * nBase], rho, nBase, pc.row);
+}
+
+// the sweep may form pairs only with a pair-capable companion and none of the unsupported window features
+static void rk4sPairArm(rk4sPairCtx &pc, void *spH, std::initializer_list<bool> plain) {
+  pc.selfCover = true; pc.all = true;
+  pc.done = spH != NULL && rk4sSpPairOk(spH) && std::all_of(plain.begin(), plain.end(), [](bool b) { return b; });
+}
+static bool rk4sPairFreeAnd(const rk4sPairCtx &pc, bool ok) { return ok && pc.row == NULL; }
+
 static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                               int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                               int fxOff, int fpOff, int dfOff, int sensOff,
@@ -10200,13 +10225,8 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   for (size_t n = 0; n < nStep; ++n) if (ftAt(n)) dde.initFt(op, ind, cSub, fxOff, fpOff, eff, Ascratch, n, &rec.a[(n*s)*nBase]);
   rk4sBlkScratch bsc;
   rk4sPairCtx pc;   // the pair row of the set that carries the pairs (set by the sweep)
-  // stage i of step n: row += the costate rho's second-order terms through the stage state and the frozen J
   auto pairStage = [&](size_t n, int i, const double *rho) {
-    const double h = rec.h[n], t0 = rec.t0[n];
-    rxAdjCovStepScope _cs(t0, h);
-    rk4sCtxScope _cx(&rec, n, ind);
-    rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * s + i) * nBase], rho, pc.row);
-    rk4sSpPairRos(spH, t0, &rec.a[(n * s) * nBase], &rec.k[(n * s + i) * nBase], rho, nBase, pc.row);
+    rk4sPairStageAt(spH, pc, rec, ind, T, s, nBase, n, i, rho, true);
   };
   auto postStep = [&](size_t n, std::vector<double> &lamR, std::vector<double> &muR) {
     infM.offBoundary(n, lamR.data(), muR);   // infusion and bioavailability off-boundary
@@ -10283,7 +10303,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
     rxMemResize(adjointSweep, bsc.abar, nBase); rxMemResize(adjointSweep, bsc.Ybar, nBase); rxMemResize(adjointSweep, bsc.kbar, (size_t)s*nBase + nBase);
     rxMemAssign(adjointSweep, bsc.act, nb, 0);
     std::vector<char> batched(S, 0);
-    if (useSp && S >= 2 && !ftAt(n) && !infM.forces(n) && pc.row == NULL) {
+    if (useSp && S >= 2 && !ftAt(n) && rk4sPairFreeAnd(pc, !infM.forces(n))) {
       std::vector<std::vector<double> *> bl, bm;
       for (int k = 0; k < S; ++k) {
         const std::vector<double> &lamR = *lamS[k];
@@ -10320,7 +10340,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
           for (int a = 0; a < bn; ++a) { const double v = rhs[r*bn+a]; const double *row = Jn + (size_t)(r*bn+a)*nBase; for (int j = 0; j < bn; ++j) rhs[j] += row[j]*v; }
         }
         luSolveT(Mn, bn, pn, rhs);
-        if (pc.row != NULL) pairStage(n, i, rhs);
+        pairStage(n, i, rhs);
         if (useSp) rk4sBlkApplyJ(spP, &JV[(n*s+i)*nJ], rhs, ac, ub, muR.data());
         else rk4sBlkApply(bpat, &FC[(n*s+i)*nfc], &FP[(n*s+i)*nfp], rhs, ac, ub, muR.data());
         if (ftn) for (int m = 0; m < nBase; ++m) ftr[m] += h*T.rd[i]*rhs[m];
@@ -10350,7 +10370,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
     for (int i = s-1; i >= 0; --i) {
       for (int m = 0; m < nBase; ++m) rhsbar[m] = kbar[i*nBase+m];
       luSolveT(Wn, nBase, pn, rhsbar.data());
-      if (pc.row != NULL) pairStage(n, i, rhsbar.data());
+      pairStage(n, i, rhsbar.data());
       if (ftn) for (int m = 0; m < nBase; ++m) ftr[m] += h*T.rd[i]*rhsbar[m];
       const double *fx = &FX[(n*s+i)*nfx], *fp = &FP[(n*s+i)*nfp];
       for (int j = 0; j < nBase; ++j) { double v = 0; for (int ii = 0; ii < nBase; ++ii) v += fx[ii*nBase+j]*rhsbar[ii]; ubar[j] = v; }
@@ -10397,10 +10417,9 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
     if (ssic) ssic->applyWindowIC(lam, mu);               // window-start monodromy / continuous IC
     if (!(ssic && ssic->fromSteadyState())) rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
-    if (pc.row != NULL && !ssic) rk4sPairEnds(op, ind, spH, pc, rec.t0[0], &rec.a[0], lam);
+    rk4sPairEndsIf(op, ind, spH, pc, rec.t0[0], &rec.a[0], lam, !ssic);
   };
-  pc.selfCover = true; pc.all = true;
-  pc.done = spH != NULL && rk4sSpPairOk(spH) && !ssic && !dde.active && !ft;
+  rk4sPairArm(pc, spH, {!ssic, !dde.active, !ft});
   rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin, stepKBlk,
                 &pc);
 }
@@ -10942,12 +10961,8 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   rk4sSsIc ssInt;
   rk4sBlkScratch bsc;
   rk4sPairCtx pc;   // the pair row of the set that carries the pairs (the K-set protocol points pc.row at it)
-  // stage i of step n: row += W' H(kb) W at the stage state, kb the stage costate (the companion's second derivatives)
   auto pairStage = [&](size_t n, int i, const double *kb) {
-    const double h = rec.h[n], t0 = rec.t0[n];
-    rxAdjCovStepScope _cs(t0, h);
-    rk4sCtxScope _cx(&rec, n, ind);
-    rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * sN + i) * nBase], kb, pc.row);
+    rk4sPairStageAt(spH, pc, rec, ind, T, sN, nBase, n, i, kb, false);
   };
   // the post-RK part of a step (infusion off-boundary, event jumps), per set
   auto postStep = [&](size_t n, std::vector<double> &lamR, std::vector<double> &muR) {
@@ -10973,7 +10988,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       if (rk4sBlkAny(ac, nb)) ac[0] = 1;
       rk4sSgAct(spP, ac, useSp);
     }
-    if (useSp && !infM.forces(n) && pc.row == NULL) {
+    if (useSp && rk4sPairFreeAnd(pc, !infM.forces(n))) {
       for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
       rk4sLaneStep(spP, sN, T.A, T.b, h, spJvP.data(), S, bsc.act.data(), lamS, muS, lsc);
       for (int k = 0; k < S; ++k) if (bsc.act[(size_t)k * nb]) postStep(n, *lamS[k], *muS[k]);
@@ -10990,7 +11005,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       std::vector<double> &muR = *muS[k];
       for (int i = sN - 1; i >= 0; --i) {
         double *kb = kb0 + i * nBase;
-        if (pc.row != NULL) pairStage(n, i, kb);
+        pairStage(n, i, kb);
         if (useSp) rk4sBlkApplyJ(spP, &JVs[i][n * nJ], kb, ac, bsc.abar.data(), muR.data());
         else rk4sBlkApply(bpat, &FCs[i][n * nfc], &FPs[i][n * nfp], kb, ac, bsc.abar.data(), muR.data());
         infM.forcing(n, kb, muR);
@@ -11015,7 +11030,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
-      if (pc.row != NULL) pairStage(n, i, kb);
+      pairStage(n, i, kb);
       rk4sStageT(pl, fx, fp, kb, nBase, np, abar, muS, muR);
       dde.stage(n, i, kb, muR);
       // infusion forcing: in-window steps add F_p[ci] += dR/dtheta to the quadrature.
@@ -11104,9 +11119,6 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // interior ss=1: add lambda^T dY_ss/dp, then reset lambda := 0 (the event re-establishes a
   // steady state, wiping the pre-event sensitivity)
   auto interior = [&](size_t n, std::vector<double> &lam, std::vector<double> &mu) { ssInt.applyInterior(n, lam, mu); };
-  // the pair terms at the ends: the outputs' second derivatives at the observations (sum_o seed_o D2G_o[W_a, W_b], the
-  // pass's output seeds of the set that carries the pairs) and the initial values' (the costate at the window start)
-  auto pairEnds = [&](const std::vector<double> &lam) { rk4sPairEnds(op, ind, spH, pc, rec.t0[0], &rec.a[0], lam); };
   // the window-start initial condition
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
     if (ssN > 0) {                       // monodromy IC term (bolus / periodic infusion)
@@ -11125,11 +11137,10 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int p = 0; p < np; ++p) { double s = 0; for (int j = 0; j < nBase; ++j) s += w[j] * ssFP[j * np + p]; mu[p] -= s; }
     } else {                             // window starts from the model initial conditions
       rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
-      if (pc.row != NULL) pairEnds(lam);
+      rk4sPairEndsIf(op, ind, spH, pc, rec.t0[0], &rec.a[0], lam, true);
     }
   };
-  pc.selfCover = true; pc.all = true;   // (K sets: only the first carries the pair row; the est callback asks for one)
-  pc.done = spH != NULL && rk4sSpPairOk(spH) && ssN == 0 && !ssContOn && !dde.active;
+  rk4sPairArm(pc, spH, {ssN == 0, !ssContOn, !dde.active});   // (K sets: only the first carries the pair row)
   rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin,
                 stepKBlk, &pc);
 }
