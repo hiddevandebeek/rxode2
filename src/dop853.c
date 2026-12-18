@@ -445,8 +445,6 @@ static int dopcor (dop853_ctx_t *ctx, int *nptr, FcnEqDiff fcn, double x, double
   iord = 8;
   if (h == 0.0)
     h = dop853Hinit (nptr, fcn, x, y, posneg, k1, k2, k3, iord, hmax, atoler, rtoler, itoler);
-  else if (fabs (h) > hmax)
-    h = posneg * hmax;   /* a given first step (the one the last interval ended on) obeys hmax as the later ones do */
   ctx->nfcn += 2;
   reject = 0;
   ctx->xold = x;

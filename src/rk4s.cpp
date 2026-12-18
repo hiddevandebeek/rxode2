@@ -8594,8 +8594,9 @@ static inline bool rks_plain_solve(const rksTableau &T, rx_solving_options_ind *
   }
   const int neq0 = neq[0]; neq[0] = nAll;
   double hNext = 0.0;
-  const double h0 = rk4sKeep != NULL ? rk4sKeep->first(op->H0, op, ind, neq, nAll, dydt, xp, yp) : op->H0;
   const double hm = hmax > 0.0 && (ind->HMAX <= 0.0 || hmax < ind->HMAX) ? hmax : ind->HMAX;
+  double h0 = rk4sKeep != NULL ? rk4sKeep->first(op->H0, op, ind, neq, nAll, dydt, xp, yp) : op->H0;
+  if (hmax > 0.0) h0 = std::min(h0, hm);   // (dop853 does not cut a given first step: the carried one broke the cap)
   dop853HlambMax = hlMax;
   const int idid = dop853Next(neq, dydt, xp, yp, xout, op->rtol2, op->atol2, 1, solout, 0, NULL, DBL_EPSILON,
                               0, 0, 0, 0, hm, h0, op->mxstep, 1, -1, 0, NULL, 0, NULL, ind->id, NULL, &hNext);
