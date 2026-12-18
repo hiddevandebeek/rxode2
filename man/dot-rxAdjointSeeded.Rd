@@ -96,10 +96,10 @@ sweep covered, 0 otherwise: a refused cover, a method without the seeded
 sweep, or a subject whose records are all at the first time) and \code{nObs}
 (observations the engine passed to the seed callback, \code{-1} if none);
 with \code{vjp} also \code{vjpUsed} (subjects reversed through the companion), with
-\code{pairs} also \code{pair} and, as available, \code{pairOut}; with \code{"liblsodaadj"} also \code{info}, a matrix with one
-row per subject: steps, chord steps, steps transposed as executed, corrector passes, the most negative h J_cc
-over the executed steps, the check's statistic, its threshold, and 1 when the subject was flagged or could not be
-verified, 2 when \code{check = FALSE} returned its unverified values.
+\code{pairs} also \code{pair} and, as available, \code{pairOut}; with \code{"liblsodaadj"} also \code{info}, a matrix
+with one row per subject: steps, chord steps, steps transposed as executed, corrector passes, the most
+negative h J_cc over the executed steps, the check's statistic, its threshold, and 1 when the subject was
+flagged or could not be verified, 2 when \code{check = FALSE} returned its unverified values.
 }
 \description{
 Entry of the seeded adjoint: solves an adjoint-expanded model (built by
@@ -114,14 +114,13 @@ subject's forward solve once per cover set and writes the contraction.  A
 solve with no engine active refuses every subject (\code{ok} is 0).
 }
 \details{
-With \code{"liblsodaadj"} the solver runs forward as chosen and the backward sweep reverses its own recorded steps; the
-dop853s substitution of the per-observation interface (a subject whose recorded Adams steps are unstable) does
-not apply to a seeded solve.  A step is transposed in implicit-function form, except a step on which liblsoda's
-corrector was converged only in a norm that ignores an unresolved fast mode (past the stability limit of its
-formula, or Adams-labelled with h J_cc < -5 on a mode the formula keeps): that step is transposed as the
-corrector passes liblsoda executed.  The environment variable \code{RX_LSADJ_SELFCHECK} is a debugging switch: it prints
-the replay of the transposed steps against the recorded solve, and the values \code{converged} / \code{executed} force one
-form on every step (for a per-observation solve this also skips the dop853s fallback).
+With \code{"liblsodaadj"} the solver runs forward as chosen and the backward sweep reverses its own recorded steps, on
+every subject (no other solver is substituted).  A step is transposed in implicit-function form, except a step on
+which liblsoda's corrector was converged only in a norm that ignores an unresolved fast mode (past the stability
+limit of its formula, or Adams-labelled with h J_cc < -5 on a mode the formula keeps): that step is transposed as
+the corrector passes liblsoda executed.  The environment variable \code{RX_LSADJ_SELFCHECK} is a debugging switch: it
+prints the replay of the transposed steps against the recorded solve, and the values \code{converged} / \code{executed}
+force one form on every step.
 }
 \examples{
 \donttest{
