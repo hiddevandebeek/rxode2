@@ -1561,6 +1561,11 @@ static bool lsKeepCanReplay(int cSub, const lsAdjTlsT &T, const rx_solving_optio
 }
 // The forward of ind_liblsodaadj_0: the solve (its steps go to the thread's record), or this very point's kept record.
 // True: nothing more to do (the solve failed, or it was an inner solve that keeps its record and has no sweep to run).
+// the end of a solve that kept nothing: a failed inner solve also drops the subject's older pending record
+static void lsKeepEndFail(bool bad, bool stash, int cSub) {
+  if (bad && stash) rxStepRecEnd(cSub, 0);
+  else rxStepRecEnd(-1, 1);
+}
 static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt_t opt, int solveid,
                           t_dydt_liblsoda c_dydt_ll, t_update_inis u_inis, rx_solving_options_ind *ind, int cSub,
                           int nBase) {
@@ -1602,8 +1607,7 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
     rxStepRecEnd(cSub, 1);
     return true;
   }
-  if (bad && stash) rxStepRecEnd(cSub, 0);   // (failed inner solve: drop the subject's older pending record)
-  else rxStepRecEnd(-1, 1);
+  lsKeepEndFail(bad, stash, cSub);
   std::swap(T.own, R); T.R = &T.own;   // (the sweep's own record: an ss period's solve opens the shared one)
   return bad || stash;
 }

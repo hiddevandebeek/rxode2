@@ -9662,14 +9662,14 @@ struct rk4sSsIc {
         double invhg = 1.0/(h*Tss.gamma); const double *Jn = &R->J[n*nfx];
         double *Wn = &P.Wf[n*nfx]; int *pn = &P.pivf[n*nBase];
         for (int i = 0; i < nBase; ++i) for (int j = 0; j < nBase; ++j) Wn[i*nBase+j] = (i==j?invhg:0.0) - Jn[i*nBase+j];
-        if (!luFactorOrFail(Wn, nBase, pn, ind)) return;
+        luFactorOrFail(Wn, nBase, pn, ind);   // (singular: flagged failed)
       } else if (P.implicitRK) {
         int sn = sN*nBase; double *Mn = &P.Mf[n*(size_t)sn*sn]; int *mp = &P.Mpiv[n*sn];
         for (int i = 0; i < sN; ++i) { const double *Ji = &P.FX[(n*sN+i)*nfx];
           for (int j = 0; j < sN; ++j) { double aij = Tss.A[i*sN+j];
             for (int a = 0; a < nBase; ++a) for (int b = 0; b < nBase; ++b)
               Mn[(i*nBase+a)*sn + (j*nBase+b)] = ((i==j && a==b)?1.0:0.0) - h*aij*Ji[a*nBase+b]; } }
-        if (!luFactorOrFail(Mn, sn, mp, ind)) return;
+        luFactorOrFail(Mn, sn, mp, ind);   // (singular: flagged failed)
       }
     }
   }
@@ -10243,7 +10243,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
       double h = rec.h[n], invhg = 1.0/(h*T.gamma); const double *Jn = &rec.J[n*nfx];
       double *Wn = &Wf[n*nfx]; int *pn = &pivf[n*nBase];
       for (int i = 0; i < nBase; ++i) for (int j = 0; j < nBase; ++j) Wn[i*nBase+j] = (i==j?invhg:0.0) - Jn[i*nBase+j];
-      if (!luFactorOrFail(Wn, nBase, pn, ind)) return;
+      luFactorOrFail(Wn, nBase, pn, ind);   // (singular: flagged failed)
       rxAdjCovStepScope _cs(rec.t0[n], h);
       for (int i = 0; i < s; ++i) {
         rk4s_eval_jac(cSub, rec.t0[n] + T.c[i]*h, &rec.a[(n*s+i)*nBase], nBase, np, fxOff, fpOff,
@@ -10585,7 +10585,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
           for (int a = 0; a < n; ++a) for (int b = 0; b < n; ++b)
             Mn[(i*n+a)*sn + (j*n+b)] = ((i==j && a==b) ? 1.0 : 0.0) - h*aij*Ji[a*n+b];
         } }
-      if (!luFactorOrFail(Mn, sn, &pivf[nn*sn], ind)) return;
+      luFactorOrFail(Mn, sn, &pivf[nn*sn], ind);   // (singular: flagged failed)
     }
   }
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -10736,7 +10736,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
       double invhg = 1.0/(P.h*Tm.gamma); const double *Jn = &rec.J[rec.JOff[nn]];
       P.Wlu.resize(nfx); P.piv.resize(n);
       for (int a = 0; a < n; ++a) for (int b = 0; b < n; ++b) P.Wlu[a*n+b] = (a==b?invhg:0.0) - Jn[a*n+b];
-      if (!luFactorOrFail(P.Wlu.data(), n, P.piv.data(), ind)) return;
+      luFactorOrFail(P.Wlu.data(), n, P.piv.data(), ind);   // (singular: flagged failed)
       P.kf.assign(&rec.k[rec.kOff[nn]], &rec.k[rec.kOff[nn]] + (size_t)s*n);
     }
   }
