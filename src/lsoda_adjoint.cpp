@@ -45,7 +45,7 @@ struct lsAdjStep {
   int nIt = 0, pIdx = -1; bool chord = false;
   const double *it;
 };
-static const size_t lsMeta = 26;   // a block ends: el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h, rh, rInc
+static const size_t lsMeta = 26;   // el[14], tn, nq, nqNext, hNext, meth, seg, nIt, pIdx, chord, h, rh, rInc
 // P = I - hl0 J(t, y) as liblsoda built it (prja): the chord iteration's matrix until the next rebuild (a J row)
 struct lsAdjP { double t, hl0; const double *y; };
 struct lsAdjRec {
