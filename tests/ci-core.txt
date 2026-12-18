@@ -83,3 +83,6 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+symengine-fromse-walker
+symengine-hard-step
+symengine-step-derivative
