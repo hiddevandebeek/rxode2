@@ -4264,6 +4264,31 @@ void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, doubl
   h->pr.setW(a);
   h->pr.quad(row, 1.0, [kb](int c) { return kb[c]; }, 0, h->pr.e1, 0, h->sp.H2());
 }
+// The frozen-Jacobian terms of a Rosenbrock stage (costate rho, step-start record state a0, the stage vector k of the
+// record, whose tangent slots are the tangents of k): row += rho' J''[W_a, W_b] k + rho' (J'[W_a] dk_b + J'[W_b] dk_a),
+// J = f_y(y_n; theta).  The cross terms are the polarization [Q(W + dk) - Q(W - dk)] / 2 of the stage quadrature; the
+// third-derivative term is the y-direction k derivative of that quadrature at fixed W (sixth-order central stencil over
+// the companion's exact second derivatives: no third-derivative companion exists)
+void rk4sSpPairRos(void *p, double t, const double *a0, const double *k, const double *rho, int nTot, double *row) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  std::vector<double> v(nTot), kb(a0, a0 + nTot);
+  auto rf = [rho](int c) { return rho[c]; };
+  h->sp.eval(t, a0);
+  for (int j = 0; j < nTot; ++j) v[j] = a0[j] + k[j];
+  h->pr.setW(v.data());
+  h->pr.quad(row, 0.5, rf, 0, h->pr.e1, 0, h->sp.H2());
+  for (int j = 0; j < nTot; ++j) v[j] = a0[j] - k[j];
+  h->pr.setW(v.data());
+  h->pr.quad(row, -0.5, rf, 0, h->pr.e1, 0, h->sp.H2());
+  h->pr.setW(a0);
+  const double eps = 0.02, wt[3] = {0.75, -0.15, 1.0 / 60.0};
+  for (int m = 1; m <= 3; ++m)
+    for (int sg = -1; sg <= 1; sg += 2) {
+      for (int j = 0; j < h->nB; ++j) kb[j] = a0[j] + sg * m * eps * k[j];
+      h->sp.eval(t, kb.data());
+      h->pr.quad(row, sg * wt[m - 1] / eps, rf, 0, h->pr.e1, 0, h->sp.H2());
+    }
+}
 // row += sum_o seed_o D2G_o[W_a, W_b] at the record's state z
 void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row) {
   rk4sSpHold *h = (rk4sSpHold *)p;
