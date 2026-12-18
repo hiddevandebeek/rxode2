@@ -21,6 +21,12 @@ static inline void addLinCmtBdiffSlot(int slot) {
   }
 }
 
+// The lane of parameter slot `slot` (linCmtDiffConstant.h), -1 when none.
+static inline int linCmtSlotLane(int slot) {
+  if (tb.hasKa && slot == 2*tb.ncmt) return 0;
+  return (slot >= 0 && slot < 6) ? slot + 1 : -1;
+}
+
 // A second-order read (which1 = -20 amount / -21 concentration Hessian): ask
 // the solve to keep the per-record Hessians (rxode2lincmt#17) and to
 // differentiate both parameter slots it names (which2 = [row*49 +] k*7 + l).
@@ -31,6 +37,10 @@ static inline int addLinCmtBhessDiff(int which1, int which2) {
   int kl = which1 == -20 ? which2 % 49 : which2;
   addLinCmtBdiffSlot(kl / 7);
   addLinCmtBdiffSlot(kl % 7);
+  // the pair the read needs; one that is not a lane of the model keeps every pair
+  const int la = linCmtSlotLane(kl / 7), lb = linCmtSlotLane(kl % 7);
+  if (la < 0 || lb < 0) tb.linCmtHessPairs = ~0ULL;
+  else tb.linCmtHessPairs |= 1ULL << ((la < lb ? la : lb) * 7 + (la < lb ? lb : la));
   return 1;
 }
 

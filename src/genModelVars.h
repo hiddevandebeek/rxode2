@@ -18,6 +18,7 @@
 #include "tran.h"
 #include "../inst/include/rxode2parseVer.h"
 #include "rxProtect.h"
+#include "linCmtDiffConstant.h"
 #include "parseParamMerge.h"
 #include "pkTime.h"
 #include "parseSubjConst.h"
@@ -49,7 +50,7 @@ static inline SEXP calcSLinCmt(void) {
   INTEGER(sLinCmt)[9] = tb.simflg;
   INTEGER(sLinCmt)[10]= tb.thread;
   INTEGER(sLinCmt)[11]= tb.nLlik;
-  INTEGER(sLinCmt)[12] = tb.ndiff;
+  INTEGER(sLinCmt)[12] = tb.ndiff | linCmtHessMarks(tb.linCmtHessPairs);
   // An expanded mix() has no mix() call left; its rx_mixsel_<k>_ selectors
   // carry the component count so the model still reads as a mixture (mixest
   // supplied per individual, mixnum reporting the count).

@@ -2,6 +2,7 @@
 
 ## Internal
 
+- The parser records which parameter pairs the second-order `linCmtB()` reads need and marks a covering set of parameters in `ndiff` (bits 8-14), so rxode2lincmt computes only the pairs that have a marked parameter.
 - `linCmt()` models are solved by the one-kernel rxode2lincmt (>= 0.1.1.9001); install both together.  Second-order `linCmtB()` reads (`which1 = -20/-21`) are served by an inline function from the record block rxode2lincmt publishes.  `linCmtDeltaMemo()` is removed and the counters `linCmtSeqStats()` reports are those of the kernel.
 
 ## New features
