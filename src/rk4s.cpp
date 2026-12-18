@@ -8579,10 +8579,9 @@ extern "C" void rxRos4Interval(int *neq, t_dydt c_dydt, double *yp, double *xp, 
 extern "C" void radauiia5_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate,
                                        rx_solving_options *op, rx_solving_options_ind *ind);
 // One plain solve of [xp, xout] (T.keptRec: 1 dop853, 2 ros4, 3 radauiia5); true when it succeeded.  The step the
-// previous interval ended on starts the next one, as in the plain solvers' own loops.  hmax > 0 caps dop853's steps.
+// previous interval ended on starts the next one, as in the plain solvers' own loops.
 static inline bool rks_plain_solve(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op,
-                                   t_dydt dydt, int *neq, int nAll, double *yp, double xp, double xout,
-                                   double hmax = 0.0, double *hlMax = NULL) {
+                                   t_dydt dydt, int *neq, int nAll, double *yp, double xp, double xout) {
   int istate = 1;
   if (T.keptRec == 3) { radauiia5_solveWith1Pt(neq, yp, &xp, xout, &istate, op, ind); return istate > 0; }
   if (rk4sKeep != NULL) rk4sKeep->scalarTol = T.keptRec == 2;
@@ -8594,197 +8593,28 @@ static inline bool rks_plain_solve(const rksTableau &T, rx_solving_options_ind *
   }
   const int neq0 = neq[0]; neq[0] = nAll;
   double hNext = 0.0;
-  const double hm = hmax > 0.0 && (ind->HMAX <= 0.0 || hmax < ind->HMAX) ? hmax : ind->HMAX;
-  double h0 = rk4sKeep != NULL ? rk4sKeep->first(op->H0, op, ind, neq, nAll, dydt, xp, yp) : op->H0;
-  if (hmax > 0.0) h0 = std::min(h0, hm);   // (dop853 does not cut a given first step: the carried one broke the cap)
-  dop853HlambMax = hlMax;
+  const double h0 = rk4sKeep != NULL ? rk4sKeep->first(op->H0, op, ind, neq, nAll, dydt, xp, yp) : op->H0;
   const int idid = dop853Next(neq, dydt, xp, yp, xout, op->rtol2, op->atol2, 1, solout, 0, NULL, DBL_EPSILON,
-                              0, 0, 0, 0, hm, h0, op->mxstep, 1, -1, 0, NULL, 0, NULL, ind->id, NULL, &hNext);
-  dop853HlambMax = NULL;
+                              0, 0, 0, 0, ind->HMAX, h0, op->mxstep, 1, -1, 0, NULL, 0, NULL, ind->id, NULL, &hNext);
   neq[0] = neq0;
   if (rk4sKeep != NULL && idid > 0) rk4sKeep->solved(hNext);
   return idid > 0;
 }
 
-// The dominant eigenvalue of df/dy that the stability bound reads (rks_rho_est's power iteration with Ritz values, on
-// the exact df/dy): the iterate persists across the calls of one interval's solve
-struct rksRho { std::vector<double> v, u, w; };
-// the iterate carries over to the next interval of the same subject (the eigenvector moves slowly): it starts from the
-// last one's, only when this interval starts where the last one ended (so no result depends on which subject a thread
-// solved before)
-RX_TLS_OBJ(static, rxAdjHeapVec, rk4sRhoCarry);
-static thread_local const void *rk4sRhoInd = NULL;
-static thread_local double rk4sRhoX = 0.0;
-static thread_local bool rk4sRhoStiff = false;
-// stiffPrev: the previous interval of this subject (contiguous with this one) had steps near the stability bound, so
-// the bound is looked at before the solve; stiffNow is what this interval leaves for the next
-struct rksRhoScope {
-  rksRho &E; const void *ind; double xout; bool stiffPrev, stiffNow;
-  rksRhoScope(rksRho &e, int n, const void *i, double xp, double xo)
-    : E(e), ind(i), xout(xo), stiffPrev(false), stiffNow(false) {
-    const bool same = ind == rk4sRhoInd && xp == rk4sRhoX;
-    stiffPrev = same && rk4sRhoStiff;
-    if (same && (int)rk4sRhoCarry.size() == n) E.v.assign(rk4sRhoCarry.begin(), rk4sRhoCarry.end());
-  }
-  ~rksRhoScope() {
-    rk4sRhoInd = ind; rk4sRhoX = xout; rk4sRhoStiff = stiffNow;
-    if (E.v.empty()) { rk4sRhoCarry.clear(); return; }
-    if (rk4sRhoCarry.size() != E.v.size()) rxAdjResize(rk4sRhoCarry, E.v.size());
-    std::copy(E.v.begin(), E.v.end(), rk4sRhoCarry.begin());
-  }
-};
-
-// The dominant eigenvalue of the n x n J (power iteration, Ritz values of the last two iterates): |lam|, and its
-// direction |arg(-lam)| in degrees in *ang; 0 when J v vanishes
-static inline double rks_rho_jac(const double *J, int n, rksRho &E, int its, double *ang) {
-  double vn = 0.0; for (int m = 0; m < n; ++m) vn += E.v[m] * E.v[m];
-  if (!(vn > 0.0) || !R_FINITE(vn)) {   // (no iterate yet, or one that broke down)
-    vn = 0.0;
-    for (int m = 0; m < n; ++m) { E.v[m] = (m & 1 ? -1.0 : 1.0) * (1.0 + 0.37 * m); vn += E.v[m] * E.v[m]; }
-  }
-  vn = sqrt(vn); for (int m = 0; m < n; ++m) E.v[m] /= vn;
-  double rho = 0.0, pr = 0.0;   // (the pair J u = pr v of an earlier point is stale: rebuilt here)
-  *ang = 90.0;
-  for (int q = 0; q < its; ++q) {
-    double r = 0.0, h11 = 0.0;
-    for (int i = 0; i < n; ++i) {
-      double a = 0.0; for (int j = 0; j < n; ++j) a += J[i*n + j] * E.v[j];
-      E.w[i] = a; r += a * a; h11 += E.v[i] * a;
-    }
-    r = sqrt(r);
-    if (!(r > 0.0) || !R_FINITE(r)) return 0.0;
-    double lr, li;
-    rho = rks_ritz_lam(n, E.v.data(), E.u.data(), E.w.data(), pr, h11, r, &lr, &li);
-    *ang = atan2(fabs(li), -lr) * (180.0 / M_PI);
-    for (int m = 0; m < n; ++m) { E.u[m] = E.v[m]; E.v[m] = E.w[m] / r; }
-    pr = r;
-  }
-  return rho;
-}
-
-// The largest step the reversal of a dop853 step may have at (t, y): |h lam| of the dominant eigenvalue lam of df/dy
-// within the method's stability region (0.85 of its boundary in lam's direction, the real-axis bound for a growing
-// mode).  On a stiff problem the plain solver's error test keeps the forward stable only by feedback on its own tiny
-// stiff component and accepts steps outside it; the frozen step map the adjoint transposes has no such feedback and
-// amplifies that mode without bound.  0: no bound.
-static inline double rks_stab_hmax(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op, int cSub,
-                                   double t, const double *y, int nRec, std::vector<double> &A, rksRho &E, int its) {
-  const int n = op->adjNbase, fxOff = op->adjFxOff;
-  if (!(T.stabRe > 0.0) || fxOff < 0 || n <= 0) return 0.0;
-  A.assign(std::max((size_t)rxEffNeq(ind, op), (size_t)nRec), 0.0); std::copy(y, y + nRec, A.begin());
-  calc_lhs(cSub, t, A.data(), ind->lhs);
-  if ((int)E.v.size() != n) E.v.assign(n, 0.0);
-  if ((int)E.u.size() != n) { E.u.assign(n, 0.0); E.w.assign(n, 0.0); }
-  double ang;
-  const double rho = rks_rho_jac(ind->lhs + fxOff, n, E, its, &ang);
-  const double cap = ang <= 90.0 ? T.stabArg[(int)ang] : 0.85 * T.stabRe;
-  return R_FINITE(rho) && rho > 0.0 && cap > 0.0 ? cap / rho : 0.0;
-}
-
-// |h rho(J)| of the solver's own estimate above which a step counts as near the stability bound (a third of the
-// smallest stability radius of the method, 0.85 of its boundary)
-static inline double rks_stab_trig(const rksTableau &T) {
-  double cap = 0.85 * T.stabRe;
-  for (int k = 0; k <= 90; ++k) if (T.stabArg[k] > 0.0 && T.stabArg[k] < cap) cap = T.stabArg[k];
-  return 0.35 * cap;
-}
-
-// One plain solve of the interval into a scratch record of its own, replayed into the reversal's record
-static inline bool rks_plain_once(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op,
-                                  t_dydt dydt, int *neq, int nAll, int nRec, double *yp, double xp, double xout,
-                                  rk4s_rec *rec, double hmax, const double *yStart, double *hlMax) {
-  if (rec != NULL) rxStepRecBegin(nRec, T.s);
-  const bool ok = rks_plain_solve(T, ind, op, dydt, neq, nAll, yp, xp, xout, hmax, hlMax) && ind->err == 0 &&
-                  ind->rc[0] >= 0;
-  rxStepReplay rp; rp.R = rec != NULL ? rxStepScratchEnd(ok) : NULL;
-  if (!ok || rec == NULL) return ok;
-  return rp.R != NULL && rks_replay_take(rp, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec, yStart);
-}
-
-// Whether the stability bound at the last step of the record from step n0 on is below a step (a linear model, the
-// usual one: its bound does not move).  The bound keeps 15 % below the boundary: a 5 % margin is no violation.
-static inline bool rks_stab_moves(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op, int cSub,
-                                  const rk4s_rec &rec, size_t n0, size_t a0, int nRec, std::vector<double> &A,
-                                  rksRho &E, double hBig) {
-  const size_t j = rec.nStep() - 1;
-  if (rec.nStep() <= n0) return false;
-  const double hj = rks_stab_hmax(T, ind, op, cSub, rec.t0[j], &rec.a[a0 + (j - n0) * T.s * nRec], nRec, A, E, 2);
-  return hj > 0.0 && hj < 0.95 * hBig;
-}
-
-// The smallest stability bound the dop853 steps of the record from step n0 on exceed, 0 when none does.  hStart is the
-// bound at the interval's start: steps far below it (the usual case) are not looked at again, as the bound moves with
-// the state only slowly; nor are all of them when the bound does not move (rks_stab_moves).
-static inline double rks_stab_violated(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op,
-                                       int cSub, const rk4s_rec &rec, size_t n0, size_t a0, int nRec,
-                                       std::vector<double> &A, rksRho &E, double hStart) {
-  double lim = 0.0, hBig = 0.0;
-  for (size_t j = n0; j < rec.nStep(); ++j) hBig = std::max(hBig, fabs(rec.h[j]));
-  if ((hStart > 0.0 && hBig < 0.2 * hStart) || !rks_stab_moves(T, ind, op, cSub, rec, n0, a0, nRec, A, E, hBig))
-    return lim;
-  for (size_t j = n0; j < rec.nStep(); ++j) {
-    const double hj = rks_stab_hmax(T, ind, op, cSub, rec.t0[j], &rec.a[a0 + (j - n0) * T.s * nRec], nRec, A, E, 3);
-    if (hj > 0.0 && fabs(rec.h[j]) > hj && (lim == 0.0 || hj < lim)) lim = hj;
-  }
-  return lim;
-}
-
 // The interval's steps from the kept record of the objective's own solve (the reversal then follows it), else from a
 // plain solve of the interval that writes them into a record of its own and is replayed the same way: one forward
-// route.  A dop853 solve whose steps leave the stability region is solved again with the steps capped.
-struct rksTake {
-  const rksTableau &T; rx_solving_options_ind *ind; rx_solving_options *op; t_dydt dydt; int *neq; int nAll, nRec;
-  double *yp; double xp, xout; rk4s_rec *rec;
-  const bool dop;
-  // yStart: the start state (a replayed radau step's df/dy)
-  std::vector<double> yStart, A; rksRho E; rksRhoScope carry;
-  const size_t n0, a0; const double trig;
-  rksTake(const rksTableau &T_, rx_solving_options_ind *i, rx_solving_options *o, t_dydt d, int *nq, int na, int nr,
-          double *y, double x0, double x1, rk4s_rec *r)
-    : T(T_), ind(i), op(o), dydt(d), neq(nq), nAll(na), nRec(nr), yp(y), xp(x0), xout(x1), rec(r),
-      dop(r != NULL && T_.keptRec == 1), yStart(y, y + na), carry(E, o->adjNbase, i, x0, x1),
-      n0(r != NULL ? r->nStep() : 0), a0(r != NULL ? r->a.size() : 0), trig(dop ? rks_stab_trig(T_) : 0.0) {}
-  bool once(double hmax, double *hl) {
-    return rks_plain_once(T, ind, op, dydt, neq, nAll, nRec, yp, xp, xout, rec, hmax, yStart.data(), hl);
-  }
-  void rewind() {
-    rec->t0.resize(n0); rec->h.resize(n0); rec->a.resize(a0);
-    std::copy(yStart.begin(), yStart.end(), yp);
-  }
-  // The solver's own estimate h rho(J) of its steps (dop853HlambMax, free) says whether the bound is looked at at all:
-  // none of the steps near it (a non-stiff model) and the solve stands as it is.  1: done, 0: failed, 2: bound needed.
-  int first() {
-    double hl = 0.0;
-    if (!once(0.0, &hl)) return 0;
-    carry.stiffNow = hl > trig;
-    if (!carry.stiffNow) return 1;
-    rewind();
-    return 2;
-  }
-  // The solve with the bound from df/dy (the next interval of the subject starts with it): a dop853 solve whose steps
-  // still leave the stability region is solved again with the steps capped
-  bool bounded() {
-    double hmax = dop ? rks_stab_hmax(T, ind, op, neq[1], xp, yStart.data(), nRec, A, E, 3) : 0.0, hl = 0.0;
-    const double hStart = hmax;
-    for (int tries = 0; tries < 5; ++tries) {
-      hl = 0.0;
-      if (!once(hmax, &hl)) return false;
-      carry.stiffNow = dop && hl > trig;
-      const double hLim = dop ? rks_stab_violated(T, ind, op, neq[1], *rec, n0, a0, nRec, A, E, hStart) : 0.0;
-      if (hLim == 0.0 || tries == 4) return true;
-      rewind();
-      hmax = 0.9 * hLim;
-    }
-    return false;
-  }
-};
+// route.
 static inline void rks_plain_take(const rksTableau &T, rx_solving_options_ind *ind, rx_solving_options *op, t_dydt dydt,
                                   int *neq, int nAll, int nRec, double *yp, double xp, double xout, rk4s_rec *rec) {
   if (rec != NULL && rk4sReplayCur != NULL &&
       rks_replay_take(*rk4sReplayCur, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec)) return;
-  rksTake tk(T, ind, op, dydt, neq, nAll, nRec, yp, xp, xout, rec);
-  const int st = tk.dop && !tk.carry.stiffPrev ? tk.first() : 2;
-  if (st == 1 || (st == 2 && tk.bounded())) return;
+  std::vector<double> yStart(yp, yp + nAll);   // (a plain solve has moved yp already)
+  if (rec != NULL) rxStepRecBegin(nRec, T.s);
+  bool ok = rks_plain_solve(T, ind, op, dydt, neq, nAll, yp, xp, xout) && ind->err == 0 && ind->rc[0] >= 0;
+  rxStepReplay rp; rp.R = rec != NULL ? rxStepScratchEnd(ok) : NULL;
+  if (ok && rec != NULL)
+    ok = rp.R != NULL && rks_replay_take(rp, T, ind, op, neq, nAll, nRec, yp, xp, xout, rec, yStart.data());
+  if (ok) return;
   if (ind->rc[0] == 0) ind->rc[0] = -2019;   // the plain solve or its replay failed
   rxSolverFail(ind);
 }
