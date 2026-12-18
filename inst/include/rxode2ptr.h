@@ -456,11 +456,19 @@ extern "C" {
   // states on the current solve: 1 yes, 0 no (a different linCmt() layout).  Slot 146
   typedef int (*rxPeerSolvable_t)(SEXP mv, int neq);
   extern rxPeerSolvable_t rxPeerSolvable;
-  // est's control of the kept forward records of liblsodaadj (slot 147): what = 0 size to sub subjects, 1 the adjoint
+  // est's control of the kept forward records of liblsodaadj (slot 149): what = 0 size to sub subjects, 1 the adjoint
   // layout of the solve (lay, NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub
   // may replay its record (lay non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes
   typedef int (*rxode2AdjKeepCtl_t)(int what, int sub, const int *lay);
   extern rxode2AdjKeepCtl_t rxode2AdjKeepCtl;
+  // keep every record's lhs row from the next solve on, so it can be read back
+  // without calling calc_lhs() again (on = 0 stops); returns the row width.  Slot 147
+  typedef int (*rxLhsStoreSet_t)(rx_solve *rx, int on);
+  extern rxLhsStoreSet_t rxLhsStoreSet;
+  // the stored rows of a subject (record j at j*nlhs), NULL unless its last
+  // solve stored all of them.  Slot 148
+  typedef const double *(*rxLhsStoreGet_t)(rx_solve *rx, int solveid, int *nlhs);
+  extern rxLhsStoreGet_t rxLhsStoreGet;
 
   typedef void (*mexpit_t)(double *x, double *p, int n);
   extern mexpit_t mexpit;
@@ -561,7 +569,11 @@ extern "C" {
       ind_solve_peer = (ind_solve_peer_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 144));
     if (Rf_length(p) > 145) rxode2LinCmtSolveErr = (rxode2LinCmtSolveErr_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 145));
     if (Rf_length(p) > 146) rxPeerSolvable = (rxPeerSolvable_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 146));
-    if (Rf_length(p) > 147) rxode2AdjKeepCtl = (rxode2AdjKeepCtl_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
+    if (Rf_length(p) > 149) rxode2AdjKeepCtl = (rxode2AdjKeepCtl_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
+    if (Rf_length(p) > 148) {
+      rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
+      rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
+    }
   }
 
   static inline SEXP iniRxodePtrs0(SEXP p) {
@@ -847,6 +859,8 @@ extern "C" {
   rxode2LinCmtSolveErr_t rxode2LinCmtSolveErr = NULL;   \
   rxPeerSolvable_t rxPeerSolvable = NULL;               \
   rxode2AdjKeepCtl_t rxode2AdjKeepCtl = NULL;           \
+  rxLhsStoreSet_t rxLhsStoreSet = NULL;                 \
+  rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
   }                                                     \

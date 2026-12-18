@@ -346,6 +346,9 @@ rxode2 <- # nolint
     }
     .udfEnvLocal(envir)
     .rxState$fullPrint <- fullPrint
+    # the flag is for the messages of this compile only
+    .rxSilentPrev <- .rxGetSilent()
+    on.exit(rxSetSilentErr(.rxSilentPrev), add = TRUE)
     rxSuppressMsg()
     rxParseSuppressMsg()
     # named where it is used, so a `rxModelName()` method sees the model
@@ -1065,6 +1068,8 @@ rxGetModel <- function(
       ## 3rd-order build keeps the dense grid (its event jumps need it)
       .sym <- isTRUE(getOption("rxode2.sensSymmetric", FALSE)) && is.null(calcSens3)
       if (!is.null(calcSens2)) {
+        ## a modeled-dose model keeps the second order its third order reads
+        assign("..sens3Next", !is.null(calcSens3), envir = .s)
         .rxSens(.s, calcSens, calcSens2, symmetric = .sym)
         .sens2 <- .s$..sens2
       }
@@ -1693,7 +1698,7 @@ rxMd5 <- function(
     if (is.null(.md5Rx)) {
       .tmp <- getLoadedDLLs()$rxode2
       class(.tmp) <- "list"
-      assignInMyNamespace(".md5Rx", digest::digest(.tmp$path, serialize = TRUE, file = TRUE, algo = "md5"))
+      assignInMyNamespace(".md5Rx", digest::digest(.tmp$path, file = TRUE, algo = "xxhash64"))
     }
     ## new rxode2 DLLs gives different digests.
     .ret <- c(.ret, .md5Rx)

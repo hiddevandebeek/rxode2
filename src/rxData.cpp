@@ -222,9 +222,9 @@ static bool rxAdjHasSlots(SEXP mv);
 static int rxAdjNoExpansion(int method, int nSens, int nBase, int *why);
 bool rxAdjSeedActive(void);   // a seed callback is registered (adjSeed.h, defined in rk4s.cpp)
 // the methods whose seeded engine reverses an expansion without output slots
-// (a seeded solve on every discrete method but the Adams-Bashforth and CVODES ones)
+// (a seeded solve on every discrete method but the Adams-Bashforth one)
 static inline bool rxAdjEngineSlotless(int method) {
-  return method >= 200 && method != 208 && method != 221 && rxAdjSeedActive();
+  return method >= 200 && method != 208 && rxAdjSeedActive();
 }
 // .rxAdjointSeeded(allBase = TRUE): a plain model (its sensitivity states included) solved by liblsodaadj with every
 // state a recorded base state, the layout a caller of rxode2AdjLayoutSwap gives from C
@@ -2128,6 +2128,7 @@ extern "C" int rxModelTimeDep = 1;
 // the model can push events (flags["evid_"]: evid_(), bolus(), infuse(), ...);
 // 1 until a solve sets it, so updateSolve() keeps its push state then
 extern "C" int rxModelEvidPush = 1;
+extern "C" void rxLhsStoreReset(void);
 extern "C" int rxGpuSolveClaim(const char *key);
 extern "C" int rxGpuSolveSlots(void);
 extern "C" void rxGpuSolveOneThread(void);
@@ -4902,6 +4903,26 @@ static inline double rxHmaxMean(double mean, double ss, double n, double hmaxSd)
   return mean + hmaxSd*sqrt(ss/(n-1));
 }
 
+// A computed hmax (hmax=NA or NULL) comes from the observation spacing, which
+// can be far smaller than the longest stretch a solve covers in one call (a
+// record gap or a steady-state interval); keep the cap from spending more than
+// half of maxsteps there (#2494)
+static inline double rxHmaxFloor(double hmax, double maxSeg, int mxstep) {
+  if (hmax > 0.0 && mxstep > 0 && maxSeg > 0.0) {
+    double lo = 2.0*maxSeg/mxstep;
+    if (hmax < lo) return lo;
+  }
+  return hmax;
+}
+
+// The longest stretch one solve call covers: the gap from the record before,
+// or a dose's interval (its steady-state cycles)
+static inline void rxHmaxSeg(double *seg, bool hasPrev, double tPrev, double t,
+                             bool dose, double ii) {
+  if (hasPrev && t - tPrev > *seg) *seg = t - tPrev;
+  if (dose && R_FINITE(ii) && ii > *seg) *seg = ii;
+}
+
 // Loads *dst from the event table's `attr` attribute, 1-based (record,
 // linked) row pairs, stored as the offset from the record to its linked row
 static inline void rxSolve_loadRowLink(SEXP ev1, int nr, const char *attr,
@@ -4940,7 +4961,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
   rx_solving_options_ind* ind;
   double tmp, hmax1 = 0.0, hmax1m = 0.0, hmax1mo, hmax1s=0.0,
     hmax1n=0.0, hmax2 = 0.0, hmax2m = 0.0, hmax2mo, hmax2s=0.0,
-    hmax2n=0.0, tlast;
+    hmax2n=0.0, tlast, seg1 = 0.0, seg2 = 0.0;
   int i, j;
   unsigned int nsub = 0;
   unsigned int nobs = 0, ndoses = 0;
@@ -5393,6 +5414,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
         } else if (hmax0 == 0.0) {
           curHmax = groupHmax1;
         }
+        if (doMean || hmax0 == 0.0) curHmax = rxHmaxFloor(curHmax, seg1, op->mxstep);
         if (groupNAll > rx->maxAllTimes) rx->maxAllTimes = groupNAll;
         for (int gid = 0; gid < curIds.size(); ++gid) {
           ind = &(rx->subjects[nsub]);
@@ -5452,10 +5474,14 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
           groupHmax1s = 0.0;
           groupHmax1n = 0.0;
           groupHmax1 = 0.0;
+          seg1 = 0.0;
           tlast = NA_REAL;
         }
         _globals.gii[i] = datIi[i];
         _globals.gamt[i] = amt[i];
+        rxHmaxSeg(&seg1, i != lasti, i != lasti ? time0[i-1] : 0.0, time0[i],
+                  isDose(_globals.gevid[i]), datIi[i]);
+        if (seg1 > seg2) seg2 = seg1;
         if (isDose(_globals.gevid[i])){
           _globals.gidose[j] = i-lasti;
           ndoses++;
@@ -5509,7 +5535,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
       rx->nevid9 = nevid9;
       rx->nknot = nknot;
       if (doMean || hmax0 == 0.0){
-        op->hmax2 = hmax2;
+        op->hmax2 = rxHmaxFloor(hmax2, seg2, op->mxstep);
       } else {
         op->hmax2 = hmax0;
       }
@@ -5546,6 +5572,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
             } else {
               ind->HMAX = hmax0;
             }
+            if (doMean || hmax0 == 0.0) ind->HMAX = rxHmaxFloor(ind->HMAX, seg1, op->mxstep);
             ind = &(rx->subjects[nsub]);
             setupRxInd(ind, 1);
           }
@@ -5570,6 +5597,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
           hmax1s=0.0;
           hmax1n=0.0;
           hmax1 = 0.0;
+          seg1 = 0.0;
           lastId=id[i];
           j=i;
           ind->ndoses=0;
@@ -5581,6 +5609,9 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
         // Create index
         _globals.gii[i] = datIi[i];
         _globals.gamt[i] = amt[i];
+        rxHmaxSeg(&seg1, i != lasti, i != lasti ? time0[i-1] : 0.0, time0[i],
+                  isDose(_globals.gevid[i]), datIi[i]);
+        if (seg1 > seg2) seg2 = seg1;
 
         if (isDose(_globals.gevid[i])){
           _globals.gidose[j] = i-lasti;
@@ -5646,7 +5677,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
         curcovi += ind->n_all_times;
       }
       if (doMean || hmax0 == 0.0){
-        op->hmax2 = hmax2;
+        op->hmax2 = rxHmaxFloor(hmax2, seg2, op->mxstep);
       } else {
         op->hmax2 = hmax0;
       }
@@ -5660,6 +5691,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
       } else {
         ind->HMAX = hmax0;
       }
+      if (doMean || hmax0 == 0.0) ind->HMAX = rxHmaxFloor(ind->HMAX, seg1, op->mxstep);
     }
   }
   if (!rxSplineCovSetup(rx, rx->nsub)) {
@@ -8101,6 +8133,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
     op->useDense = (int)asBool(rxControl[Rxc_dense], "dense");
     op->hasDelay = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_hasDelay];
     rxModelEvidPush = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_evid_] != 0;
+    rxLhsStoreReset(); // a caller turns the lhs store on per solve
     rxModelTimeDep = (Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_timeDep) ?
       INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_timeDep] : 1;
     // crossTime()/crossValue() call sites (none in models parsed before them)
@@ -10687,7 +10720,7 @@ static int rxAdjNoExpansion(int method, int nSens, int nBase, int *why) {
 // (.rxAdjointSeeded()) reads it; np from the F_p block, or -1 (refused) for the
 // adjoints with no seeded sweep
 static int rxAdjSlotlessNp(int method, CharacterVector &lhs, int *why) {
-  if (method == 208 || method == 221) {
+  if (method == 208) {
     if (why) *why = 3;
     return -1;
   }

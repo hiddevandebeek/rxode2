@@ -97,8 +97,11 @@ static inline double Rx_pow_(double a, double b, rx_solve *rx) {
   if (rx->useStdPow) {
     return pow(a0, b);
   } else if (b != 0.0 && b >= -16.0 && b <= 16.0 && b == (double)(int)b) {
-    // an integer exponent (the generated code writes x^-2 as Rx_pow(x, -2)): repeated multiplication, not libm's pow
-    return Rx_pow_di_inl(a0, (int)b);
+    // an integer exponent (the generated code writes x^-2 as Rx_pow(x, -2)): repeated multiplication, not libm's pow;
+    // a 0 or non-finite result (an overflowed intermediate) goes to R_pow
+    double r = Rx_pow_di_inl(a0, (int)b);
+    if (r != 0.0 && R_FINITE(r)) return r;
+    return R_pow(a0, b);
   } else {
     return R_pow(a0, b);
   }
