@@ -625,6 +625,10 @@
 
 ## Bug fixes
 
+- Fix: a product such as `exp(ETA[2])*THETA[2]` substituted into the derivative of an unknown function (a `linCmtB()`
+  read) was printed without parentheses (`L/exp(ETA[2])*THETA[2]` instead of `L/(exp(ETA[2])*THETA[2])`), so
+  second derivatives of a `linCmt()` model with a slot written `theta * exp(eta)` were wrong.
+
 - The adjoint methods `abs` and `cvodesadj` gave a wrong sensitivity to the parameters of a modeled `alag()`: `abs` for a
   bolus when the model is nonlinear in the dosed compartment, and both for a lagged replace (`evid = 5`) or multiply
   (`evid = 6`) record.  They now use the exact jump, as the one-step methods do.
