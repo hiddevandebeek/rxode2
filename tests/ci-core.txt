@@ -83,3 +83,16 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-lag-covariate
+adjoint-lag-events-abs
+adjoint-lag-events
+adjoint-lagged-modeled-infusion
+adjoint-lag-nonlinear
+adjoint-lag-nonlinear-tangents
+adjoint-pairs-discrete
+adjoint-pairs-events
+adjoint-pairs-laplace
+sens-prune-dose-layout
+sens-prune-dose
+sens-prune-events
+sens-prune
