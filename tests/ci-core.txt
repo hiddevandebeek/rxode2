@@ -83,3 +83,5 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+dop853-stage-updates
+pow-di-const
