@@ -1602,6 +1602,11 @@
   lag itself is read, for each infusion stop of the cycle and for the starts,
   stops and boluses pushed after the record; it was read at the stop record or
   the pushed time and was off by several percent (#2476).
+- The one-step adjoints (`rk4s`, `dop853s`, `ros4s`, `radauiia5s`, the
+  composites and the other one-step methods) likewise drop a lagged bolus,
+  replace or multiply record that a reset or `ss = 1` dose cancels before (or
+  at) its landing time; its lag and `f()` terms moved the sensitivities after
+  the reset (#2222).
 - With `alag()` exactly 0, the lag sensitivity column of a dose whose `f()` reads
   a linearly interpolated covariate now carries the covariate's time slope, as
   the one-sided (right) derivative at that kink, for a bolus, an infusion with a
