@@ -83,3 +83,11 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-dose-onestep
+adjoint-one-step-blocks
+adjoint-one-step-seeds
+adjoint-ss2-modeled-rate
+adjoint-ss2-regimens
+adjoint-ss-covariate
+adjoint-ss-long-infusion
+adjoint-ss-overlap
