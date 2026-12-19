@@ -1146,6 +1146,7 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
   SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjSet"));
   SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtAdjGrad"));
+  SET_STRING_ELT(retN, 151, Rf_mkChar("rxReserved151"));   // held for rxode2AdjKeepCtl (open PR)
   SET_STRING_ELT(retN, 152, Rf_mkChar("rxLhsStoreGetFn"));
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
