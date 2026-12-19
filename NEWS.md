@@ -1627,6 +1627,10 @@
   the reset (#2222).
 - The second-order (lag, lag) forward event sensitivities after such a lagged classic ss = 2 record now include
   the time partial of a right-hand side that reads `t` or a time-varying covariate; that pair was off (#2445).
+- `eventSens = "jump"` with `calcSens2` again supports `delay()` in the right-hand
+  side at a dose with a modeled `alag()`: the moving-lag row takes the time
+  partial, with its delayed-state term, by a central difference in time instead
+  of refusing the model (#1922).
 - With `alag()` exactly 0, the lag sensitivity column of a dose whose `f()` reads
   a linearly interpolated covariate now carries the covariate's time slope, as
   the one-sided (right) derivative at that kink, for a bolus, an infusion with a
