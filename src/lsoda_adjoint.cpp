@@ -1136,8 +1136,20 @@ struct lsAdjX {
   void initFlatten(const std::vector<std::vector<En> > &cpB, const std::vector<std::vector<En> > &dpB) {
     rxMemAssign(adjointSweep, cOff, (size_t)nBk * nBk + 1, 0); rxMemAssign(adjointSweep, dOff, nBk + 1, 0);
     cp.clear(); dp.clear();
-    for (size_t q = 0; q < cpB.size(); ++q) { cp.insert(cp.end(), cpB[q].begin(), cpB[q].end()); cOff[q + 1] = (int)cp.size(); }
-    for (int b = 0; b < nBk; ++b) { dp.insert(dp.end(), dpB[b].begin(), dpB[b].end()); dOff[b + 1] = (int)dp.size(); }
+    // each range is ordered by its column / parameter j (stable: the terms into one j keep their order, so the sums are
+    // unchanged), so the scatter loops add a run of equal j in a register (scatterRuns)
+    auto byJ = [](const En &a, const En &b) { return a.j < b.j; };
+    for (size_t q = 0; q < cpB.size(); ++q) { const size_t o = cp.size(); cp.insert(cp.end(), cpB[q].begin(), cpB[q].end()); std::stable_sort(cp.begin() + o, cp.end(), byJ); cOff[q + 1] = (int)cp.size(); }
+    for (int b = 0; b < nBk; ++b) { const size_t o = dp.size(); dp.insert(dp.end(), dpB[b].begin(), dpB[b].end()); std::stable_sort(dp.begin() + o, dp.end(), byJ); dOff[b + 1] = (int)dp.size(); }
+    std::stable_sort(fp.begin(), fp.end(), byJ);
+  }
+  // out[j] += sc * Jv[k] * v[i] over entries ordered by j: a run of equal j is summed in a register and stored once
+  static inline void scatterRuns(const En *e, const En *e1, double *out, const double *Jv, const double *v, double sc) {
+    while (e < e1) {
+      const int j = e->j; double acc = out[j];
+      do { acc += sc * Jv[e->k] * v[e->i]; ++e; } while (e < e1 && e->j == j);
+      out[j] = acc;
+    }
   }
   bool init(const lsAdjSp &sp, const rk4sAdjSt &A) {
     on = false; nB = sp.nB; np = sp.np;
@@ -3103,14 +3115,14 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       auto quadX = [&](const XPlan &P, double sc, const double *V, const double *Jv, std::vector<std::vector<double> > &mq) {
         for (const XQ &q : P.qd) {
           double *mk = mq[q.k].data(); const double *v = V + (size_t)q.a * n;
-          for (const En *e = q.e0; e < q.e1; ++e) mk[e->j] += sc * Jv[e->k] * v[e->i];
+          lsAdjX::scatterRuns(q.e0, q.e1, mk, Jv, v, sc);
         }
       };
       // out = J^T V (f_x^T on every vector, and the forcing products)
       auto jtX = [&](const XPlan &P, const double *V, const double *Jv, double *out) {
         for (int c = 0; c < P.T; ++c) out[c] = 0.0;
         for (const En &e : xk.fx) { const double v = Jv[e.k]; for (int a = 0; a < P.m; ++a) out[(size_t)a * n + e.j] += v * V[(size_t)a * n + e.i]; }
-        for (const XL &l : P.lk) { double *ct = out + (size_t)l.t * n; const double *ws = V + (size_t)l.s * n; for (const En *e = l.e0; e < l.e1; ++e) ct[e->j] += Jv[e->k] * ws[e->i]; }
+        for (const XL &l : P.lk) { double *ct = out + (size_t)l.t * n; const double *ws = V + (size_t)l.s * n; lsAdjX::scatterRuns(l.e0, l.e1, ct, Jv, ws, 1.0); }
         if (P.maskOn) for (int c = 0; c < P.T; ++c) out[c] *= P.mask[c];
       };
       // W = the solve of every vector against Mi with the forcing of the vectors solved before it:
@@ -3128,7 +3140,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           for (int x = P.mzOff[L]; x < P.mzOff[L + 1]; ++x) w[P.mz[x]] = 0.0;
           for (int q = P.lkOff[L]; q < P.lkOff[L + 1]; ++q) {
             const XL &l = P.lk[q]; double *gt = gf + (size_t)l.t * n; const double *ws = w + (size_t)l.s * n;
-            for (const En *e = l.e0; e < l.e1; ++e) gt[e->j] += Jv[e->k] * ws[e->i];
+            lsAdjX::scatterRuns(l.e0, l.e1, gt, Jv, ws, 1.0);
           }
         }
       };
