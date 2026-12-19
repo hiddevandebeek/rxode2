@@ -83,3 +83,17 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-pairs-events
+cache-directory-option
+compile-async-interop
+compile-async
+cov-read-set
+event-shape-scope
+ind-solve-ss-dydt
+mixed-lincmt-jac
+parallel-solver-errors
+sens-prune-dose
+sens-tangent
+solve-long-span
+solve-warn-id
+solve-warn
