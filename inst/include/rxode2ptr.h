@@ -562,6 +562,15 @@ extern "C" {
     }
   }
 
+  // the lhs store slots, 147-148 and 152
+  static inline void iniRxodePtrsLhsStore(SEXP p) {
+    if (Rf_length(p) > 148) {
+      rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
+      rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
+    }
+    if (Rf_length(p) > 152) rxLhsStoreGetFn = (rxLhsStoreGetFn_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 152));
+  }
+
   // the adjoint slots, 126 and up (called by iniRxodePtrs0() when the table has them)
   static inline void iniRxodePtrsAdj(SEXP p) {
     rxode2AdjVjpSetModel = (rxode2AdjVjpSetModel_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 126));
@@ -584,11 +593,7 @@ extern "C" {
       ind_solve_peer = (ind_solve_peer_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 144));
     if (Rf_length(p) > 145) rxode2LinCmtSolveErr = (rxode2LinCmtSolveErr_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 145));
     if (Rf_length(p) > 146) rxPeerSolvable = (rxPeerSolvable_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 146));
-    if (Rf_length(p) > 148) {
-      rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
-      rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
-      if (Rf_length(p) > 152) rxLhsStoreGetFn = (rxLhsStoreGetFn_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 152));
-    }
+    iniRxodePtrsLhsStore(p);
     iniRxodePtrsLcAdj(p);
   }
 

@@ -7289,6 +7289,15 @@ static inline void rxLhsStoreDrop(unsigned int cid) {
   if (_rxLhsStoreFn != NULL && (size_t)cid < _rxLhsStore.size()) _rxLhsStore[cid].n = -1;
 }
 
+// the output function that is writing ind->lhs on this thread and its row width
+static inline void rxLhsStoreWriter(t_calc_lhs *fn, int *w) {
+  *fn = calc_lhs_global;
+  *w = _rxLhsStoreNlhs;
+  if (rxCalcLhsSwap == NULL) return;
+  *fn = rxCalcLhsSwap;
+  *w = rxPeerNlhsTls;
+}
+
 static inline void rxLhsStoreRow(rx_solving_options_ind *ind, int solveid, int i) {
   if (solveid < 0 || (size_t)solveid >= _rxLhsStore.size()) return;
   rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
@@ -7296,8 +7305,9 @@ static inline void rxLhsStoreRow(rx_solving_options_ind *ind, int solveid, int i
   // The rows are tagged with it instead of being refused under a peer swap: a read asks for its
   // function and gets NULL for any other, so a swapped-in solve neither poisons nor feeds a
   // different model's read.
-  t_calc_lhs fn = rxCalcLhsSwap != NULL ? rxCalcLhsSwap : calc_lhs_global;
-  int w = rxCalcLhsSwap != NULL && rxPeerNlhsTls > 0 ? rxPeerNlhsTls : _rxLhsStoreNlhs;
+  t_calc_lhs fn;
+  int w;
+  rxLhsStoreWriter(&fn, &w);
   if (i == 0) {
     s.n = 0;           // the first record starts the subject's rows over, whichever function wrote them
     s.gen = _rxLhsStoreGen;
@@ -11915,7 +11925,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
     rxPeerSplit = peer->splitBolus;
     rxPeerSplitN = peer->splitBolus != NULL && peer->splitBolusN > 0 ? peer->splitBolusN : 0;
     rxCalcLhsSwap = (peer->calc_lhs != NULL && peer->calc_lhs != calc_lhs_global) ? peer->calc_lhs : NULL;
-    rxPeerNlhsTls = rxCalcLhsSwap != NULL ? peer->nlhs : 0;
+    rxPeerNlhsTls = peer->nlhs;
     if (rxCalcLhsSwap != NULL && rx->op != NULL && peer->nlhs > rx->op->nlhs) {
       double *w = rxPeerLhsBuf(peer->nlhs);
       if (w != NULL) { ind->lhs = w; rxPeerLhsTls = w; lhsSwapped = true; } else noRow = true;
