@@ -83,3 +83,11 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-share
+mtime-sens
+sens-prune-dose-layout
+sens-prune-dose
+sens-prune-events
+sens-prune
+se-share
+time-switch-sens
