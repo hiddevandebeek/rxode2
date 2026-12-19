@@ -83,3 +83,10 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+compile-async
+cov-read-set
+lhs-lag
+lhs-lag-symengine
+mixed-lincmt-jac
+sens-lag-redefined
+symengine-ddt-reassign
