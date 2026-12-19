@@ -1067,6 +1067,8 @@ static std::atomic<int> rxDydtSwapN(0);
 // is not the installed one.  rxPeerFnsTls is read by iniSubject() (par_solve.h) for the subject's ind->fns.
 // thread_local, like the dydt switch: another thread's solve of another model is not touched.
 static thread_local t_calc_lhs rxCalcLhsSwap = NULL;
+// the row width of the peer model being solved on this thread (ind_solve_impl()), 0 when it is the installed one
+static thread_local int rxPeerNlhsTls = 0;
 thread_local rx_fn_pointers *rxPeerFnsTls = NULL;
 // the lhs row of a peer wider than the pool's, read by _setIndPointersByThread() (rxData.cpp)
 thread_local double *rxPeerLhsTls = NULL;
@@ -1089,6 +1091,7 @@ static void rxDydtSwapReset(void) {
   rxLsodaLayTls = NULL;
   rxRos4LayTls = NULL;
   rxCalcLhsSwap = NULL;
+  rxPeerNlhsTls = 0;
   rxPeerFnsTls = NULL;
   rxPeerLhsTls = NULL;
   rxDydtFullHint = NULL;
@@ -7217,9 +7220,11 @@ typedef struct {
   std::vector<double> v;
   int n;              // leading records stored in order; -1 after a gap
   unsigned int gen;   // the par_solve() that stored them
+  t_calc_lhs fn;      // the output function that wrote the rows (a peer's own when one is swapped in)
+  int w;              // the row width of that function
 } rxLhsStoreInd;
 static std::vector<rxLhsStoreInd> _rxLhsStore;
-static t_calc_lhs _rxLhsStoreFn = NULL;
+static t_calc_lhs _rxLhsStoreFn = NULL;   // non-NULL while the store is on: the installed model's output function
 static rx_solve *_rxLhsStoreRx = NULL; // the solve the store belongs to
 static int _rxLhsStoreNlhs = 0;
 static unsigned int _rxLhsStoreGen = 1;
@@ -7244,6 +7249,8 @@ extern "C" int rxLhsStoreSet(rx_solve *rx, int on) {
   for (int k = 0; k < n; ++k) {
     _rxLhsStore[k].n = -1;
     _rxLhsStore[k].gen = 0;
+    _rxLhsStore[k].fn = NULL;
+    _rxLhsStore[k].w = 0;
   }
   _rxLhsStoreNlhs = rx->op->nlhs;
   _rxLhsStoreFn = calc_lhs_global;
@@ -7254,16 +7261,26 @@ extern "C" int rxLhsStoreSet(rx_solve *rx, int on) {
 // The row width while the store is on, 0 when off (its memory estimate)
 extern "C" int rxLhsStoreNlhs(void) { return _rxLhsStoreFn == NULL ? 0 : _rxLhsStoreNlhs; }
 
-// The stored rows of subject solveid (row j at j*nlhs), or NULL unless the
-// last par_solve() or ind_solve() of it stored all its records
-extern "C" const double *rxLhsStoreGet(rx_solve *rx, int solveid, int *nlhs) {
+// The stored rows of subject solveid written by the output function `fn` (NULL: the installed
+// model's), row j at j*(*nlhs) with *nlhs that function's own row width; NULL unless the last
+// par_solve() or ind_solve() of the subject stored all its records with that function.
+// A subject keeps the rows of its latest solve only: another model's solve of it (an
+// inner problem between the outer solve and the read-back) replaces them and the
+// outer function's read gets NULL, so a stale row is never served.
+extern "C" const double *rxLhsStoreGetFn(rx_solve *rx, int solveid, t_calc_lhs fn, int *nlhs) {
   if (nlhs != NULL) *nlhs = _rxLhsStoreNlhs;
   if (_rxLhsStoreFn == NULL || rx != _rxLhsStoreRx || solveid < 0 ||
       (size_t)solveid >= _rxLhsStore.size()) return NULL;
   rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
   rx_solving_options_ind *ind = &(rx->subjects[solveid]);
-  if (s.gen != _rxLhsStoreGen || s.n <= 0 || s.n != ind->n_all_times) return NULL;
+  if (fn == NULL) fn = calc_lhs_global;
+  if (s.gen != _rxLhsStoreGen || s.n <= 0 || s.n != ind->n_all_times || s.fn != fn) return NULL;
+  if (nlhs != NULL) *nlhs = s.w;
   return s.v.data();
+}
+
+extern "C" const double *rxLhsStoreGet(rx_solve *rx, int solveid, int *nlhs) {
+  return rxLhsStoreGetFn(rx, solveid, NULL, nlhs);
 }
 
 // A subject solved again on its own: its rows count only once it re-stores
@@ -7275,26 +7292,30 @@ static inline void rxLhsStoreDrop(unsigned int cid) {
 static inline void rxLhsStoreRow(rx_solving_options_ind *ind, int solveid, int i) {
   if (solveid < 0 || (size_t)solveid >= _rxLhsStore.size()) return;
   rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
-  if (rxCalcLhsSwap != NULL || calc_lhs_global != _rxLhsStoreFn) {
-    s.n = -1; // another model's solve: the stored rows are no longer its last
-    return;
-  }
+  // The function that wrote ind->lhs: a peer's (and its own row width) or the installed model's.
+  // The rows are tagged with it instead of being refused under a peer swap: a read asks for its
+  // function and gets NULL for any other, so a swapped-in solve neither poisons nor feeds a
+  // different model's read.
+  t_calc_lhs fn = rxCalcLhsSwap != NULL ? rxCalcLhsSwap : calc_lhs_global;
+  int w = rxCalcLhsSwap != NULL && rxPeerNlhsTls > 0 ? rxPeerNlhsTls : _rxLhsStoreNlhs;
   if (i == 0) {
-    s.n = 0;
+    s.n = 0;           // the first record starts the subject's rows over, whichever function wrote them
     s.gen = _rxLhsStoreGen;
+    s.fn = fn;
+    s.w = w;
   }
-  // a record skipped (or stored by another solve) leaves the subject unread
-  if (s.gen != _rxLhsStoreGen || s.n < 0 || i > s.n) {
+  // a record skipped (or stored by another solve or function) leaves the subject unread
+  if (s.gen != _rxLhsStoreGen || s.n < 0 || i > s.n || s.fn != fn || s.w != w) {
     s.n = -1;
     return;
   }
-  size_t w = (size_t)_rxLhsStoreNlhs;
-  size_t need = (size_t)(i + 1) * w;
+  size_t ww = (size_t)w;
+  size_t need = (size_t)(i + 1) * ww;
   if (s.v.size() < need) {
-    size_t want = (size_t)ind->n_all_times * w;
+    size_t want = (size_t)ind->n_all_times * ww;
     rxMemResize(lhsStore, s.v, want > need ? want : need);
   }
-  std::copy(ind->lhs, ind->lhs + w, s.v.begin() + (size_t)i * w);
+  std::copy(ind->lhs, ind->lhs + ww, s.v.begin() + (size_t)i * ww);
   if (i == s.n) s.n++;
 }
 
@@ -11874,6 +11895,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   rxLhsStoreDrop(cid);
   rx_fn_pointers *prevTab = rxPeerFnsTls;
   t_calc_lhs prevLhs = rxCalcLhsSwap;
+  const int prevNlhs = rxPeerNlhsTls;
   double *prevLhsRow = ind->lhs;
   double *prevLhsTls = rxPeerLhsTls;
   const int prevCmtOwn = ind->cmtOwn;
@@ -11893,6 +11915,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
     rxPeerSplit = peer->splitBolus;
     rxPeerSplitN = peer->splitBolus != NULL && peer->splitBolusN > 0 ? peer->splitBolusN : 0;
     rxCalcLhsSwap = (peer->calc_lhs != NULL && peer->calc_lhs != calc_lhs_global) ? peer->calc_lhs : NULL;
+    rxPeerNlhsTls = rxCalcLhsSwap != NULL ? peer->nlhs : 0;
     if (rxCalcLhsSwap != NULL && rx->op != NULL && peer->nlhs > rx->op->nlhs) {
       double *w = rxPeerLhsBuf(peer->nlhs);
       if (w != NULL) { ind->lhs = w; rxPeerLhsTls = w; lhsSwapped = true; } else noRow = true;
@@ -11903,6 +11926,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
     rxPeerSplitOn = false;
     rxPeerFnsTls = NULL;
     rxCalcLhsSwap = NULL;
+    rxPeerNlhsTls = 0;
     rxPeerLhsTls = NULL;
   }
   ind->fns = rxPeerFnsTls != NULL ? rxPeerFnsTls : &(rx->fns);
@@ -11915,6 +11939,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   }
   rxPeerFnsTls = prevTab;
   rxCalcLhsSwap = prevLhs;
+  rxPeerNlhsTls = prevNlhs;
   rxPeerLhsTls = prevLhsTls;
   // a row the solve set up itself (the current thread's slice) stays: the caller goes on with it
   if (lhsSwapped) ind->lhs = prevLhsRow;

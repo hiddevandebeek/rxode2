@@ -471,6 +471,11 @@ extern "C" {
   extern rxode2LinCmtAdjSet_t rxode2LinCmtAdjSet;
   typedef int (*rxode2LinCmtAdjGrad_t)(struct rx_solving_options_ind_s *ind, rxLcAdjReq *q);
   extern rxode2LinCmtAdjGrad_t rxode2LinCmtAdjGrad;
+  // the same for the rows written by the output function fn (NULL: the installed model's), *nlhs
+  // being that function's row width; the rows of a subject's latest solve only, so a read for fn
+  // gets NULL after another model's solve of the subject.  Slot 152
+  typedef const double *(*rxLhsStoreGetFn_t)(rx_solve *rx, int solveid, t_calc_lhs fn, int *nlhs);
+  extern rxLhsStoreGetFn_t rxLhsStoreGetFn;
 
   typedef void (*mexpit_t)(double *x, double *p, int n);
   extern mexpit_t mexpit;
@@ -582,6 +587,7 @@ extern "C" {
     if (Rf_length(p) > 148) {
       rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
       rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
+      if (Rf_length(p) > 152) rxLhsStoreGetFn = (rxLhsStoreGetFn_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 152));
     }
     iniRxodePtrsLcAdj(p);
   }
@@ -872,6 +878,7 @@ extern "C" {
   rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
   rxode2LinCmtAdjSet_t rxode2LinCmtAdjSet = NULL;       \
   rxode2LinCmtAdjGrad_t rxode2LinCmtAdjGrad = NULL;     \
+  rxLhsStoreGetFn_t rxLhsStoreGetFn = NULL;             \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
   }                                                     \

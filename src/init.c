@@ -337,6 +337,7 @@ void rxode2LinCmtAdjSet(rxLcAdjCb_t fn, void *ctx);
 int rxode2LinCmtAdjGrad(struct rx_solving_options_ind_s *ind, rxLcAdjReq *q);
 SEXP _rxTestLinCmtAdjArm(SEXP spec);
 SEXP _rxTestLinCmtAdjResult(void);
+const double *rxLhsStoreGetFn(rx_solve *rx, int solveid, t_calc_lhs fn, int *nlhs);
 SEXP _rxode2_rxAdjVjpPairXSetModel(SEXP, SEXP, SEXP);
 SEXP _rxode2_rxAdjVjpKernelSetR(SEXP, SEXP, SEXP);
 SEXP _rxode2_rxAdjSeedKFixedSet(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -815,12 +816,14 @@ SEXP _rxode2_rxode2Ptr(void) {
   SEXP rxLhsStoreGetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreGet, R_NilValue, R_NilValue));
   SEXP rxLcAdjSetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtAdjSet, R_NilValue, R_NilValue));
   SEXP rxLcAdjGradPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtAdjGrad, R_NilValue, R_NilValue));
+  SEXP rxLhsStoreGetFnPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreGetFn, R_NilValue, R_NilValue));
 
 // slot 145 (RXODE2_PEER_SOLVE_SLOT + 1) is rxode2LinCmtSolveErr
 // slot 146 (RXODE2_PEER_SOLVE_SLOT + 2) is rxPeerSolvable
 // slots 147-148 are rxLhsStoreSet / rxLhsStoreGet
 // slots 149-150 are rxode2LinCmtAdjSet / rxode2LinCmtAdjGrad
-#define nVec (RXODE2_PEER_SOLVE_SLOT + 7)
+// slot 151 belongs to rxode2AdjKeepCtl (open PR); slot 152 is rxLhsStoreGetFn
+#define nVec 153
   SEXP ret = rxP(Rf_allocVector(VECSXP, nVec));
   SET_VECTOR_ELT(ret, 0, rxode2rxRmvnSEXP);
   SET_VECTOR_ELT(ret, 1, rxode2rxParProgress);
@@ -975,6 +978,9 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_VECTOR_ELT(ret, 148, rxLhsStoreGetPtr);
   SET_VECTOR_ELT(ret, 149, rxLcAdjSetPtr);
   SET_VECTOR_ELT(ret, 150, rxLcAdjGradPtr);
+  // slot 151 belongs to another open branch (NULL address here, as 140-142 above)
+  SET_VECTOR_ELT(ret, 151, rxP(R_MakeExternalPtrFn((DL_FUNC)NULL, R_NilValue, R_NilValue)));
+  SET_VECTOR_ELT(ret, 152, rxLhsStoreGetFnPtr);
 
 
   SEXP retN = rxP(Rf_allocVector(STRSXP, nVec));
@@ -1140,6 +1146,7 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
   SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjSet"));
   SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtAdjGrad"));
+  SET_STRING_ELT(retN, 152, Rf_mkChar("rxLhsStoreGetFn"));
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
   // check that fails takes them all down at once and they cannot be patched
