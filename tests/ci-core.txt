@@ -83,3 +83,8 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-covariate-step-end
+covariate-step-end
+cov-const-fast
+cov-read-set
+interp
