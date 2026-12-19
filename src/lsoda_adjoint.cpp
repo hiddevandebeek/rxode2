@@ -1066,13 +1066,15 @@ struct lsAdjX {
   std::vector<En> fx, fp, cp, dp;      // f_x; f_p; a block's rows on another block's states; a block's rows on parameters
   std::vector<int> cOff, dOff, ord, dk;   // cp of (row block rb, column block cb) at cOff[rb * nBk + cb]; dp of rb at dOff[rb]; the blocks, readers first; f_x's diagonal slots
   std::vector<double> M, Mi;
+  std::vector<int> sFxK; std::vector<char> sHas, sDone; std::vector<std::vector<En> > sCpB, sDpB;   // init's scratch
   std::vector<char> evl;   // [rb * nBk + cb]: an event's state map makes block rb's vector feed block cb's (empty: none does)
   bool rd(int rb, int cb) const { return cOff[(size_t)rb * nBk + cb + 1] > cOff[(size_t)rb * nBk + cb]; }
   bool feeds(int rb, int cb) const { return rb != cb && (rd(rb, cb) || (!evl.empty() && evl[(size_t)rb * nBk + cb])); }
   // the blocks, readers first: a block's vector is forced by the vectors of the blocks that read it
   bool order() {
     ord.clear();
-    std::vector<char> done(nBk, 0);
+    rxMemAssign(adjointSweep, sDone, nBk, 0);
+    std::vector<char> &done = sDone;
     for (int it = 0; it < nBk; ++it) {
       int pick = -1;
       for (int b = nBk - 1; b >= 0 && pick < 0; --b) {
@@ -1146,11 +1148,13 @@ struct lsAdjX {
     if (nDecl > 0 && (A.pairNBase != nB || A.xBlk.size() != (size_t)nDecl * nB)) return false;
     nBk = nDecl + 1;
     if (!initBlocks(A, nDecl)) return false;
-    std::vector<int> fxK((size_t)n * n, -1);
-    std::vector<char> has((size_t)nBk * n * n, 0);
-    std::vector<std::vector<En> > cpB((size_t)nBk * nBk), dpB(nBk);
-    if (!initSplit(sp, fxK, has, cpB, dpB) || !initCheck(fxK, has)) return false;
-    initFlatten(cpB, dpB);
+    rxMemAssign(adjointSweep, sFxK, (size_t)n * n, -1);   // scratch kept across the thread's subjects
+    rxMemAssign(adjointSweep, sHas, (size_t)nBk * n * n, 0);
+    sCpB.resize((size_t)nBk * nBk); sDpB.resize(nBk);
+    for (std::vector<En> &v : sCpB) v.clear();
+    for (std::vector<En> &v : sDpB) v.clear();
+    if (!initSplit(sp, sFxK, sHas, sCpB, sDpB) || !initCheck(sFxK, sHas)) return false;
+    initFlatten(sCpB, sDpB);
     evl.clear();
     if (!order()) return false;
     rxMemAssign(adjointSweep, M, (size_t)n * n, 0.0); rxMemAssign(adjointSweep, Mi, (size_t)n * n, 0.0);
@@ -1517,9 +1521,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     for (int i = 0; i < nBase; ++i) if (fabs(x[i] - y[i]) > 1e-6 * (1.0 + fabs(y[i]))) return;
     for (size_t k = 0; k < evs.size(); ++k) if (evs[k].type != 0) evs[k].pre = pre[k];
   };
+  std::vector<double> lsEvY;   // lsEventsAt's state copy, one buffer for every call of the sweep
   auto lsEventsAt = [&](double t, int upTo, const double *y, const double *preState) {
     std::vector<lsAdjEv> evs;
-    std::vector<double> _y(eff, 0.0);
+    rxMemAssign(adjointSweep, lsEvY, eff, 0.0);
+    std::vector<double> &_y = lsEvY;
     for (int c = 0; c < nBase; ++c) _y[c] = y[c];
     for (int i = 0; i < upTo; ++i) {
       int ev = getEvid(ind, ind->ix[i]);
@@ -1980,7 +1986,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     return out.data();
   };
   lsAdjPr pr; pr.init(sp, nBase);
-  lsAdjX xk;   // the sweep on adjoints of the model states alone: every solve (seeded sets, or the per-observation unit seeds)
+  RX_TLS_OBJ(static, lsAdjX, lsAdjXTls);   // one per thread: the vectors keep their capacity from subject to subject (init resets every field)
+  lsAdjX &xk = lsAdjXTls;   // the sweep on adjoints of the model states alone: every solve (seeded sets, or the per-observation unit seeds)
   if (!sp.on)   // an expansion with a dense Jacobian lhs: the sweep reads it through the companion's tables
     sp.initDense(ind, cSub, nBase, np, [&](double t, const double *y, double *o) {
       const double *fxo, *fpo;
