@@ -83,3 +83,6 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-keep-ctl
+adjoint-liblsoda-off-records
+step-record-failed-solve
