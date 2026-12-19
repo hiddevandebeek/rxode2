@@ -83,3 +83,12 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-companion-block
+adjoint-companion-rows
+adjoint-companions
+adjoint-hoist
+subj-const-battery
+subj-const-classify
+subj-const-owner
+subj-const
+subj-const-storage
