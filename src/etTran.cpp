@@ -1658,6 +1658,34 @@ static inline int etTransPromotedDoseRow(int idxIn, int cur) {
 // (rxAddlCovDose).  A row splitInfusion() copies into several compartments has
 // a record in each; given `cmt`, a record links to the one in its own
 // compartment (#2619), else to the row's first record.
+// whether output record q is the row's own record that can carry its covariates
+static bool etTransIsRowRecord(int q, const std::vector<int>& idxInput,
+                               const std::vector<char>& recImplied,
+                               bool hasImplied,
+                               const std::vector<int>& evid) {
+  // not the time knot (evid 8) carrying its covariates, which can sort before
+  // it with tieOrder = "data" (#2619)
+  return idxInput[q] >= 0 && !(hasImplied && recImplied[q]) && evid[q] != 8;
+}
+
+// the earlier record of link input row p in compartment cmtR (when hasCmt),
+// else of the row's first record; -1 when there is none
+static int etTransLinkTarget(int r, int p, int cmtR, bool hasCmt,
+                             const std::unordered_map<int, int>& inputRow,
+                             const std::map<std::pair<int, int>, int>&
+                               inputRowCmt) {
+  int to = -1;
+  if (hasCmt) {
+    auto ic = inputRowCmt.find(std::make_pair(p, cmtR));
+    if (ic != inputRowCmt.end() && ic->second < r) to = ic->second;
+  }
+  if (to == -1) {
+    auto it = inputRow.find(p);
+    if (it != inputRow.end()) to = it->second;
+  }
+  return to;
+}
+
 static IntegerVector etTransRowLinkAttr(const std::vector<int>& link,
                                         const std::vector<int>& idxInput,
                                         const std::vector<char>& recImplied,
@@ -1677,9 +1705,9 @@ static IntegerVector etTransRowLinkAttr(const std::vector<int>& link,
   std::map<std::pair<int, int>, int> inputRowCmt;
   for (int r = 0; r < (int)outPre.size(); ++r) {
     int q = outPre[r];
-    // the row's own record, not the time knot (evid 8) carrying its covariates,
-    // which can sort before it with tieOrder = "data" (#2619)
-    if (idxInput[q] < 0 || (hasImplied && recImplied[q]) || evid[q] == 8) continue;
+    if (!etTransIsRowRecord(q, idxInput, recImplied, hasImplied, evid)) {
+      continue;
+    }
     inputRow.emplace(idxInput[q], r);
     if (hasCmt) inputRowCmt.emplace(std::make_pair(idxInput[q], cmt[q]), r);
   }
@@ -1687,15 +1715,8 @@ static IntegerVector etTransRowLinkAttr(const std::vector<int>& link,
   for (int r = 0; r < (int)outPre.size(); ++r) {
     int p = link[outPre[r]];
     if (p < 0) continue;
-    int to = -1;
-    if (hasCmt) {
-      auto ic = inputRowCmt.find(std::make_pair(p, cmt[outPre[r]]));
-      if (ic != inputRowCmt.end() && ic->second < r) to = ic->second;
-    }
-    if (to == -1) {
-      auto it = inputRow.find(p);
-      if (it != inputRow.end()) to = it->second;
-    }
+    int to = etTransLinkTarget(r, p, hasCmt ? cmt[outPre[r]] : 0, hasCmt,
+                               inputRow, inputRowCmt);
     if (to == -1 || to >= r) continue;
     ret.push_back(r + 1);
     ret.push_back(to + 1);
