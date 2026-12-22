@@ -180,20 +180,20 @@ struct rk4sTanEng : rk4sTan {
     for (int j = 0; j < nBase; ++j) if (x[j] != 0.0) fn(j, x[j]);
     for (int j = 0; j < np; ++j) if (p[j] != 0.0) fn(nBase + j, p[j]);
   }
-  const double *tab(int i, double, double t) {
+  const double *tab(int i, int hist, double, double t) {
     const int r = rec[std::max(i, 0)].last;
     if (i < 0) t = ind->timeThread[ind->ix[0]];
     rxMemAssign(adjointSweep, A, eff, 0.0); std::copy(getSolve(r), getSolve(r) + nBase, A.begin());
-    at(i, rec[r].post, [&] { calc_lhs(cSub, t, A.data(), ind->lhs); });
+    at(i, hist < 0 ? rec[r].post : rec[hist].pre, [&] { calc_lhs(cSub, t, A.data(), ind->lhs); });
     return ind->lhs;
   }
   // a block of the table of record i, kept: at its landing time, or as alag() is read
-  const double *block(int i, std::vector<double> &b, int off, double t) {
+  const double *block(int i, std::vector<double> &b, int off, int hist, double t) {
     if (off < 0) return NULL;
-    if (b.empty()) { const double *l = tab(i, t, t) + off; b.assign(l, l + (size_t)nBase * np); }
+    if (b.empty()) { const double *l = tab(i, hist, t, t) + off; b.assign(l, l + (size_t)nBase * np); }
     return b.data();
   }
-  const double *F(int i) { return block(i, rec[i].F, op->adjDfOff, jl.R[i].t); }
-  const double *L(int i) { return block(i, rec[i].L, op->adjDlagOff, NA_REAL); }
+  const double *F(int i) { return block(i, rec[i].F, op->adjDfOff, -1, jl.R[i].t); }
+  const double *L(int i) { return block(i, rec[i].L, op->adjDlagOff, rxAdjRecList::lagRec(ind, i), NA_REAL); }
 };
 #endif
