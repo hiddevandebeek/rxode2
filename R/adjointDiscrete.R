@@ -2040,11 +2040,15 @@
 #'   `ssInfusionThreads` (the sensitivities of a steady-state infusion with an eta
 #'   in its rate or duration do not depend on the number of threads), `cmtOff`
 #'   (compartment-off / on and EVID 7 records have first-order and pair rows),
+#'   `sweepSsPruned` (the steady-state pair rows of a layout with tangents that
+#'   have no dynamics, a bolus whose `f()` reads a direction among them),
 #'   `lagSsClassic` (an `ss = 1` / `ss = 2` dose in classic EVID form into a
 #'   compartment with a modeled `alag()`: the whole record lands at its lagged
 #'   time and has its lag term; `liblsodaadj` and the one-step methods),
 #'   `lagSsInf` (a steady-state constant infusion, `amt = 0, rate = R, ss = 1`,
-#'   moved by a modeled `alag()` has its lag term; both engines)
+#'   moved by a modeled `alag()` has its lag term; both engines),
+#'   `sweepLagPairs` (the pair rows of a moving lag time, duration or bioavailability need
+#'   only a direction the solve carries: a tangent a pruned layout drops is zero)
 #' @noRd
 .rxAdjointDoseFixes <- function() {
   c(
@@ -2054,6 +2058,7 @@
     rateDurSs = TRUE,
     etaRateDur = TRUE,
     etaDoseSs = TRUE,
+    sweepSsPruned = TRUE,
     etaLagInf = TRUE,
     etaRateDurSs = TRUE,
     etaFixedRateF = TRUE,
@@ -2067,7 +2072,8 @@
     ssInfusionThreads = TRUE,
     cmtOff = TRUE,
     lagSsClassic = TRUE,
-    lagSsInf = TRUE
+    lagSsInf = TRUE,
+    sweepLagPairs = TRUE
   )
 }
 
