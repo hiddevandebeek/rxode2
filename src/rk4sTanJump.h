@@ -61,33 +61,42 @@ struct rk4sTanEng : rk4sTan {
     rk4s_dose d; d.step = step; d.cmt = -1; d.amt = 0.0; d.type = 13; d.src = i; d.n0 = n0;
     doses.push_back(d);
   }
-  // the end of the solve: the list, and out of the engine's own records what it takes.  Returns why it cannot be served
-  const char *finish(rk4s_rec &R, const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
-                     std::vector<rk4s_infus> &infus) {
-    // a compartment that is off holds its tangents too: the steps' Jacobian rows of both are zero
+  // a compartment that is off holds its tangents too: the steps' Jacobian rows of both are zero
+  void offTangents(rk4s_rec &R) const {
     for (size_t k = 0; R.cxOff && jl.L.on() && k < R.cxStep.size(); ++k)
       for (int s = jl.L.ns; s < jl.L.T(jl.L.nA, 0); ++s) R.cxOn[k * nBase + s] = R.cxOn[k * nBase + jl.L.of(s)];
-    if (!on) return NULL;
-    const int n = ind->n_all_times;
-    rec.resize(n);
-    jl.build(eff, rxNewindFirst(ind) == 2);
-    if (!jl.winOk && left) return "a dose pushed by the model during the solve next to a cancelled infusion";
+  }
+  // takes what the list serves out of the engine's own records
+  void take(std::vector<rk4s_dose> &doses, std::vector<rk4s_infus> &infus) const {
     for (rk4s_dose &d : doses) {
       if (d.type != 13) continue;
       if (jl.takes(d.src)) for (rk4s_dose *q = &doses[d.n0]; q != &d; ++q) q->type = -1;
       else d.type = -1;
     }
     if (jl.winOk) infus.clear();
+  }
+  void setLast() {
+    const int n = (int)rec.size();
     auto when = [&](int i) { return ind->timeThread[ind->ix[i]]; };
     for (int i = n, l = n; i-- > 0;) {   // (l: the last one seen, of the records that act)
       if (rec[i].z.empty()) continue;
       rec[i].last = l < n && fabs(when(l) - when(i)) <= 1e-8 ? rec[l].last : i;
       l = i;
     }
+  }
+  // the end of the solve: makes the list.  Returns why the subject cannot be served (NULL: it can)
+  const char *finish(rk4s_rec &R, const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
+                     std::vector<rk4s_infus> &infus) {
+    offTangents(R);
+    if (!on) return NULL;
+    rec.resize(ind->n_all_times);
+    jl.build(eff, rxNewindFirst(ind) == 2);
+    if (!jl.winOk && left) return "a dose pushed by the model during the solve next to a cancelled infusion";
+    take(doses, infus);
+    setLast();
     jl.read(*this);
-    const char *why = jl.declined(*this);
     windows(boundary);
-    return why;
+    return jl.declined(*this);
   }
   void windows(const std::vector<size_t> &boundary) {
     if (jl.live.empty()) return;

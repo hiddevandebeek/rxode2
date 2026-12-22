@@ -138,13 +138,16 @@ struct rk4s_doseBlocks {
   bool haveDf = false, haveLag = false, haveRate = false;
   size_t len = 0;
   rk4sTan *tan = NULL;
+  // whether the engine reverses one of the records itself (types -1 and 13: the record list does)
+  static bool anyOwn(const std::vector<rk4s_dose> &doses) {
+    return std::any_of(doses.begin(), doses.end(), [](const rk4s_dose &d) { return d.type >= 0 && d.type != 13; });
+  }
   void fill(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, double t,
             double *A, const std::vector<rk4s_dose> &doses, int dfOff, int len_) {
     len = (size_t)len_;
     bool stopJ = false;   // a type 11 jump is recorded
     for (size_t di = 0; di < doses.size(); ++di) if (doses[di].type == 11) stopJ = true;
-    const bool own = std::any_of(doses.begin(), doses.end(), [](const rk4s_dose &d) {
-      return d.type >= 0 && d.type != 13; });
+    const bool own = anyOwn(doses);
     haveDf = (dfOff >= 0) && own;
     haveLag = (op->adjDlagOff >= 0) && own;
     haveRate = stopJ && op->adjDrateOff >= 0;
@@ -712,7 +715,7 @@ static inline bool rk4sApplyEventJumps(size_t n, std::vector<double> &lamR,
         rk4sMuAddSs2(muR, lamR, (*S2K)[d.ss2].data(), nBase, np);
       break;
     case 13:
-      if (db.tan != NULL) db.tan->reverse(d.src, lamR, muR);
+      db.tan->reverse(d.src, lamR, muR);
       break;
     case 11:   // the stop of a tangent copy of a moving window (see rk4s_dose)
       rk4sStopJumpTranspose(di, d, lamR, muR, db, nBase, np, fx0);
