@@ -33,7 +33,7 @@ struct LcArgs {
   int nTape;
   int why;
 };
-struct LcRec { double dt, rd, rc; int ss; double tau, tinf, amt; int cmt; };
+struct LcRec { double dt, rd, rc; int ss; double tau, tinf, amt; int cmt, carry; double drop[4]; };
 struct LcRow { LcRec rec; int idx; double before[4], after[4]; };
 
 typedef void (*tapeFn_t)(struct rx_solving_options_ind_s *, int);
@@ -107,6 +107,23 @@ static double rateBar(const LcRow &row, const double *rb) {
 static double recDose(const rx_solving_options_ind *ind, int raw) {
   return raw >= 0 ? ind->dose[raw] : ind->extraDoseDose[-1 - raw];
 }
+// whether an infusion start record is into the depot (the first linCmt() amount of an oral model)
+static bool isDepotRec(const rx_solving_options_ind *ind, int t) {
+  rx_solving_options_ind *in = const_cast<rx_solving_options_ind *>(ind);
+  int wh, cmt, wh100, whI, wh0;
+  getWh(getEvid(in, ind->ix[t]), &wh, &cmt, &wh100, &whI, &wh0);
+  return cmt == ind->op->linOffset;
+}
+// the share of an infusion of rate `rate` in the start and stop bars of a row, which hold those of all its rates: with
+// one input (depot or central) on, rate / total; 0 when both are on and the bars cannot be split
+static int rateShare(const LcRec &r, bool depot, double rate, double *share) {
+  if (r.rd != 0.0 && r.rc != 0.0) return 0;
+  const double tot = depot ? r.rd : r.rc;
+  if (tot == 0.0) return 0;
+  *share = rate / tot;
+  return 1;
+}
+
 // the infusion stop records (a fixed infusion has +rate at its start and -rate at its stop; a stop sorts before a
 // start at the same time), as positions in the event order
 static std::vector<int> infStops(const rx_solving_options_ind *ind) {
@@ -118,42 +135,63 @@ static std::vector<int> infStops(const rx_solving_options_ind *ind) {
   return st;
 }
 
-// whether another infusion record starts before record j's infusion stops (stop < 0: it never stops)
-static bool infusionOverlaps(const rxLcAdjReq *q, int j, int stop) {
-  for (int jj = 0; jj < q->nDose; jj++)
-    if (jj != j && q->doseInf[jj] && q->doseRec[jj] > q->doseRec[j] && (stop < 0 || q->doseRec[jj] < stop)) return true;
-  return false;
-}
-
-// the first infusion stop record after record t (-1: the infusion never stops)
-static int infusionStop(const std::vector<int> &stops, int t) {
-  for (size_t s = 0; s < stops.size(); s++)
-    if (stops[s] > t) return stops[s];
+// the stop record of the infusion that record t starts: the first later record of its event code (compartment and
+// kind) with its rate, skipping those of the same rate that started in between (-1: the infusion never stops)
+static int infusionStop(const rx_solving_options_ind *ind, const std::vector<int> &stops, int t) {
+  rx_solving_options_ind *in = const_cast<rx_solving_options_ind *>(ind);
+  const int ev = getEvid(in, ind->ix[t]);
+  const double rate = recDose(ind, ind->ix[t]);
+  int ahead = 0;  // earlier infusions of this kind still running at t: they stop first
+  for (int i = 0; i < t; i++)
+    if (getEvid(in, ind->ix[i]) == ev && recDose(ind, ind->ix[i]) == rate) ahead++;
+  for (size_t s = 0; s < stops.size(); s++) {
+    if (getEvid(in, ind->ix[stops[s]]) != ev || recDose(ind, ind->ix[stops[s]]) != -rate) continue;
+    if (stops[s] < t) ahead--;
+    else if (ahead-- <= 0) return stops[s];
+  }
   return -1;
 }
 
-// one infusion record: start bar of its first row, stop bar of the last row up to its stop record, rate bars of those
-// rows. Another infusion starting before this one stops is not covered (two rates would add in the rows); a start
-// where this one stops (the total rate changes at one time) is: the rows end at the stop record
-static int chainInfusion(rxLcAdjReq *q, const LcRow *rows, int nt, const std::vector<int> &ti,
-                         const double *rbar, double *grad, const std::vector<int> &stops, int j, int k,
-                         const DoseIn &d) {
+// the first reset or compartment off (of compartment cmt) after record from and before record to (-1: none): it ends a
+// running infusion
+static int infusionCut(const rx_solving_options_ind *ind, int from, int to) {
+  rx_solving_options_ind *in = const_cast<rx_solving_options_ind *>(ind);
+  int wh, cmt, c, wh100, whI, wh0;
+  getWh(getEvid(in, ind->ix[from]), &wh, &cmt, &wh100, &whI, &wh0);
+  for (int i = from + 1; i < (to < 0 ? ind->n_all_times : to); i++) {
+    const int ev = getEvid(in, ind->ix[i]);
+    if (ev == 3) return i;
+    if (ev < 100) continue;
+    getWh(ev, &wh, &c, &wh100, &whI, &wh0);
+    if (wh0 == EVID0_OFF && c == cmt) return i;
+  }
+  return -1;
+}
+
+// one infusion record: the start bar of its first row, the stop bar of its last row and the rate bars of its rows.  A
+// row's start and stop bars are those of its total rate; this infusion's are its share of it.  An infusion a reset
+// ends does not move its stop
+static int chainInfusion(const rx_solving_options_ind *ind, rxLcAdjReq *q, const LcRow *rows, int nt,
+                         const std::vector<int> &ti, const double *rbar, double *grad, const std::vector<int> &stops,
+                         int j, int k, const DoseIn &d) {
   if (rows[k].rec.ss != 0) return refuse(q, 23, "not covered: a modelled steady-state infusion");
   if (rows[k].rec.rd == 0.0 && rows[k].rec.rc == 0.0)
     return refuse(q, 24, "not covered: an infusion record whose rate is not on the tape");
+  const int stop = infusionStop(ind, stops, q->doseRec[j]);
+  const int cut = infusionCut(ind, q->doseRec[j], stop);
+  const int end = cut >= 0 ? cut : stop;
+  const double rate = recDose(ind, ind->ix[q->doseRec[j]]);
+  // central or depot: the rate of the rows that is this infusion's
+  const bool depot = rows[k].rec.rd != 0.0 && (rows[k].rec.rc == 0.0 || (q->oral && isDepotRec(ind, q->doseRec[j])));
   int ke = k;
-  const int stop = infusionStop(stops, q->doseRec[j]);
-  if (stop < 0) {
-    while (ke + 1 < nt && (rows[ke + 1].rec.rd != 0.0 || rows[ke + 1].rec.rc != 0.0)) ke++;
-  } else {
-    while (ke + 1 < nt && ti[ke + 1] <= stop) ke++;
-    if (rows[ke].rec.rd == 0.0 && rows[ke].rec.rc == 0.0)
-      return refuse(q, 24, "not covered: an infusion record whose rate is not on the tape");
-  }
-  if (infusionOverlaps(q, j, stop)) return refuse(q, 22, "not covered: overlapping infusions");
+  while (ke + 1 < nt && (end < 0 ? rows[ke + 1].rec.rd != 0.0 || rows[ke + 1].rec.rc != 0.0 :
+                         (cut >= 0 ? ti[ke + 1] < end : ti[ke + 1] <= end))) ke++;
   double rBar = 0.0;
-  for (int r = k; r <= ke; r++) rBar += rateBar(rows[r], &rbar[(size_t)r * 7]);
-  const double sBar = rbar[(size_t)k * 7 + 2], eBar = rbar[(size_t)ke * 7 + 3];
+  for (int r = k; r <= ke; r++) rBar += rbar[(size_t)r * 7 + (depot ? 5 : 4)];
+  double sShare = 0.0, eShare = 0.0;
+  if (!rateShare(rows[k].rec, depot, rate, &sShare) || (cut < 0 && !rateShare(rows[ke].rec, depot, rate, &eShare)))
+    return refuse(q, 22, "not covered: overlapping infusions into both the depot and central compartments");
+  const double sBar = rbar[(size_t)k * 7 + 2] * sShare, eBar = rbar[(size_t)ke * 7 + 3] * eShare;
   for (int m = 0; m < q->ncs; m++)
     grad[m] += (sBar + eBar) * val(d.dL, m) + eBar * val(d.dD, m) + rBar * val(d.dR, m);
   return 1;
@@ -241,7 +279,7 @@ static int chainDoses(const rx_solving_options_ind *ind, rxLcAdjReq *q, const Lc
     const int k = rowOf(ti, q->doseRec[j]);
     if (k < 0) continue;  // after the last observation: no effect
     if (q->doseInf[j]) {
-      if (!chainInfusion(q, rows, nt, ti, rbar, grad, stops, j, k, doseIn(q, j))) return 0;
+      if (!chainInfusion(ind, q, rows, nt, ti, rbar, grad, stops, j, k, doseIn(q, j))) return 0;
       continue;
     }
     if (!chainBolus(ind, q, rows, ti, rbar, grad, j, k)) return 0;
@@ -340,30 +378,29 @@ static bool badShape(const rxLcAdjReq *q) {
          q->nObs < 0 || q->nDose < 0;
 }
 
-// a reset, replace, multiply or compartment-off record sets amounts the sweep cannot tell from a dose
-static bool setsAmounts(int ev) {
-  if (ev == 3) return true;
-  if (ev < 100) return false;
-  int wh, cmt, wh100, whI, wh0;
-  getWh(ev, &wh, &cmt, &wh100, &whI, &wh0);
-  return whI == EVIDF_REPLACE || whI == EVIDF_MULT || wh0 == EVID0_OFF;
+// what a multiply or replace record with a lag cannot get from the sweep's bars (dA of a multiply: its factor's bar;
+// dLag of either: the move of what it removes)
+static int eventsCovered(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
+  for (int j = 0; j < q->nDose; j++) {
+    const int ev = getEvid(const_cast<rx_solving_options_ind *>(ind), ind->ix[q->doseRec[j]]);
+    if (ev < 100) continue;
+    int wh, cmt, wh100, whI, wh0;
+    getWh(ev, &wh, &cmt, &wh100, &whI, &wh0);
+    const DoseIn d = doseIn(q, j);
+    for (int m = 0; m < q->ncs; m++)
+      if ((whI == EVIDF_MULT && (val(d.dA, m) != 0.0 || val(d.dL, m) != 0.0)) ||
+          (whI == EVIDF_REPLACE && val(d.dL, m) != 0.0))
+        return refuse(q, 26, "not covered: a multiply with f() or a lag, or a replace with a lag");
+  }
+  return 1;
 }
 
 // what the driver does not serve, from the request and the records: a parameterization in which th[1] is not the
-// central volume (trans 10: 1 / v = a + b + c; trans 11 with peripherals), and a record that sets amounts after a
-// dose and before an observation (a reset before the first tape row is not seen by the sweep)
+// central volume (trans 10: 1 / v = a + b + c; trans 11 with peripherals)
 static int covered(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
   if (q->trans == 10 || (q->trans == 11 && q->ncmt > 1))
     return refuse(q, 21, "not covered: a linCmt() parameterization without v as its second slot (trans 10, 11)");
-  int last = -1;
-  for (int o = 0; o < q->nObs; o++) last = q->obsRow[o] > last ? q->obsRow[o] : last;
-  bool dosed = false;
-  for (int i = 0; i < last; i++) {
-    const int ev = getEvid(const_cast<rx_solving_options_ind *>(ind), ind->ix[i]);
-    if (dosed && setsAmounts(ev)) return refuse(q, 26, "not covered: a reset, replace or multiply after a dose");
-    dosed = dosed || ev >= 100;
-  }
-  return 1;
+  return eventsCovered(ind, q);
 }
 
 static int checkReq(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
@@ -558,13 +595,15 @@ extern "C" SEXP _rxTestLinCmtAdjResult(void) {
   for (size_t i = 0; i < tr.dump2.size(); i++) REAL(dm2)[i] = tr.dump2[i];
   SET_VECTOR_ELT(ret, 5, dm2);
   // what this driver's request struct serves, so a caller can tell an older driver (whose struct lacks the fields)
-  SEXP caps = rx_protect.protect(Rf_allocVector(STRSXP, 4));
+  SEXP caps = rx_protect.protect(Rf_allocVector(STRSXP, 5));
   SET_STRING_ELT(caps, 0, Rf_mkChar("nSet"));
   SET_STRING_ELT(caps, 1, Rf_mkChar("d2slot"));
   // what this driver gets right, for callers that must not use an older one: rxode2lincmt's entry points are bound on
   // the calling thread, and an observation at the first record time keeps its direct volume term
   SET_STRING_ELT(caps, 2, Rf_mkChar("mainBind"));
   SET_STRING_ELT(caps, 3, Rf_mkChar("firstObs"));
+  // resets, replaces, multiplies and overlapping infusions are followed (with a kernel that reports "adjEvents")
+  SET_STRING_ELT(caps, 4, Rf_mkChar("events"));
   SET_VECTOR_ELT(ret, 6, caps);
   SEXP nm = rx_protect.protect(Rf_allocVector(STRSXP, 7));
   const char *n[] = {"grad", "why", "msg", "nCalls", "tape", "recs", "caps"};
