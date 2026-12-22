@@ -315,16 +315,52 @@ rxTest({
   })
 
   test_that("an alag() with a covariate that changes between the start and the stop of an infusion", {
-    .b <- paste0(.tjOne, .tjF, "\nalag(cent) = exp(tlag + eta.lag)*(1 + 0.05*WT)")
-    for (.rate in c(0, 40)) {
-      .ev <- as.data.frame(.tjEv(et(amt = 100, cmt = "cent", rate = .rate)))
-      .ev$WT <- ifelse(.ev$time < 1, 6, 9)
-      for (.rec in c(FALSE, TRUE)) {
-        .r <- .tjBoth(.b, .EL, .FL, .ev, fd = TRUE, fwd2 = FALSE, doseAtRecord = .rec)
-        expect_equal(as.integer(.r$ok), 1L)
-        expect_lt(max(abs(.r$grad - .r$fd)) / max(abs(.r$fd)), 1e-7, label = paste(.rate, .rec))
+    .lw <- "\nalag(cent) = exp(tlag + eta.lag)*(1 + 0.05*WT)"
+    .ev <- function(e) {
+      .d <- as.data.frame(.tjEv(e))
+      .d$WT <- ifelse(.d$time < 1, 6, 9)
+      .d
+    }
+    .bol <- .ev(et(amt = 100, cmt = "cent"))
+    .rate <- .ev(et(amt = 100, cmt = "cent", rate = 40))
+    .dur <- .ev(et(amt = 100, cmt = "cent", dur = 2.5))
+    .mod <- .ev(et(amt = 100, cmt = "cent", rate = -1))
+    .csL <- c(.t0, "tlag", "eta.cl", "eta.lag")
+    .cases <- list(
+      # an f() next to a fixed rate: the solve then times the stop with the start's lag, the event sensitivities do not
+      list("bolus", .tjF, .EL, .FL, .bol, c(FALSE, TRUE)),
+      list("rate, f()", .tjF, .EL, .FL, .rate, TRUE),
+      list("rate", "", c("eta.cl", "eta.lag"), .csL, .rate, c(FALSE, TRUE)),
+      list("dur, f()", .tjF, .EL, .FL, .dur, c(FALSE, TRUE)),
+      list("modeled rate", .tjR, c("eta.cl", "eta.lag"), .csL, .mod, c(FALSE, TRUE))
+    )
+    for (.c in .cases) {
+      for (.rec in .c[[6]]) {
+        .r <- .tjBoth(
+          paste0(.tjOne, .c[[2]], .lw),
+          .c[[3]],
+          .c[[4]],
+          .c[[5]],
+          fd = TRUE,
+          fwd2 = FALSE,
+          doseAtRecord = .rec
+        )
+        expect_equal(as.integer(.r$ok), 1L, info = .c[[1]])
+        expect_lt(max(abs(.r$grad - .r$fd)) / max(abs(.r$fd)), 1e-7, label = paste(.c[[1]], .rec))
       }
     }
+    .tjDeclined(paste0(.tjOne, .tjF, .lw), .EL, .FL, .rate, fwd2 = FALSE, why = "by another lag than the solve")
+    # without an eta in the lag that infusion is served
+    .r <- .tjBoth(
+      paste0(.tjOne, .tjF, "\nalag(cent) = exp(tlag)*(1 + 0.05*WT)"),
+      .E,
+      c(.t0, "tF", "tlag", .E),
+      .rate,
+      fd = TRUE,
+      fwd2 = FALSE
+    )
+    expect_equal(as.integer(.r$ok), 1L)
+    expect_lt(max(abs(.r$grad - .r$fd)) / max(abs(.r$fd)), 1e-7)
   })
 
   test_that("rate() and dur() on one compartment have their own derivatives in every engine", {
@@ -385,6 +421,10 @@ rxTest({
       expect_lt(.tjErr(.g$grad[[1]][1, ], unname(.fd)), 1e-7, label = .me)
     }
     .tjDeclined(paste0(.tjOne, .ft, .tjL), .EL, .FL, .mix, why = "changes in time")
+    # a fixed rate or a modeled infusion reads f() at the time of its record: no term, nothing to decline
+    .r <- .tjBoth(paste0(.tjOne, .ft, .tjL), .EL, .FL, .tjEv(et(amt = 60, time = 5, cmt = "cent", rate = 35)))
+    expect_equal(as.integer(.r$ok), 1L)
+    expect_lt(.tjErr(.r$grad, .r$ref), 1e-7)
   })
 
   test_that("steady state: declined with an eta in a modifier, unchanged without one", {

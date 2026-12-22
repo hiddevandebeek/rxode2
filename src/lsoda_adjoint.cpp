@@ -1205,6 +1205,7 @@ double lsAdjDoseAmtFt(rx_solve *rx, rx_solving_options_ind *ind, int ni, int cmt
                                     double t, double *y) {
   rx_solving_options *op = rx->op;
   bool moves = false;
+  if (rx->doseAtRecord) return 0.0;   // (f() is read at the dose's own record)
   for (int k = 0; !moves && k < op->ncov; ++k) moves = _rxCovSlope(t, (unsigned int)ind->id, rx, ind->idx, k) != 0.0;
   double h = 1e-3 * (1.0 + fabs(t)), dist = R_PosInf, tp = NA_REAL;
   if (!moves) {   // (f() may read the time itself)
@@ -1365,10 +1366,10 @@ struct lsWinScan {
       w.R0 = d; w.R = d * w.F;
       break;
     case rxTanModRate:
-      w.R = w.R0 = getRate(ind, ind->id, w.c, d, w.t0, y.data()); w.D0 = d / w.R; w.D = w.F * w.D0;
+      w.R = w.R0 = getRate(ind, ind->id, w.c, d, w.tRead, y.data()); w.D0 = d / w.R; w.D = w.F * w.D0;
       break;
     default:
-      w.D = w.D0 = getDur(ind, ind->id, w.c, d, w.t0, y.data()); w.R0 = d / w.D; w.R = w.F * w.R0;
+      w.D = w.D0 = getDur(ind, ind->id, w.c, d, w.tRead, y.data()); w.R0 = d / w.D; w.R = w.F * w.R0;
     }
   }
   // record i starts an infusion of this kind into c (or is a fixed one's stop, found from its start)
@@ -1380,7 +1381,9 @@ struct lsWinScan {
     const int e = getInfusionStopDoseNumber(ind, rx, op, raw, c, whI), stop = e >= 0 ? ind->idose[e] : -1;
     if (stop >= 0 && getIi(ind, stop) < 0.0) return false;   // (a tangent copy: its stop carries a bolus)
     rxAdjTanWin w; w.c = c; w.rec = i; w.kind = kind; w.t0 = ind->timeThread[raw];
-    w.F = getAmt(ind, ind->id, c, 1.0, w.t0, y.data());
+    w.atLand = kind == rxTanFixDur && !rx->doseAtRecord;
+    w.tRead = w.atLand ? w.t0 : getAllTimes(ind, raw);
+    w.F = getAmt(ind, ind->id, c, 1.0, w.tRead, y.data());
     setSize(w, raw, stop, d);
     winEv[i] = (int)W.size() + 1;
     if (stop >= 0 && !isIgnoredDoseRecord(ind, stop)) {
@@ -2409,7 +2412,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (int q = 0; q < nBase; ++q) A[q] = y0[q];
         calc_lhs(cSub, t, A.data(), lhs);
       };
-      readLhs(W.t);
+      readLhs(w < tanW.size() ? tanW[w].tRead : W.t);
       double *r = &lsWinRows[w * 2 * (size_t)np];
       if (op->adjDrateOff >= 0) {
         int wh = 0, c0, wh100, whI = 0, wh0;
@@ -2425,14 +2428,19 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         readLhs(NA_REAL);
         tw.lagRows(tanL, &lhs[op->adjDlagOff], false);
         tw.M1 = tw.L1; tw.M2 = tw.L2;
-        if (op->ncov > 0 && !rx->doseAtRecord && tw.recOff >= 0) {   // (the stop reads it at its own record)
+        if (op->ncov > 0 && !rx->doseAtRecord && tw.recOff >= 0) {
+          // a fixed infusion's stop reads alag() at its own record.  Not a modeled one's, nor a fixed rate's next to an
+          // f(), which is timed when the start has run (refreshFixedRateStopAtDose())
           ind->idx = tw.recOff; ind->_newind = 2;
           readLhs(NA_REAL);
           tw.lagRows(tanL, &lhs[op->adjDlagOff], true);
+          tw.stopRows(tanL, tw.kind == rxTanFixDur || (tw.kind == rxTanFixRate && !(rx->needSort & needSortF)));
           ind->idx = W.rec; ind->_newind = W.ni;
         }
-        for (int q = 0; q < nBase; ++q) A[q] = y0[q];
-        tw.landing(tanL, lsAdjDoseAmtFt(rx, ind, W.ni, W.cmt, 1.0, W.t, A.data()));
+        if (tw.atLand) {
+          for (int q = 0; q < nBase; ++q) A[q] = y0[q];
+          tw.landing(tanL, lsAdjDoseAmtFt(rx, ind, W.ni, W.cmt, 1.0, W.t, A.data()));
+        }
       }
       if (tw.moves()) tanLive.push_back((int)w);
     }
@@ -2458,7 +2466,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       tanL.inRows(op->adjDrateOff < 0 ? NULL : &lhs[op->adjDrateOff], 2);
     bool timeF = false;
     for (const lsAdjSeg &Sg : LSg) for (const lsAdjEv &E : Sg.ev) timeF = timeF || E.amtFt != 0.0;
-    for (const rxAdjTanWin &w : tanW) timeF = timeF || w.Ft != 0.0;
+    bool lagSplit = false;
+    for (const rxAdjTanWin &w : tanW) { timeF = timeF || w.Ft != 0.0; lagSplit = lagSplit || w.lagSplit; }
     // an infusion with an eta in its lag that switches on a compartment with inflow: the forward solve's own tangents
     // miss the inflow's part of the jump
     bool inflow = false;
@@ -2471,6 +2480,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     }
     const char *why = !moves ? NULL : inflow ?
       "an eta in the alag() of an infusion that switches on a compartment with inflow has no jump of the tangents yet" :
+      lagSplit ? "an eta in an alag() that reads a covariate changing before the stop of a fixed-rate infusion with an f(): "
+        "the event sensitivities move that stop by another lag than the solve" :
       !winOn ?
       "an eta in a dosing modifier with a steady-state dose or second-order rows needs dosed copies of the tangents" :
       timeF ? "an eta in a dosing modifier with an alag() and an f() that changes in time has no term yet" : NULL;

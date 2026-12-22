@@ -45,6 +45,10 @@ struct rxAdjTanLay {
 struct rxAdjTanWin {
   int c = -1, kind = 0, rec = -1, recOff = -1;   // the records of its start and its stop (-1: no stop is applied)
   double t0 = 0.0, t1 = R_PosInf;   // the times the input runs between (t1: also a record that cancels it)
+  // the time f(), rate() and dur() are read at: the landing time for f() of a fixed duration (atLand), which moves with
+  // the lag, else the dose's data time
+  double tRead = 0.0;
+  bool atLand = false, lagSplit = false;   // lagSplit: the forward tangents take the stop's lag from another record
   double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0, Ft = 0.0;   // Ft: dF/dt where it lands, with a lag
   // R, D and the lag (L at the start, M at the stop, whose record alag() may be read at): first and mixed derivatives
   std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2, L1, L2, M1, M2;
@@ -85,11 +89,20 @@ struct rxAdjTanWin {
     for (int a = 0; c < L.ns && a < L.nP; ++a)
       std::copy_n(dL + (size_t)L.T(a, c) * L.np, L.np, l2.begin() + (size_t)a * L.np);
   }
-  // F is read where the infusion lands, which moves with the lag (first order; the mixed terms are not formed)
+  // F of an atLand window moves with the lag (first order; the mixed terms are not formed)
   void landing(const rxAdjTanLay &L, double Ft_) {
     Ft = Ft_;
     const bool xR = kind == rxTanFixDur || kind == rxTanModDur;
     if (Ft != 0.0) for (int p = 0; p < L.np; ++p) (xR ? R1 : D1)[p] += (xR ? R0 : D0) * Ft * L1[p];
+  }
+  // the lag rows of the stop's own record, just read into M1 / M2: used there when the solve times the stop with them
+  // (own), else the start's.  The forward tangents always use the stop's
+  void stopRows(const rxAdjTanLay &L, bool own) {
+    if (own) return;
+    const std::vector<double> m1 = M1, m2 = M2;
+    M1 = L1; M2 = L2;
+    for (int a = 0; kind == rxTanFixRate && a < L.nP; ++a) lagSplit = lagSplit || m1[L.pa(a)] != L1[L.pa(a)];
+    lagSplit = lagSplit || (kind == rxTanFixRate && m2 != L2);
   }
   // an eta moves its start
   bool etaLag(const rxAdjTanLay &L) const {

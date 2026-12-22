@@ -402,7 +402,7 @@
 ## modifier) or a function(p) with the text of its derivative; kind "idur" is 1 / dur().
 ## A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has no modifier of its own: its rows
 ## are the mixed second derivatives of its state's modifier, which the reverse of a jump reads there.
-.rxAdjointModifierRows <- function(model, st, calcSens, mv) {
+.rxAdjointModifierRows <- function(model, st, calcSens, mv, pairs = FALSE) {
   .text <- mv$model[["normModel"]]
   .tan <- .rxEventSensTangents(st, calcSens, .text)
   .has <- function(.k) any(startsWith(ls(model), paste0("rx_", .k, "_")))
@@ -417,7 +417,8 @@
       call. = FALSE
     )
   }
-  .all <- if (is.null(.tan)) .rxEventSensTangents(st, .rxSensNameSE(union(mv$params, calcSens)), .text)
+  # (a model with pair rows runs on the forward model's own second-order states: its tangents are not jumped here)
+  .all <- if (is.null(.tan) && !pairs) .rxEventSensTangents(st, .rxSensNameSE(union(mv$params, calcSens)), .text)
   for (.k in unique(.all$param)) {
     for (.w in c("f", "lag", "rate", "dur")) {
       for (.s in unique(.all$state)) {
@@ -837,7 +838,7 @@
   }
   # dF/dtheta of per-compartment bioavailability F, as lhs (rx__adjdF_k_p__), for
   # the adjoint contribution mu += amt*dF/dtheta*lambda[c].
-  .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object))
+  .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object), pairs = !is.null(hvp))
   .tanLine <- if (attr(.mod, "tangents")) "rx__adjTan__=0"
   .dfLines <- character(0)
   for (k in seq_len(.ns)) {
