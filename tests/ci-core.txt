@@ -84,3 +84,8 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-dose-eta
+adjoint-lag-covariate
+adjoint-off-evid7
+adjoint-ss-modeled-long
+adjoint-tangent-jump
