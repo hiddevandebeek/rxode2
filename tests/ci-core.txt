@@ -84,3 +84,5 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+lincmt-adj-d2slot
+lincmt-adj-driver
