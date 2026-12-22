@@ -15,8 +15,8 @@
   those jumps.  A model with etas in `f()`, `alag()`, `rate()` or `dur()` then needs no dosed copies of its tangents, any
   mix of dose kinds into one compartment is served, and infusion stops, replace, multiply, compartment-off and reset
   records at one time, or at the last observation, are taken in record order.  What the jumps
-  do not cover yet (with an eta in a modifier: steady-state doses, second-order rows, an `f()` that changes in time next
-  to a lag, a lagged infusion that switches on a compartment with inflow) is declined with a reason.
+  do not cover yet is declined with a reason: with an eta in a modifier, steady-state doses, second-order rows, an `f()`
+  that changes in time next to a lag, and two lagged infusions whose forward sensitivities are not right.
 
 - The adjoint gradients of a compartment with both a modeled `rate()` and a modeled `dur()` are right: every dose reads
   the derivatives of its own kind.  The expansion kept one of the two, and the other kind's gradient was wrong in every
