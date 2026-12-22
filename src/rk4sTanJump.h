@@ -140,7 +140,7 @@ struct rk4sTanEng : rk4sTan {
   // runs g with record i current and snapshot k (on flags, dose history) on the subject
   template <class G> void at(int i, int k, G &&g) {
     const int idx0 = ind->idx, ni0 = ind->_newind, ev0 = ind->_atEventTime;
-    if (i >= 0) { ind->idx = i; ind->_newind = jl.ni(i); }
+    ind->idx = i; ind->_newind = jl.ni(i);
     cx.apply(k);
     g();
     cx.restore();
@@ -184,8 +184,7 @@ struct rk4sTanEng : rk4sTan {
     for (int j = 0; j < np; ++j) if (p[j] != 0.0) fn(nBase + j, p[j]);
   }
   const double *tab(int i, int hist, double, double t) {
-    const int r = rec[std::max(i, 0)].last;
-    if (i < 0) t = ind->timeThread[ind->ix[0]];
+    const int r = rec[i].last;
     rxMemAssign(adjointSweep, A, eff, 0.0); std::copy(getSolve(r), getSolve(r) + nBase, A.begin());
     at(i, hist < 0 ? rec[r].post : rec[hist].pre, [&] { calc_lhs(cSub, t, A.data(), ind->lhs); });
     return ind->lhs;
