@@ -1662,7 +1662,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // A modeled ss infusion as long as ii or longer (#2371) at tOn into cmt: the earlier periods' infusions still running
   // at the dose run into the window too, at the rate read there, and end by the stops the steady-state solve pushed
   // (the oldest at tOn + dur - over*ii), each moving with the duration; a later reset cuts them.
-  auto lsSsLongWindows = [&](double tOn, int cmt, bool isDur, double amtRaw) {
+  auto lsSsLongWindows = [&](double tOn, int cmt, bool isDur, double amtRaw, int win) {
     for (const lsSsSnap &S : _lsSsAll) {
       const lsSsReg &G = S.reg;
       if (fabs(S.t - tOn) > 1e-8 || G.mdl <= 0 || G.over <= 0 || G.cmt != cmt || G.rate == 0.0) continue;
@@ -1678,12 +1678,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (size_t sg = 0; sg < LSg.size(); ++sg) {
           const double t0s = LSg[sg].t0;
           if (!offDone && fabs(t0s - tOff) < 1e-8) {
-            lsAdjAddW(LSg[sg].offFac, nBase, cmt, -dur * durMult);
-            if (!isDur) lsAdjAddW(LSg[sg].offDfFac, nBase, cmt, amtRaw);
+            lsAdjAddB(LSg[sg].offWR, win, -dur * durMult);
+            if (!isDur) lsAdjAddB(LSg[sg].offWF, win, amtRaw);
             offDone = true;
           } else if (t0s >= tOn - 1e-8 && t0s < tOff - 1e-8) {
-            lsAdjAddW(LSg[sg].infDurMult, nBase, cmt, durMult);
-            if (isDur) lsAdjAddW(LSg[sg].infDfMult, nBase, cmt, amtRaw / dur);
+            lsAdjAddB(LSg[sg].winR, win, durMult);
+            if (isDur) lsAdjAddB(LSg[sg].winF, win, amtRaw / dur);
           }
         }
       }
@@ -1779,7 +1779,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
         }
       }
-      lsSsLongWindows(tOn, _cmt, isDur, amtRaw);
+      lsSsLongWindows(tOn, _cmt, isDur, amtRaw, win);
     }
   }
 
