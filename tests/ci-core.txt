@@ -84,3 +84,7 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+event-shape-scope
+ind-solve-ss-dydt
+omp-num-threads
+parallel-solver-errors
