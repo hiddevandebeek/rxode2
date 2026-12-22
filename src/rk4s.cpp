@@ -24,6 +24,11 @@
 // the companion-only block sweep's readers of the Jacobian companion (end of lsoda_adjoint.cpp)
 bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue = false);   // (lsoda_adjoint.cpp)
 const double *rk4sSpJv(void *p);
+// the pair rows of the exact outer Hessian (lsoda_adjoint.cpp)
+bool rk4sSpPairOk(void *p);
+void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, double *row);
+void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row);
+void rk4sSpPairIni(void *p, double t, const double *y0, const double *lam, double *row);
 void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
@@ -10377,6 +10382,30 @@ static bool rk4sSpCopyJv(void *spH, const rk4sSpPat &spP, int nJ, double *dst) {
   return rk4sSpDiagEq(spP, rk4sSpJv(spH));
 }
 
+// the pair row's term of step n, stage i with stage costate kb (nothing when the set carries no pair row)
+static void rk4sPairStageAt(void *spH, rk4sPairCtx &pc, const rk4s_rec &rec, rx_solving_options_ind *ind,
+                            const rksTableau &T, int s, int nBase, size_t n, int i, const double *kb) {
+  if (pc.row == NULL) return;
+  const double h = rec.h[n], t0 = rec.t0[n];
+  rxAdjCovStepScope _cs(t0, h);
+  rk4sCtxScope _cx(&rec, n, ind);
+  rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * s + i) * nBase], kb, pc.row);
+}
+// the pair row's terms at the ends: the outputs' second derivatives at the observations (weighted with the output
+// seeds of the set that carries the pairs) and those of the initial values (the costate lam at the start)
+static void rk4sPairEnds(rx_solving_options *op, rx_solving_options_ind *ind, void *spH, rk4sPairCtx &pc,
+                         const rk4s_rec &rec, const std::vector<double> &lam) {
+  if (pc.row == NULL) return;
+  if (pc.oseed != NULL) {
+    std::vector<int> obsI; rxAdjVec tObs, zObs;
+    rk4sObsData(op, ind, obsI, tObs, zObs);
+    const int neq = rxEffNeq(ind, op), nS = rk4sAdj().pairNOut;
+    for (size_t o = 0; o < obsI.size(); ++o)
+      rk4sSpPairOut(spH, obsI[o], tObs[o], &zObs[o * neq], pc.oseed + o * nS, pc.row);
+  }
+  rk4sSpPairIni(spH, rec.t0[0], &rec.a[0], lam.data(), pc.row);
+}
+
 static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                               int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                               int fxOff, int fpOff, int dfOff, int sensOff,
@@ -11333,6 +11362,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // jump transpose adds lambda^T S2 at each ss=2 dose's position
   rk4sSsIc ssInt;
   rk4sBlkScratch bsc;
+  rk4sPairCtx pc;   // the pair row of the set that carries the pairs (the seeded sweep points pc.row at it)
   // df/dy at a step's start state (stage 0) for the dose jumps
   auto fxStart = [&](size_t n) -> rk4sFx0 {
     const size_t k = n < nStep ? n : nStep - 1;
@@ -11364,7 +11394,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int b = 0; b < nb; ++b) { for (int j = 0; j < bn; ++j) if (lamR[b * bn + j] != 0.0) { ac[b] = 1; break; } }
       if (rk4sBlkAny(ac, nb)) ac[0] = 1;
     }
-    if (useSp && !infM.forces(n)) {
+    if (useSp && !infM.forces(n) && pc.row == NULL) {
       for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
       rk4sLaneStep(spP, sN, T.A, T.b, h, spJvP.data(), S, bsc.act.data(), lamS, muS, lsc);
       for (int k = 0; k < S; ++k) if (bsc.act[(size_t)k * nb]) postStep(n, *lamS[k], *muS[k]);
@@ -11381,6 +11411,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       std::vector<double> &muR = *muS[k];
       for (int i = sN - 1; i >= 0; --i) {
         double *kb = kb0 + i * nBase;
+        rk4sPairStageAt(spH, pc, rec, ind, T, sN, nBase, n, i, kb);
         if (useSp) rk4sBlkApplyJ(spP, &JVs[i][n * nJ], kb, ac, bsc.abar.data(), muR.data());
         else rk4sBlkApply(bpat, &FCs[i][n * nfc], &FPs[i][n * nfp], kb, ac, bsc.abar.data(), muR.data());
         infM.forcing(n, kb, muR);
@@ -11405,6 +11436,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
+      rk4sPairStageAt(spH, pc, rec, ind, T, sN, nBase, n, i, kb);
       for (int j = 0; j < nBase; ++j) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fx[ii * nBase + j] * kb[ii]; abar[j] = s; }
       for (int p = 0; p < np; ++p) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fp[ii * np + p] * kb[ii]; muR[p] += s; }
       dde.stage(n, i, kb, muR);
@@ -11511,10 +11543,13 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int p = 0; p < np; ++p) { double s = 0; for (int j = 0; j < nBase; ++j) s += w[j] * ssFP[j * np + p]; mu[p] -= s; }
     } else {                             // window starts from the model initial conditions
       rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
+      rk4sPairEnds(op, ind, spH, pc, rec, lam);
     }
   };
+  pc.selfCover = pc.all = true;
+  pc.done = spH != NULL && rk4sSpPairOk(spH) && ssN == 0 && !ssContOn && !dde.active;
   rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin,
-    stepKBlk);
+                stepKBlk, &pc);
 }
 
 
@@ -11522,6 +11557,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
 // Jacobian companion (end of lsoda_adjoint.cpp)
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 extern "C" void rk4sSpClose(void *h);
+extern "C" void rk4sSpDenseOff(void *h, int *fx, int *fp);
 extern "C" void rk4sSpObsSnap(void *h, rx_solving_options_ind *ind, int rec, int nc);
 extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 // the dose history at an observation record, kept for the output seeds' explicit terms (the companion's holds)
@@ -12246,8 +12282,10 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   if (adj && !localBadSolve && ind->err == 0) {
     _rxAdjLagDydt = c_dydt;
+    int fxO = op->adjFxOff, fpO = op->adjFpOff;
+    rk4sSpDenseOff(spGuard.h, &fxO, &fpO);   // (the pair sweep's model carries no dense J in its lhs)
     rk4s_backward_fill(rx, op, ind, neq[1], rec, T, op->adjNbase, op->adjNp,
-                       op->adjFxOff, op->adjFpOff, op->adjDfOff, op->adjSensOff,
+                       fxO, fpO, op->adjDfOff, op->adjSensOff,
                        boundary, doseRec, infusRec, boundaryDose, ssActive ? &ssRec : NULL,
                        ssCont ? ssContY.data() : NULL,
                        &ss2Evs, &ss1Steps, &boundarySs1, &ss1Evs, spGuard.h);
