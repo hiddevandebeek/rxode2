@@ -2845,10 +2845,11 @@ static inline double *_esInfusionDydtPre(int id, double xout, double *yp, int ne
 // The end of that constant infusion (rate R) at its lagged record time tau: the
 // state leaves steady state there, so alag() moves it as it moves a stop, S += R *
 // d(alag)/dp in cmt, with the second and third order of a window's stop.  Called
-// with the rate and its forcing still on; turns both off.
+// with the sensitivity forcing still on; turns it off.
 static inline void _esSSInfStop(rx_solving_options_ind *ind, int id, int cmt, double tR, double tau,
                                 double *yp, double *IR, int neq, int modeled, double R) {
   int ns = _rxEsNState, np = _rxEsNParam;
+  IR[cmt] = R;  // handleSSinf8() has already turned the state's rate off
   double *pre = _esInfusionDydtPre(id, tau, yp, neq, IR), *L = NULL;
   IR[cmt] = 0.0;
   if (_esSSInfOn(cmt, neq) && dLagEs != NULL) L = (double*) rxMemCalloc(fixed, (size_t)ns * np, sizeof(double));
