@@ -101,6 +101,19 @@ rxTest({
     })
     .ev <- et(amt = 100, cmt = "depot2") |> et(.obs)
     expect_warning(etTrans(.ev, .mUser), "'depot2' \\(dur\\(\\), 1 dose\\)")
+    # the prefix alone does not make a copy: there is no state "own" that rx_as_own_1 / rx_sg_own could copy
+    .mName <- rxode2({
+      d / dt(depot) <- -ka * depot
+      d / dt(rx_as_own_1) <- -ka * rx_as_own_1
+      d / dt(rx_sg_own) <- -ka * rx_sg_own
+      dur(rx_as_own_1) <- 2
+      dur(rx_sg_own) <- 2
+      cp <- depot / v
+    })
+    for (.cmt in c("rx_as_own_1", "rx_sg_own")) {
+      .ev <- et(amt = 100, cmt = .cmt) |> et(.obs)
+      expect_warning(etTrans(.ev, .mName), paste0("'", .cmt, "' \\(dur\\(\\), 1 dose\\)"))
+    }
   })
 
   test_that("the warning becomes a catchable error with warn=2", {

@@ -10,7 +10,7 @@
 
 ## New features
 
-- The `checkModeledRateDur` warning no longer fires for the adjoint/tangent copies of a model that rxode2 generates itself (states `rx_as_*`/`rx_sg_*`); it still fires for a user's own model.
+- The `checkModeledRateDur` warning no longer fires for the adjoint/tangent copies of a model that rxode2 generates itself (`rx_as_<state>_<suffix>` / `rx_sg_<state>` next to `<state>`); it still fires for a user's own model.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
