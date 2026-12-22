@@ -2042,6 +2042,7 @@
 #'   (compartment-off / on and EVID 7 records have first-order and pair rows),
 #'   `sweepSsPruned` (the steady-state pair rows of a layout with tangents that
 #'   have no dynamics, a bolus whose `f()` reads a direction among them),
+#'   `sweepMultFdep` (the sweep reverses a multiply record on a compartment whose `f()` reads a direction),
 #'   `lagSsClassic` (an `ss = 1` / `ss = 2` dose in classic EVID form into a
 #'   compartment with a modeled `alag()`: the whole record lands at its lagged
 #'   time and has its lag term; `liblsodaadj` and the one-step methods),
@@ -2053,6 +2054,7 @@
 .rxAdjointDoseFixes <- function() {
   c(
     ss2 = TRUE,
+    sweepMultFdep = TRUE,
     lagSs = TRUE,
     lagAddl = TRUE,
     rateDurSs = TRUE,
