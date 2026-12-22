@@ -229,6 +229,10 @@ static bool lsKeepKey(std::vector<double> &key, bool write, rx_solve *rx, const 
   }
   return eq;
 }
+void rxAdjSolveKey(std::vector<double> &key, rx_solve *rx, const rx_solving_options *op,
+                   const rx_solving_options_ind *ind) {
+  lsKeepKey(key, true, rx, op, ind);
+}
 // the subject's solve table span (the states of every record)
 static size_t lsKeepSolveN(const rx_solving_options *op, const rx_solving_options_ind *ind) {
   int eff = rxEffNeq(ind, op);
@@ -291,7 +295,9 @@ static int lsKeepQuery(int what, int sub) {
   return inRange && lsKeepDone[(size_t)sub] ? 1 : 0;   // 7
 }
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
-  if (what >= 5 && what <= 7) return lsKeepQuery(what, sub);
+  // (liblsoda keeps its record here, the solvers that write rxStepRec.h's in rxStepRec.cpp: a subject has one of them)
+  if (what >= 5 && what <= 7) return std::max(lsKeepQuery(what, sub), rxStepKeepAsk(what, sub));
+  if (what >= 0 && what <= 4) rxStepKeepCtl(what, sub, lay);
   if (what == 0) {   // (a new objective: nothing kept earlier is replayed)
     for (lsKeepSlot &K : lsKeepStore) K.valid = false;
     const size_t n = (size_t)std::max(sub, 0);
@@ -487,6 +493,7 @@ static const double lsAdjGrowMax = 1e4;
 // ---- self-check report (RX_LSADJ_SELFCHECK) -------------------------------------
 // R's API is not thread safe, so a subject solved on a worker thread keeps its report
 // lines here (under a critical section) and the main thread prints them after the solve.
+#include <numeric>
 #include <cstdarg>
 #include <string>
 static std::string lsAdjSelfCheckBuf;
@@ -4816,15 +4823,30 @@ extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBas
   rk4sSpCur = h.get();
   return h.release();
 }
+// the block layout declared for the solve (rxode2AdjPairSet, hess = 3) on the companion's base states; false: none
+bool rk4sSpLay(void *p, rk4sBlkLay &l) {
+  const lsAdjSp &sp = ((rk4sSpHold *)p)->sp;
+  const rk4sAdjSt &A = rk4sAdj();
+  if (A.xNBlk <= 0 || A.pairNBase != sp.nB || A.xBlk.size() != (size_t)A.xNBlk * sp.nB) return false;
+  lsAdjX X; X.nB = sp.nB; X.nBk = A.xNBlk + 1;
+  if (!X.initBlocks(A, A.xNBlk)) return false;
+  l.n = X.n; l.nb = X.nBk; l.at = X.st;
+  return true;
+}
 // row a of block r into the pattern P (m0: block 0's x-x slots), or false when it is not block structured
-static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vector<int> &m0, rk4sSpPat &P) {
-  const int i = r * n + a;
+static bool rk4sSpBlkRow(const lsAdjSp &sp, int r, int a, const std::vector<int> &m0, rk4sSpPat &P) {
+  const int n = P.n, i = r * n + a, row = P.at[i];
+  if (row < 0) {
+    // a missing tangent is structurally zero only when its state reads no state the block has
+    for (int b = 0; b < n; ++b) if (m0[(size_t)a * n + b] >= 0 && P.at[(size_t)r * n + b] >= 0) return false;
+    return true;
+  }
   int nd = 0;
-  for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
+  for (int e = sp.rowPtr[row]; e < sp.rowPtr[row + 1]; ++e) {
     const int t = sp.rw[e].a, k = sp.rw[e].k;
     if (t >= sp.nB) { P.fpRow.push_back(i); P.fpP.push_back(t - sp.nB); P.fpK.push_back(k); P.fpB.push_back(r);
       continue; }
-    const int c = t / n, b = t % n;
+    const int c = P.pos[t] / n, b = P.pos[t] % n;
     if (c == 0) {
       if (r == 0) { P.fxA.push_back(i); P.fxJ.push_back(b); P.fxK.push_back(k); }
       else { P.cpRow.push_back(i); P.cpJ.push_back(b); P.cpK.push_back(k); P.cpB.push_back(r); }
@@ -4835,8 +4857,10 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int n, int r, int a, const std::vect
       ++nd;
     } else return false;
   }
-  if (r >= 1) { int n0 = 0; for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0; if (nd != n0) return false; }
-  return true;
+  if (r == 0) return true;
+  int n0 = 0;
+  for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0 && P.at[(size_t)r * n + b] >= 0;
+  return nd == n0;
 }
 // the row pointers of the cp and fp lists (entries are listed by ascending row)
 static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
@@ -4857,25 +4881,30 @@ static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
   for (size_t i = (size_t)P.nb * P.np; i > 0; --i) P.fqS[i] = P.fqS[i - 1];   // ... so shift the starts back
   P.fqS[0] = 0;
 }
-// the block pattern of a companion-only z = (x, dx/deta) model (n plain states, nb blocks, np parameters) from the
-// companion's rows, or false when the entries are not block structured with shared value slots
-bool rk4sSpBlkPattern(void *p, int n, int nb, int np, rk4sSpPat &P, bool diagByValue) {
+// the block pattern of a companion-only z = (x, dx/deta) model in the layout l from the companion's rows, or false when
+// the entries are not block structured.  Rows and columns of the pattern are the layout's places (l.n * l.nb).
+bool rk4sSpBlkPattern(void *p, const rk4sBlkLay &l, int np, rk4sSpPat &P) {
   if (p == NULL) return false;
   const lsAdjSp &sp = ((rk4sSpHold *)p)->sp;
-  if (sp.nB != n * nb || sp.np != np || sp.rowPtr.size() != (size_t)sp.nB + 1) return false;
-  P = rk4sSpPat(); P.n = n; P.nb = nb; P.np = np; P.nJ = sp.nJ;
+  const int n = l.n, nP = l.n * l.nb;
+  if ((l.at.empty() && sp.nB != nP) || sp.np != np || sp.rowPtr.size() != (size_t)sp.nB + 1) return false;
+  P = rk4sSpPat(); P.n = n; P.nb = l.nb; P.np = np; P.nJ = sp.nJ;
+  P.at = l.at; P.pos = std::vector<int>((size_t)sp.nB, -1);
+  if (l.at.empty()) { P.at = std::vector<int>((size_t)nP); std::iota(P.at.begin(), P.at.end(), 0); }
+  for (int j = 0; j < nP; ++j) if (P.at[j] >= 0) P.pos[P.at[j]] = j;
   // block 0's x-x entries (a, b) -> slot; every other block's diagonal entries must be the same set
   std::vector<int> m0((size_t)n * n, -1);
-  for (int i = 0; i < n; ++i) for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
+  for (int i = 0; i < n; ++i) for (int e = sp.rowPtr[P.at[i]]; e < sp.rowPtr[P.at[i] + 1]; ++e) {
     const int t = sp.rw[e].a;
-    if (t < n) m0[(size_t)i * n + t] = sp.rw[e].k;
-    else if (t < sp.nB) return false;   // block 0 couples to no sensitivity block
+    if (t >= sp.nB) continue;
+    if (P.pos[t] >= n) return false;   // block 0 couples to no sensitivity block
+    m0[(size_t)i * n + P.pos[t]] = sp.rw[e].k;
   }
-  for (int r = 0; r < nb; ++r) for (int a = 0; a < n; ++a) {
-    if (!rk4sSpBlkRow(sp, n, r, a, m0, P)) return false;
+  for (int r = 0; r < l.nb; ++r) for (int a = 0; a < n; ++a) {
+    if (!rk4sSpBlkRow(sp, r, a, m0, P)) return false;
   }
-  if (!diagByValue && !P.dgK.empty()) return false;
-  rk4sSpRowPtr(P, (size_t)sp.nB);
+  if (l.at.empty()) { P.at.clear(); P.pos.clear(); }   // (the states' own order)
+  rk4sSpRowPtr(P, (size_t)nP);
   return true;
 }
 // the second-derivative entries (dJ/dtheta, dJ/dy) as lhs-style indices with their value slots
