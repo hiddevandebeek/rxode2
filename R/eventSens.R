@@ -2878,6 +2878,29 @@
     (!is.null(.i$map$pruned) || is.list(.rxEventSensSymLayout(.i$map, .i$map$states, .i$map$sensParams)))
 }
 
+#' Which states are copies that rxode2 (or a seeded sweep) generated from another state
+#'
+#' `rx_sg_<state>` or `rx_as_<state>_<suffix>` of another state in `states`, the rule of
+#' `etTransTangentState()` in src/etTran.cpp.  The prefix alone is not enough: the parser
+#' accepts it in a user's own compartment name.
+#'
+#' @param states state names of one model.
+#' @return logical vector along `states`.
+#' @noRd
+.rxGeneratedCopy <- function(states) {
+  .sg <- startsWith(states, "rx_sg_")
+  .as <- startsWith(states, "rx_as_")
+  .base <- states[!(.sg | .as | startsWith(states, "rx__sens_"))]
+  .rest <- substring(states, 7L)
+  .of <- vapply(
+    .rest,
+    function(.r) any(startsWith(.r, paste0(.base, "_")) & nchar(.r) > nchar(.base) + 1L),
+    logical(1),
+    USE.NAMES = FALSE
+  )
+  (.sg & .rest %in% .base) | (.as & .of)
+}
+
 #' Is this sensitivity layout missing some (state, parameter) states?
 #'
 #' `.rxSens()` builds the full grid over the ODE states, so a pruned model has,
@@ -2916,9 +2939,14 @@
   .base <- .base[.base %in% .own]
   .suf <- substring(.sn, nchar(.own) + 14L)
   .ord <- lengths(regmatches(.suf, gregexpr("_BY_", .suf, fixed = TRUE))) + 1L
+  .copy <- .rxGeneratedCopy(.base)
   for (.o in unique(.ord)) {
     .w <- .ord == .o
     .n <- tabulate(match(.own[.w], .base), nbins = length(.base))
+    ## the contracted copies of a seeded adjoint / Hessian sweep have no second order of their
+    ## own: only a copy without any row of this order is left out of its comparison
+    .cmp <- .o == 1L | !.copy | .n > 0L
+    .n <- .n[.cmp]
     if (any(.n != .n[1])) {
       return(TRUE)
     }
@@ -2927,7 +2955,7 @@
     }
     ## every state keeps the same parameter tuples unless pruned
     .key <- vapply(
-      split(.suf[.w], factor(.own[.w], levels = .base)),
+      split(.suf[.w], factor(.own[.w], levels = .base))[.cmp],
       function(.x) paste(sort(.x), collapse = " "),
       character(1)
     )
