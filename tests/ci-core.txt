@@ -84,3 +84,15 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+cmt-lhs
+codegen-lhs-locals
+issue-lhs-string-segfault
+lhs-ifelse
+lhs-lag
+lhs-lag-symengine
+lhs-param
+lhs-store
+lhs-str
+rxs-dead-lhs
+symengine-lhs0-order
+ui-lhs
