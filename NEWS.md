@@ -2118,6 +2118,9 @@
   `calcSens`, and with an `alag()` those of the same regimen given as repeated
   doses.  Its later starts and stops used the rate read before the steady-state
   cycles, so with sensitivities the infusion never ended (#2864).
+- Second-order event sensitivities of a classic `ss = 2` fixed-duration record
+  longer than `ii`, with an `alag()` and an `f()` that read parameters, no longer
+  count the record's own `f()` forcing among the rates before it (#2864).
 - A steady-state fixed-duration infusion longer than `ii` whose `f()` reads a
   state now reaches the steady state of the same regimen given as repeated
   doses.  Each stop of the steady-state cycles removed the rate of the newest
