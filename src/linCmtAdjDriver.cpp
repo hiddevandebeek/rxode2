@@ -295,6 +295,16 @@ static int buildSeed(const rx_solving_options_ind *ind, rxLcAdjReq *q, const LcR
   return 1;
 }
 
+// the seeds and direct terms of every seed set (0 with why set as in buildSeed)
+static int buildSeeds(const rx_solving_options_ind *ind, rxLcAdjReq *q, const LcRow *rows, int nt, int nS,
+                      std::vector<double> &seed, std::vector<double> &direct) {
+  const int nA = q->ncmt + q->oral, cen = q->oral ? 1 : 0;
+  const size_t sz = seed.size() / nS, nSlot = direct.size() / nS;
+  for (int s = 0; s < nS; s++)
+    if (!buildSeed(ind, q, rows, nt, nA, cen, s, &seed[sz * s], &direct[nSlot * s])) return 0;
+  return 1;
+}
+
 // every record index of the request is a record of the subject
 static int recsOk(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
   for (int o = 0; o < q->nObs; o++)
@@ -304,11 +314,15 @@ static int recsOk(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
   return 1;
 }
 
+// the request's sizes and flags are ones the driver can index with
+static bool badShape(const rxLcAdjReq *q) {
+  return q->ncmt < 1 || q->ncmt > 3 || (q->oral != 0 && q->oral != 1) || q->nLane < 0 || q->nLane > 7 || q->ncs < 1 ||
+         q->nObs < 0 || q->nDose < 0;
+}
+
 static int checkReq(const rx_solving_options_ind *ind, rxLcAdjReq *q) {
   if (q->slotsTv) return refuse(q, 20, "not covered: time-varying linCmt slots (one slot set per subject only)");
-  if (q->ncmt < 1 || q->ncmt > 3 || (q->oral != 0 && q->oral != 1) || q->nLane < 0 || q->nLane > 7 || q->ncs < 1 ||
-      q->nObs < 0 || q->nDose < 0)
-    return refuse(q, 1, "bad arguments");
+  if (badShape(q)) return refuse(q, 1, "bad arguments");
   if (q->nEta > 0 && q->aSeed != NULL && (q->g == NULL || q->d2slot == NULL))
     return refuse(q, 2, "an aSeed needs g and d2slot");
   if (!recsOk(ind, q)) return 0;
@@ -350,8 +364,7 @@ extern "C" int rxode2LinCmtAdjGrad(struct rx_solving_options_ind_s *ind, rxLcAdj
   std::vector<double> seed(sz * nS, 0.0), pbar((size_t)nSlot * nS, 0.0), rbar((size_t)nt * 7 * nS, 0.0);
   std::vector<int> ti(nt, 0);
   std::vector<double> direct((size_t)nSlot * nS, 0.0);
-  for (int s = 0; s < nS; s++)
-    if (!buildSeed(ind, q, rows, nt, nA, cen, s, &seed[sz * s], &direct[(size_t)nSlot * s])) return 0;
+  if (!buildSeeds(ind, q, rows, nt, nS, seed, direct)) return 0;
   LcArgs a = {q->ncmt, q->oral, q->trans, q->th, q->nLane, q->lane, nS, q->nObs, q->obsRow, seed.data(),
               pbar.data(), rbar.data(), ti.data(), 0, 0};
   if (!lcSweep(ind, &a)) return sweepRefusal(q, a.why);
@@ -438,6 +451,10 @@ int testCb(struct rx_solving_options_ind_s *ind, int, void *) {
 }
 }  // namespace
 
+static void checkGeo(const std::vector<double> &g) {
+  if (g.size() < 5 || g[3] < 1 || tr.th.size() < 2) (Rf_error)("test hook: spec needs geo (5 values, ncs >= 1) and th");
+}
+
 extern "C" SEXP _rxTestLinCmtAdjArm(SEXP spec) {
   tr = TestReq();
   tr.th = vecOf<double>(spec, "th");
@@ -453,7 +470,7 @@ extern "C" SEXP _rxTestLinCmtAdjArm(SEXP spec) {
   tr.dDur = vecOf<double>(spec, "dDur");
   tr.lane = vecOf<int>(spec, "lane");
   std::vector<double> g = vecOf<double>(spec, "geo");  // ncmt oral trans ncs slotsTv
-  if (g.size() < 5 || g[3] < 1 || tr.th.size() < 2) (Rf_error)("test hook: spec needs geo (5 values, ncs >= 1) and th");
+  checkGeo(g);
   tr.ncs = (int)g[3];
   tr.nSet = g.size() > 5 && g[5] > 1 ? (int)g[5] : 1;
   rxMemAssign(fixed, tr.grad, (size_t)tr.ncs * tr.nSet, 0.0);  // test-only request buffer
