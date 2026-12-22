@@ -914,8 +914,9 @@ struct lsAdjPr {
   static void st2(double *p, V2 v) { memcpy(p, &v, sizeof(V2)); }
   // the terms [q, qe) of one row run, added to the registers a
   template <int N> void denseRun(V2 *a, int &q, int qe) {
+    const double *Mp = M.data(), *Wp = WT.data(); const int *c = tC.data(), *src = tS.data();
     for (; q < qe; ++q) {
-      const double m = M[tC[q]]; const double *w1 = &WT[(size_t)tS[q] * N];
+      const double m = Mp[c[q]]; const double *w1 = Wp + (size_t)src[q] * N;
       if (N >= 8 && m == 0.0) continue;   // (a narrow row costs less than the branch)
       for (int j = 0; j < N / 2; ++j) a[j] += m * ld2(w1 + 2 * j);
     }
@@ -923,11 +924,11 @@ struct lsAdjPr {
   template <int N> void sparseRun(V2 *a, int &q, int qe) {
     double buf[N];
     for (int j = 0; j < N / 2; ++j) st2(buf + 2 * j, a[j]);
-    for (; q < qe; ++q) if (M[tC[q]] != 0.0) addSparse(buf, M[tC[q]], tS[q], N);
+    const double *Mp = M.data(); const int *c = tC.data(), *src = tS.data();
+    for (; q < qe; ++q) if (Mp[c[q]] != 0.0) addSparse(buf, Mp[c[q]], src[q], N);
     for (int j = 0; j < N / 2; ++j) a[j] = ld2(buf + 2 * j);
   }
   template <int N> void rowsPN() {
-    for (size_t x = 0; x < gDst.size(); ++x) WT[gDst[x]] = W[gSrc[x]];
     for (size_t i = 0; i < tRow.size(); ++i) {
       V2 a[N / 2];
       for (int j = 0; j < N / 2; ++j) a[j] = V2{0.0, 0.0};
@@ -942,15 +943,17 @@ struct lsAdjPr {
   // buf[d] += m WT[s][d] over the directions with a tangent in s
   void addSparse(double *buf, double m, int s, int nd) {
     const double *w1 = &WT[(size_t)s * nd];
-    for (int x = dOff[s]; x < dOff[s + 1]; ++x) buf[dList[x]] += m * w1[dList[x]];
+    const int *d = dList.data() + dOff[s], *dEnd = dList.data() + dOff[s + 1];
+    for (; d < dEnd; ++d) buf[*d] += m * w1[*d];
   }
   template <int N> void pairsN(double *row, double sc) {
     double ac[N];
+    const double *Wp = WT.data(), *Pp = PT.data(); const int *lu = vLU.data(), *ou = vOU.data();
     for (int a = 0, k = 0; a < nDir; ++a) {
       V2 s[N / 2];
       for (int j = 0; j < N / 2; ++j) s[j] = V2{0.0, 0.0};
-      for (int x = vOU[a]; x < vOU[a + 1]; ++x) {
-        const double wa = WT[(size_t)vLU[x] * N + a]; const double *pv = &PT[(size_t)vLU[x] * N];
+      for (int x = ou[a], xe = ou[a + 1]; x < xe; ++x) {
+        const double wa = Wp[(size_t)lu[x] * N + a]; const double *pv = Pp + (size_t)lu[x] * N;
         for (int j = 0; j < N / 2; ++j) s[j] += wa * ld2(pv + 2 * j);
       }
       for (int j = 0; j < N / 2; ++j) st2(ac + 2 * j, s[j]);
@@ -960,7 +963,6 @@ struct lsAdjPr {
   // any width: the same sums, one direction at a time
   void rowsPG() {
     const int nd = ndp; double *a = acc.data();
-    for (size_t x = 0; x < gDst.size(); ++x) WT[gDst[x]] = W[gSrc[x]];
     for (size_t i = 0; i < tRow.size(); ++i) {
       for (int d = 0; d < nd; ++d) a[d] = 0.0;
       for (int q = tOff[i]; q < tOff[i + 1]; ++q) {
@@ -999,8 +1001,11 @@ struct lsAdjPr {
   }
   // the tangents at the state y: W[d][v] (the parameter components stay 1 where they are set)
   void setW(const double *y) {
-    for (size_t x = 0; x < sDst.size(); ++x) W[sDst[x]] = y[sSrc[x]];
+    double *w = W.data(), *wt = WT.data(); const int *d = sDst.data(), *g = gDst.data(), *src = sSrc.data();
+    for (size_t x = 0, n = sDst.size(); x < n; ++x) { const double v = y[src[x]]; w[d[x]] = v; wt[g[x]] = v; }
   }
+  // WT after W was written directly
+  void gatherW() { for (size_t x = 0; x < gDst.size(); ++x) WT[gDst[x]] = W[gSrc[x]]; }
   // the same for several weight sets: the entries [ea, eb) contracted with the directions once, G[r * npr + pair] for the
   // r-th row that has entries, gRow[r] (less row0); a set's row then gains sum_r w(gRow[r]) G[r]
   std::vector<double> G; std::vector<int> gRow;
@@ -1027,11 +1032,12 @@ struct lsAdjPr {
   // M[cell] = sum over the entries [ea, eb) of w(row) * H(entry)
   template <class Wf> void cells(Wf &&w, int ea, int eb, int row0, const double *H) {
     std::fill(M.begin(), M.end(), 0.0);
+    double *m = M.data(); const int *cell = eCell.data(), *hs = eH.data();
     for (int e = ea, en; e < eb; e = en) {
       en = std::min(eNx[e], eb);
       const double wi = w(h2[4 * e] - row0);
       if (wi == 0.0) continue;
-      for (; e < en; ++e) M[eCell[e]] += wi * H[eH[e]];
+      for (; e < en; ++e) m[cell[e]] += wi * H[hs[e]];
     }
   }
   // row[pair (a, b)] += sc * W_a' M W_b, M = sum_i w(i - row0) D2(row i) over the entries [ea, eb) (H: the companion's
@@ -3769,6 +3775,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             }
             for (int s = 0; s < 2; ++s) {   // omega' (D2f-[dZ-_a, dZ-_b] - D2f+[dZ+_a, dZ+_b])
               for (int d = 0; d < pr.nDir; ++d) std::copy(lgZ[s].begin() + (size_t)d * nBx, lgZ[s].begin() + (size_t)(d + 1) * nBx, pr.W.begin() + (size_t)d * pr.nVar);
+              pr.gatherW();
               pr.quad(row, s == 0 ? 1.0 : -1.0, [&](int i) { return s == 0 ? lgMk(i) * lgOm[i] : lgOm[i]; },
                       0, pr.e1, 0,
                       lgO[s].data() + nBx + nJ);
