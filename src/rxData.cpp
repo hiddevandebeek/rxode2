@@ -10777,7 +10777,8 @@ static int rxAdjVjpCompanion(int npVjp, int method, CharacterVector &lhs, int nB
 }
 
 // Scans a model's states and lhs for the adjoint expansion (.rxAdjointExpand).
-// lay[0..15] = adjoint (1, or 2 with companion-carried blocks; + 4 with tangents of the parameters), nBase, np, fxOff, fpOff, dfOff, jpOff, jyOff, fxdOff,
+// lay[0..15] = adjoint (1, or 2 with companion-carried blocks; + 4 with tangents of the parameters), nBase, np,
+// fxOff, fpOff, dfOff, jpOff, jyOff, fxdOff,
 // tauOff, dtauOff, dlagOff, drateOff, sensOff, method, dx0Off.  Returns 0 (layout
 // filled), 1 (no expansion: forward-only) or 2 (refused; why: 1 no ODE state,
 // 2 sensitivity states without the Jacobian lhs, 3 a method that needs the

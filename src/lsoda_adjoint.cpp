@@ -1446,7 +1446,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
   T.passes = lsSeeded || lsForce;
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a compartment on)
-  const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);   // (the eta tangents the event sensitivities jump, adjTanJump.h)
+  // the eta tangents the event sensitivities jump (adjTanJump.h)
+  const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0 ||
     (op->adjDfOff >= 0 && tanL.on() && rxAdjHasMult(ind));
   T.preT.clear(); T.preI.clear(); T.preY.clear(); T.preR.clear(); T.preOn.clear();
@@ -3641,11 +3642,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       };
       // The jump of the tangents at a bolus, replace or multiply (adjTanJump.h): x+ = G(x-), row c of G_x is g (1, 0 or
       // the factor) times the unit row, G_p = b F_p e_c with b the amount (times x-_c for a multiply).  dlag, dF: its
-      // lag and F rows (NULL: none); ym, yp the states before and after it, df = G_z f(ym) - f(yp).  The part of lambda_x
-      // goes to tanG: add it (tanAdd) once the costate has been through G_x
+      // lag and F rows (NULL: none); ym, yp the states before and after it, df = G_z f(ym) - f(yp).  The part of
+      // lambda_x goes to tanG: add it (tanAdd) once the costate has been through G_x
       std::vector<double> tanKeep, tanM, tanG;
       auto tanJump = [&](const XPlan &P, const double *V, const lsAdjEv &E, const double *dlag, const double *dF,
-                         double t, const std::vector<double> &ym, const std::vector<double> &yp, const std::vector<double> &df) {
+                         double t, const std::vector<double> &ym, const std::vector<double> &yp,
+                         const std::vector<double> &df) {
         const int ns = tanL.ns, nA = tanL.nA, c = E.cmt;
         tanG.clear();
         if (c >= ns) return;
