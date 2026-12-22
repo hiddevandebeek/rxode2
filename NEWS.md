@@ -19,6 +19,8 @@
   `options(rxode2.compile.direct = FALSE)` goes back to `R CMD SHLIB`.
 - Faster Laplace set-up of `linCmt()` models: the symengine-to-rxode2 translation remembers its answers
   for names, constant folds and `Subs()` texts.  The generated code is unchanged.
+- Shorter C compile of generated models: the subject-level constants function tests its lines' parameters in one loop over
+  a table instead of one written-out condition per line.  The values are the same.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
