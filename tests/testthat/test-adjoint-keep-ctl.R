@@ -146,8 +146,8 @@ rxTest({
     # identical() only if the factor, the parameter and the copied states are all read right
     .par <- function(i) c(.oral$par(i), w = 0.5)
     .with <- function(eq) c(modifyList(.models$theo, list(txt = paste0(.oral$txt, "\n", eq), par = .par)))
-    .G <- .setup(.with("d/dt(sig) <- 2*w*depot - 0.3*sig"), 4L)
-    .K <- .setup(.with("d/dt(s) <- depot - 0.3*s\nwUsed <- w"), 4L)
+    .G <- .setup(.with("d/dt(sig) <- 2*w*depot - 0.3*sig*sig"), 4L)
+    .K <- .setup(.with("d/dt(s) <- depot - 0.3*s*s\nwUsed <- w"), 4L)
     expect_identical(rxModelVars(.G$m)$params, rxModelVars(.K$m)$params)
     .n <- length(.G$ids)
     .w <- match("w", rxModelVars(.G$m)$params) - 1L
@@ -172,7 +172,7 @@ rxTest({
     .rep <- .run(2L)
     expect_identical(.done(), rep(1L, .n))
     expect_identical(.rep$grad, .ref$grad)
-    # another factor is another record: the map is what the gradient reads
+    # another factor is another record: the map is what the gradient reads (sig enters its equation squared)
     .other <- .run(4L)
     expect_identical(.done(), rep(1L, .n))
     expect_false(identical(.other$grad, .ref$grad))
