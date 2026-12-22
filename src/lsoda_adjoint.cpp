@@ -1101,9 +1101,8 @@ struct lsAdjX {
     rxMemAssign(adjointSweep, M, (size_t)n * n, 0.0); rxMemAssign(adjointSweep, Mi, (size_t)n * n, 0.0);
     return on = true;
   }
-  // out = f_x^-T at the state of the Jacobian entries Jv; false: singular.  unread (a constant steady state): the
-  // accumulators
-  // get -1 on the diagonal, as in rk4sSsIc::contFactor, and singular is a scaled test
+  // out = f_x^-T at the state of the Jacobian entries Jv; false: singular. unread (a constant steady state): the
+  // accumulators get -1 on the diagonal, as in rk4sSsIc::contFactor, and singular is a scaled test
   bool invT(const double *Jv, std::vector<double> &out, std::vector<char> *unread = NULL) {
     double *m = M.data();
     for (int i = 0; i < n * n; ++i) m[i] = 0.0;
@@ -3453,9 +3452,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         std::fill(nu, nu + P.T, 0.0);
         for (std::vector<double> &m : muS) std::fill(m.begin(), m.end(), R_NaN);
       };
-      // The costate at the start of the search goes to the initial conditions; into `before` for the states that
-      // start from their
-      // value before the dose (NULL: the window's start, where that is the initial one)
+      // The costate at the start of the search goes to the initial conditions; into `before` for the states that start
+      // from their value before the dose (NULL: the window's start, where that is the initial one)
       auto ssBefore = [&](const XPlan &P, const lsSsRecord &R, double *nu, double *before) {
         std::fill(before, before + P.T, 0.0);
         if (R.snap < 0 || (int)_lsSsAll[R.snap].current.size() < nBase) return;

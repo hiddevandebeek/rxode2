@@ -528,8 +528,7 @@ static inline void rk4sMuAddSs2(std::vector<double> &muR, const std::vector<doub
 }
 
 // lam at the state before a steady-state dose: K'lam, what the search keeps of that state (the nBase x nBase block
-// after dY_ss/dp
-// in S, when it keeps any), and for ss = 2 (replace = false) lam itself too.  false: nothing is left
+// after dY_ss/dp in S, when it keeps any), and for ss = 2 (replace = false) lam itself too. false: nothing is left
 static bool rk4sSsKeep(const rxAdjVec &S, std::vector<double> &lam, int nBase, int np, bool replace) {
   std::vector<double> nu(nBase, 0.0);
   if (S.size() > (size_t)nBase * np) {
@@ -542,8 +541,7 @@ static bool rk4sSsKeep(const rxAdjVec &S, std::vector<double> &lam, int nBase, i
   return any;
 }
 // The rows (*S)[z] at a steady-state dose: ss = 2 (its own), or ss = 1 when the search keeps something of the state
-// before it
-// (the others: rk4sSsIc::applySss).  false: no costate goes on
+// before it (the others: rk4sSsIc::applySss). false: no costate goes on
 static bool rk4sApplySsRows(const rk4sSsMats *S, int z, std::vector<double> &lam, std::vector<double> &mu, int nBase,
   int np, bool replace) {
   if (S == NULL || z < 0 || (size_t)z >= S->size() || (*S)[z].empty()) return false;
@@ -9195,8 +9193,7 @@ struct rk4s_ss1Ev {
   int cmt = -1; double amtRaw = 0.0, ii = 0.0;                      // bolus
   bool ss2 = false;   // an ss = 2 bolus: its peak is D(F) + Phi(peak), so dF enters at every power j >= 0, read at the dose's own time
   // the state the search started from, the states that have there the value from before the dose, and whether another
-  // record at
-  // the window's start came before the dose
+  // record at the window's start came before the dose
   std::vector<double> start; std::vector<char> current; bool prior = false;
   bool inf = false; int infCmt = -1; double dur = 0.0, dur2 = 0.0, rate = 0.0, rate2 = 0.0;
   int mdl = 0; double mdlAmt = 0.0, mdlAmtRaw = 0.0; size_t onSteps = 0;   // modeled rate()/dur()
@@ -9303,12 +9300,11 @@ static bool rk4sRecordLagInfPeriod(rx_solving_options_ind *ind, rx_solving_optio
 // Record the steady-state period of an interior kind-1 ss=1 event from its
 // captured state: a bolus flows over ii from its peak; a periodic infusion runs
 // its ON then OFF phase (onSteps = the ON->OFF step).
-// (end: the state at the end of the period)
+// (y: the state at the start of the period in, at its end out)
 static void rk4sRecordSs1Period(rx_solving_options_ind *ind, rx_solving_options *op, t_dydt dydt,
-                                int *neq, const rksTableau &T, int nAll, rk4s_ss1Ev &E,
-                                  std::vector<double> *end = NULL) {
+                                int *neq, const rksTableau &T, int nAll, rk4s_ss1Ev &E, std::vector<double> &y) {
   rk4sNewindScope _ni(ind, E.rec);
-  std::vector<double> y(E.y.begin(), E.y.end()), scratch;
+  std::vector<double> scratch;
   if (E.inf && E.lag >= 0.0) {
     E.closed = rk4sRecordLagInfPeriod(ind, op, dydt, neq, T, nAll, y, E.lagCmt, E.rate, E.dur, E.dur + E.dur2, E.lag, &E.rec,
                                       E.lagHook, E.lagFd, scratch);
@@ -9344,19 +9340,22 @@ static void rk4sRecordSs1Period(rx_solving_options_ind *ind, rx_solving_options 
   } else if (E.ii > 0.0) {
     rks_step_interval(ind, op, dydt, neq, T, nAll, op->adjNbase, y.data(), 0.0, E.ii, &E.rec, scratch);
   }
-  if (end != NULL) *end = y;
+}
+static void rk4sRecordSs1Period(rx_solving_options_ind *ind, rx_solving_options *op, t_dydt dydt,
+                                int *neq, const rksTableau &T, int nAll, rk4s_ss1Ev &E) {
+  std::vector<double> y(E.y.begin(), E.y.end());
+  rk4sRecordSs1Period(ind, op, dydt, neq, T, nAll, E, y);
 }
 
 // ---- dY_ss/dp of a steady state ----
-// The short way sums the transposed period at Y_ss until the costate is gone (a continuous infusion: -J^-1 df/dp). 
-// It is right
-// when Y_ss does not depend on where the search starts.  It does for a state with d/dt() = 0 and for any other
-// conserved
-// quantity c(x, p): then I - M (J) is singular, and c'(x0) and the periods in which the state still moves count.  Those
-// subjects are reversed over the periods of the search from its own start (rk4sSsIc::pathS; liblsodaadj: ssPath).
+// The short way sums the transposed period at Y_ss until the costate is gone (a continuous infusion: -J^-1 df/dp). It
+// is right when Y_ss does not depend on where the search starts. It does for a state with d/dt() = 0 and for any other
+// conserved quantity c(x, p): then I - M (J) is singular, and c'(x0) and the periods in which the state still moves
+// count. Those subjects are reversed over the periods of the search from its own start (rk4sSsIc::pathS; liblsodaadj:
+// ssPath).
 //
-// The costate nu (n values) after one more period: gone (1), repeats itself (-1: the sum does not end), or neither
-// yet (0)
+// The costate nu (n values) after one more period: gone (1), repeats itself (-1: the sum does not end), or neither yet
+// (0)
 struct rk4sSsSettle {
   std::vector<double> last;
   int next(const double *nu, size_t n) {
@@ -9367,8 +9366,7 @@ struct rk4sSsSettle {
   }
 };
 // The states that no other equation reads and that have no steady state of their own (accumulators), one after the
-// other: a zero
-// column of A = I - M or J (row-major).  The other states do not need them
+// other: a zero column of A = I - M or J (row-major). The other states do not need them
 static std::vector<char> rk4sSsUnread(const double *A, int n) {
   std::vector<char> un(n, 0);
   for (bool more = true; more;) {
@@ -9403,8 +9401,7 @@ static double rk4sSsPivot(std::vector<double> &B, int m, int k) {
   return fabs(B[k*m+k]);
 }
 // Whether A without the states `skip` is singular: the smallest pivot, with every row and column scaled to 1 (an
-// exactly
-// singular matrix leaves a pivot of rounding size, not 0)
+// exactly singular matrix leaves a pivot of rounding size, not 0)
 static bool rk4sSsSingular(const double *A, int n, const std::vector<char> &skip) {
   std::vector<int> ix;
   for (int i = 0; i < n; ++i) if (!skip[i]) ix.push_back(i);
@@ -9425,9 +9422,8 @@ static bool rk4sSsSingular(const double *A, int n, const std::vector<char> &skip
 // stretches)
 struct rk4sSsPath {
   std::vector<std::vector<double> > y; std::vector<double> len, end, top;
-  // next(y, len): the state one period (or `len` time units) later, false: failed.  D: what the regimen adds at the
-  // end of a
-  // period (a bolus).  rate: the norm of J of a continuous infusion (0: periods).  unread states need not settle
+  // next(y, len): the state one period (or `len` time units) later, false: failed. D: what the regimen adds at the end
+  // of a period (a bolus). rate: the norm of J of a continuous infusion (0: periods). unread states need not settle
   template <class Next>
   bool run(const double *start, const double *D, int n, double rate, const std::vector<char> &unread, Next next) {
     std::vector<double> v(n);
@@ -9465,8 +9461,9 @@ struct rk4sSsPathScope {
   ~rk4sSsPathScope() { std::copy(ir.begin(), ir.end(), ind->InfusionRate); ind->rc[0] = rc; ind->err = err; }
 };
 static void rk4sSsPathWarn(const rx_solving_options_ind *ind) {
-  rxSolveWarnPush(ind->id,
-    "adjoint sensitivities declined: the steady state depends on where its search starts, and the periods from there do not lead to the solved state (ssMethod = \"iterate\" or a larger maxSS can help)");
+  rxSolveWarnPush(ind->id, "adjoint sensitivities declined: the steady state depends on where its search starts, "
+                  "and the periods from there do not lead to the solved state "
+                  "(ssMethod = \"iterate\" or a larger maxSS can help)");
 }
 
 // Shared steady-state IC applicator for the composite (AutoSwitch) backward fill.
@@ -9511,8 +9508,7 @@ struct rk4sSsIc {
   bool haveCont = false; std::vector<double> FXc, contFP; std::vector<int> contPiv;   // continuous ss=1
   std::vector<char> contUnread; bool contBad = false;              // (its accumulators; J is singular)
   // the solve the window start's record came from, and its S when the short way does not hold (0: not formed, 1, -1:
-  // declined)
-  // continuous ss=1
+  // declined) continuous ss=1
   rx_solving_options_ind *cxInd = NULL; rx_solving_options *cxOp = NULL; int cxSub = 0; rk4s_ss1Ev *winE = NULL;
     int winSt = 0; rxAdjVec winS;
   std::vector<double> Ybar, kbar, abar;                            // period-transpose scratch
@@ -9726,7 +9722,7 @@ struct rk4sSsIc {
     if (fCmt == wsFCmt) for (size_t q = 0; q < extraF.size(); ++q)
       for (int p = 0; p < np; ++p) muAcc[p] += extraF[q].second*dFv[extraF[q].first*np+p]*nu[extraF[q].first];
   }
-  // the geometric series sum_j (M^T)^j nu over the period: its parameter sums into muAcc.  false: a costate stays (I
+  // the geometric series sum_j (M^T)^j nu over the period: its parameter sums into muAcc. false: a costate stays (I
   // - M is
   // singular) or decays too slowly, exactS() has the answer
   template <class Tape>
@@ -9746,8 +9742,7 @@ struct rk4sSsIc {
   void toStart(const double *nu, double *muAcc) const { rk4sAddIni(dx0.empty() ? NULL : dx0.data(), nu, muAcc, nBase,
     np); }
   // row k of a steady state's S = dY_ss/dp from its sums mu and the costate nu at the start of the search: for the
-  // states
-  // `current` it goes on to the state before the dose, in the nBase x nBase block after S
+  // states `current` it goes on to the state before the dose, in the nBase x nBase block after S
   template <class V>
   void setRow(V &S, int k, std::vector<double> &mu, std::vector<double> &nu, const std::vector<char> &current) {
     if (S.size() > rowsSize(false)) for (int j = 0; j < nBase; ++j) if (current[j]) {
@@ -9757,7 +9752,7 @@ struct rk4sSsIc {
     std::copy(mu.begin(), mu.begin() + np, S.begin() + (size_t)k*np);
   }
   size_t rowsSize(bool keep) const { return (size_t)nBase*np + (keep ? (size_t)nBase*nBase : 0); }
-  // LU of J at a constant steady state; an accumulator (rk4sSsUnread) gets -1 on the diagonal.  false: singular
+  // LU of J at a constant steady state; an accumulator (rk4sSsUnread) gets -1 on the diagonal. false: singular
   bool contFactor(double *J, int *piv, std::vector<char> &unread) const {
     unread = rk4sSsUnread(J, nBase);
     if (rk4sSsSingular(J, nBase, unread)) return false;
@@ -9809,12 +9804,13 @@ struct rk4sSsIc {
     rk4s_rec R; R.s = sN; R.nq = nBase; R.ni = E.rec.ni; R.ssT = E.rec.ssT; R.ssIdx = E.rec.ssIdx;
     E.rec = R; E.lagHook.clear(); E.lagFd.clear();
     rxAdjAssign(E.y, y.begin(), y.end()); rxAdjResize(E.y, eff, 0.0);
-    rk4sRecordSs1Period(ind, op, _rxAdjLagDydt, neq, Tss, eff - op->numLin - op->numLinSens - op->numLinCarry, E, &end);
+    end.assign(E.y.begin(), E.y.end());
+    rk4sRecordSs1Period(ind, op, _rxAdjLagDydt, neq, Tss, eff - op->numLin - op->numLinSens - op->numLinCarry, E, end);
     end.resize(nBase);
     return E.rec.nStep() > 0;
   }
   // S when the sum over the period at Y_ss does not end: (I - M)^-1 when that exists, else over the search's periods.
-  // Continuous infusion: only the latter.  false: declined (S is NaN)
+  // Continuous infusion: only the latter. false: declined (S is NaN)
   bool exactS(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, std::vector<double> &Ascratch,
     const rk4s_ss1Ev &E0, rxAdjVec &S, bool keep) {
     rxAdjVec dFsave = dFv; const int fFromSave = fFrom;
@@ -9899,8 +9895,7 @@ struct rk4sSsIc {
     return true;
   }
   // The search's periods from its own start, first forward (only the state at the start of each is kept), then each
-  // recorded
-  // again and transposed, last first
+  // recorded again and transposed, last first
   bool pathS(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, std::vector<double> &Ascratch,
     rk4s_ss1Ev &E, const std::vector<double> &Y,
              const std::vector<double> &D, double rate, const std::vector<char> &unread, rxAdjVec &S, bool keep) {
@@ -9915,24 +9910,29 @@ struct rk4sSsIc {
     };
     if (!path.run(E.start.data(), D.data(), nBase, rate, unread, next)) return false;
     for (int i = 0; i < nBase; ++i) if (!unread[i] && !path.ends(i, Y[i])) return false;
-    std::vector<std::vector<double> > nu(nBase, std::vector<double>(nBase, 0.0)), mu(nBase, std::vector<double>(np,
-      0.0));
+    std::vector<std::vector<double> > nu(nBase, std::vector<double>(nBase, 0.0));
+    std::vector<std::vector<double> > mu(nBase, std::vector<double>(np, 0.0));
     for (int k = 0; k < nBase; ++k) nu[k][k] = 1.0;
     for (size_t q = path.y.size(); q-- > 0;) {
       std::vector<double> y = path.y[q];
       if (!next(y, path.len[q])) return false;
-      Period P; loadPeriod(cSub, ind, op, Ascratch, E, P);
-      const int j = (int)(path.y.size() - q);
-      for (int k = 0; k < nBase; ++k) {
-        if (j == 1) addFTerm(0, P.fCmt, P.fAmt, nu[k], mu[k]);
-        backPeriod(P, j, nu[k], mu[k]);
-      }
+      backAll(cSub, ind, op, Ascratch, E, (int)(path.y.size() - q), nu, mu);
     }
     for (int k = 0; k < nBase; ++k) {
       if (unread[k] && !path.ends(k, Y[k])) std::fill(mu[k].begin(), mu[k].end(), R_NaN);
       setRow(S, k, mu[k], nu[k], E.current);
     }
     return true;
+  }
+  // the period recorded in E transposed on every costate, as the j-th of the sum
+  void backAll(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, std::vector<double> &Ascratch,
+               rk4s_ss1Ev &E, int j, std::vector<std::vector<double> > &nu, std::vector<std::vector<double> > &mu) {
+    Period P;
+    loadPeriod(cSub, ind, op, Ascratch, E, P);
+    for (int k = 0; k < nBase; ++k) {
+      if (j == 1) addFTerm(0, P.fCmt, P.fAmt, nu[k], mu[k]);
+      backPeriod(P, j, nu[k], mu[k]);
+    }
   }
   // materialize the fixed-point sensitivity (I-M)^{-1}B row-by-row (geometric series).
   template <class Tape, class V>

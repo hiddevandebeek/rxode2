@@ -4944,9 +4944,8 @@ static thread_local int _adjSSOverIi = 0;   // a lagged ss dose: how many whole 
 RX_TLS_OBJ(static, std::vector<double>, _adjSS2peak);   // (declared here for the snapshot below; documented at its uses)
 // what the ss = 2 dose added to the state (the saved state before it): the added regimen's own state is the state after minus this
 RX_TLS_OBJ(static, std::vector<double>, _adjSS2add);
-// the state the search of the ss dose being handled starts from, and which states have there the value from before
-// the dose (1)
-// instead of an initial condition
+// the state the search of the ss dose being handled starts from, and which states have there the value from before the
+// dose (1) instead of an initial condition
 RX_TLS_OBJ(static, std::vector<double>, _adjSSstart);
 RX_TLS_OBJ(static, std::vector<char>, _adjSScurrent);
 // Two-phase steady-state infusion period: rate _adjSSinfRate for _adjSSinfDur,
@@ -6134,9 +6133,8 @@ static void adjSsModeledFull(rx_solving_options_ind *ind, int infBixds, double t
   adjSsModeledLong(ind, c, wI, getDose(ind, ind->idose[infBixds]), t, yp, dur, 0.0, ii, 1, 1, lagged);
 }
 
-// Publishes the start yp of a steady-state search.  The model's initial conditions set only the states that have one,
-// unless
-// ssReset: a state they leave alone comes out as it went in, for two values
+// Publishes the start yp of a steady-state search. The model's initial conditions set only the states that have one,
+// unless ssReset: a state they leave alone comes out as it went in, for two values
 static void adjSsStartSet(int *neq, const double *yp, bool ss3, bool reset, t_update_inis u_inis) {
   const int n = neq[0];
   rxMemAssign(adjointSsState, _adjSSstart, yp, yp + n);
