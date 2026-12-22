@@ -1993,6 +1993,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     const int b = i < tanL.ns || tanL.nA == 0 ? i : i < tanL.T(tanL.nA, 0) ? (i - tanL.ns) % tanL.ns : i;   // (a tangent goes with its state)
     return q >= 0 && !T.preOn[q][b] && !(after && b == E.cmt);
   };
+  for (int a = 0; a < tanL.nA; ++a) for (int i = 0; i < tanL.ns && !sp.rowBase.empty(); ++i) sp.rowBase[tanL.T(a, i)] = i;
   auto ownF = [&](int sg, const lsAdjEv &E, double *f, bool after) {
     const int q = preOf(E);
     const auto &ir = LSg[sg].infRate;
@@ -2004,9 +2005,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     std::vector<double> fP(nBase, 0.0);
     rxMemAssign(adjointSweep, df, nBase, 0.0);
     lsRhs(sgi, t, y.data(), fP.data(), -1, 0.0, hA);
-    if (E.type < 21) preState(E, y);   // (a phantom dose, an infusion's start: only the history moves here)
+    const bool sw = E.type == 22 && offAt(preOf(E), E, E.cmt, false);   // (an infusion that switches its compartment on)
+    if (E.type < 21 || sw) preState(E, y);   // (a phantom dose, an infusion's start: only the history moves here)
     lsRhs(sgi, t, y.data(), df.data(), -1, 0.0, hB);
-    if (E.type == 0 || E.type == 5 || E.type == 6) { ownF(sgi, E, fP.data(), true); ownF(sgi, E, df.data(), false); }
+    if (E.type == 0 || E.type == 5 || E.type == 6 || E.type == 22) { ownF(sgi, E, fP.data(), true); ownF(sgi, E, df.data(), false); }
     if (E.type == 5 || E.type == 6) {
       const double g = E.type == 5 ? 0.0 : E.factor;
       df[E.cmt] *= g;
@@ -3358,21 +3360,6 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         std::copy(lgV.begin(), lgV.end(), V);
         return true;
       };
-      // the state before the (only) record at segment seg's start, and the right-hand side jump there weighted by dlag/dp:
-      // a lagged dose that switches its compartment on moves with the lag time, and the state after it by
-      // (phi_y f(y-) - f(y+)) dlag/dp, phi_y the record's map: mu += nu' (..) dlag/dp
-      auto onLag = [&](const XPlan &P, const double *V, int seg, const lsAdjEv &E) {
-        const lsAdjSeg &Sg = LSg[seg];
-        const double *yM = NULL; int cnt = 0;
-        for (size_t i = 0; i < Tx.preT.size(); ++i) if (fabs(Tx.preT[i] - Sg.t0) < 1e-8) { yM = Tx.preY[i].data(); ++cnt; }
-        if (seg == 0 || cnt != 1) { spBad = true; return; }   // (several records at one time: the state between them is not recorded)
-        std::vector<double> fM(nBase, 0.0), fP(nBase, 0.0);
-        lsRhs(seg - 1, Sg.t0, yM, fM.data());
-        lsRhs(seg, Sg.t0, Sg.y0.data(), fP.data());
-        aJ.clear();
-        for (int c = 0; c < nBx; ++c) if (fM[c] != fP[c]) aJ.push_back({c, fM[c] - fP[c]});
-        addQ(P, V, aJ, lagDualX(E, Sg.t0, Sg.y0.data()) + (size_t)E.cmt * np, 1.0, muK);   // (the lag as read at the record)
-      };
       // A dose at a segment's start (a bolus, a phantom dose, an infusion's start) also sets the dose history (tlast, podo,
       // ...) the right-hand side reads, at a time that moves with its lag.  The jump of the right-hand side at it is then
       // f(y-, history before) - f(y+, history after).  hEv: the history along the events of one time, last first (empty: the
@@ -3440,7 +3427,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         tanG.clear();
         if (c >= ns) return;
         const bool mult = E.type == 6;
-        const double gc = E.type == 0 ? 1.0 : E.type == 5 ? 0.0 : E.factor, b = E.amt * (mult ? ym[c] : 1.0);
+        const double gc = E.type == 0 || E.type == 22 ? 1.0 : E.type == 5 ? 0.0 : E.factor, b = E.amt * (mult ? ym[c] : 1.0);
         auto F1 = [&](int p) { return dF == NULL ? 0.0 : dF[(size_t)c * np + p]; };
         auto L1 = [&](int p) { return dlag == NULL ? 0.0 : dlag[(size_t)c * np + p]; };
         bool mv = false;
@@ -3516,7 +3503,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (int i = 0; i < nBx; ++i) if (dfEv[i] != 0.0) aJ.push_back({i, dfEv[i]});
         addQ(P, V, aJ, dlag + (size_t)E.cmt * np, 1.0, muK);
         addC(P, V, E.cmt, dlag, E.amtFt, muK);
-        if (tanL.on() && E.type == 0) { tanJump(P, V, E, dlag, op->adjDfOff >= 0 ? &lhs[op->adjDfOff] : NULL, tBack, yEv, yPost, dfEv); tanAdd(P, V); }
+        if (tanL.on() && (E.type == 0 || (E.type == 22 && offAt(preOf(E), E, E.cmt, false)))) { tanJump(P, V, E, dlag, op->adjDfOff >= 0 ? &lhs[op->adjDfOff] : NULL, tBack, yEv, yPost, dfEv); tanAdd(P, V); }
       };
       // the lag term of a replace / multiply whose landing time a modeled alag() moves:
       // mu += (nu' (g'(x-) f(x-) - f(x+)) + d(F amt)/dt nu_c (times x-_c for a multiply)) dlag/dp; yEv: x+ in, x- out
@@ -3588,10 +3575,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             }
             bolusF(P, V, E, dFb);
             if (op->adjDlagOff < 0) { if (!tanW.empty()) preState(E, yEv); continue; }
-            bool onChg = false;   // a dose that switches its compartment on: the right-hand side before and after differ by more than the added amount
-            if (seg > 0 && LSg[seg - 1].onS.size() == LSg[seg].onS.size()) for (size_t i = 0; i < LSg[seg].onS.size(); ++i) onChg = onChg || LSg[seg - 1].onS[i] != LSg[seg].onS[i];
-            if (onChg) onLag(P, V, seg, E);   // (its two right-hand sides have the history before and after)
-            else bolusL(P, V, evs, e, tBack, yBack, sgi);
+            bolusL(P, V, evs, e, tBack, yBack, sgi);
           } else if (E.type == 3) {             // a reset restores the initial conditions
             if (inner) { iniX(P, V); for (int c = 0; c < P.T; ++c) V[c] = 0.0; return false; }
             break;
@@ -3623,9 +3607,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             // (J at the state of this record: another one at the same time may have changed it)
             const bool own = w.live && E.cmt < tanL.ns && !std::equal(yEv.begin(), yEv.begin() + tanL.ns, yBack);
             if (own) { tanKeep = sp.out; sp.eval(tBack, yEv.data()); }
+            const std::vector<double> jKeep = w.j0;
             if (w.live) winRead(P, V, E.cmt, E.type == 22 ? w.s0 : w.s1, E.type == 22 ? w.j0 : w.j1);
             if (own) sp.out = tanKeep;
-            if (E.type == 22 && head && op->adjDlagOff >= 0) bolusL(P, V, evs, e, tBack, yBack, sgi);   // (the dose history)
+            const bool sw = E.type == 22 && offAt(preOf(E), E, E.cmt, false);   // switches c on: f before and after it, in bolusL,
+            if (sw) w.j0 = jKeep;                                                // holds the jump of its tangents too
+            if (E.type == 22 && (head || sw) && op->adjDlagOff >= 0) bolusL(P, V, evs, e, tBack, yBack, sgi);   // (and the dose history)
             preState(E, yEv);
           } else if (E.type == 20) {            // a compartment switched off: x_c := the solve's fixed initial value (a constant, not x_c(0)(p))
             mapX(P, V, E.cmt, 0.0);             // (at its data time: a lag time does not move it)
