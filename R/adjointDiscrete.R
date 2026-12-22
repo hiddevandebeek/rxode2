@@ -3259,6 +3259,12 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #' @noRd
 .rxAdjointOneStepOutputSeeds <- function() TRUE
 
+#' The adjoint methods whose seeded sweep forms pair rows (`rxode2AdjPairSet()` with directions)
+#' @return character vector of method names
+#' @keywords internal
+#' @noRd
+.rxAdjointPairMethods <- function() c("liblsodaadj", "dop853s")
+
 #' The one-step and liblsoda adjoint methods next to the plain solvers they reverse
 #'
 #' For the rule that the solver the user chooses is the one that runs forward and backward: an adjoint

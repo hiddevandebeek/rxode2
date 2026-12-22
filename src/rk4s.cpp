@@ -25,6 +25,13 @@
 bool rk4sSpLay(void *p, rk4sBlkLay &l);   // (lsoda_adjoint.cpp)
 bool rk4sSpBlkPattern(void *p, const rk4sBlkLay &l, int np, rk4sSpPat &P);
 const double *rk4sSpJv(void *p);
+// the pair rows of the exact outer Hessian (lsoda_adjoint.cpp)
+bool rk4sSpPairOk(void *p);
+void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, double *row);
+void rk4sSpPairStageH(void *p, const double *a, const double *kb, const double *H, double *row);
+int rk4sSpPairNh(void *p);
+void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row);
+void rk4sSpPairIni(void *p, double t, const double *y0, const double *lam, double *row);
 void rk4sSpSkipFill(void *p, bool on);
 void rk4sSpEval(void *p, double t, const double *y);
 void rk4sSpTenGet(void *p, rk4sSpTen &T);
@@ -10356,6 +10363,30 @@ static bool rk4sSpCopyJv(void *spH, const rk4sSpPat &spP, int nJ, double *dst) {
   return rk4sSpDiagEq(spP, rk4sSpJv(spH));
 }
 
+// the pair row's term of step n, stage i with stage costate kb (nothing when the set carries no pair row)
+static void rk4sPairStageAt(void *spH, rk4sPairCtx &pc, const rk4s_rec &rec, rx_solving_options_ind *ind,
+                            const rksTableau &T, int s, int nBase, size_t n, int i, const double *kb) {
+  if (pc.row == NULL) return;
+  const double h = rec.h[n], t0 = rec.t0[n];
+  rxAdjCovStepScope _cs(t0, h);
+  rk4sCtxScope _cx(&rec, n, ind);
+  rk4sSpPairStage(spH, t0 + T.c[i] * h, &rec.a[(n * s + i) * nBase], kb, pc.row);
+}
+// the pair row's terms at the ends: the outputs' second derivatives at the observations (weighted with the output
+// seeds of the set that carries the pairs) and those of the initial values (the costate lam at the start)
+static void rk4sPairEnds(rx_solving_options *op, rx_solving_options_ind *ind, void *spH, rk4sPairCtx &pc,
+                         const rk4s_rec &rec, const std::vector<double> &lam) {
+  if (pc.row == NULL) return;
+  if (pc.oseed != NULL) {
+    std::vector<int> obsI; rxAdjVec tObs, zObs;
+    rk4sObsData(op, ind, obsI, tObs, zObs);
+    const int neq = rxEffNeq(ind, op), nS = rk4sAdj().pairNOut;
+    for (size_t o = 0; o < obsI.size(); ++o)
+      rk4sSpPairOut(spH, obsI[o], tObs[o], &zObs[o * neq], pc.oseed + o * nS, pc.row);
+  }
+  rk4sSpPairIni(spH, rec.t0[0], &rec.a[0], lam.data(), pc.row);
+}
+
 static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                               int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
                               int fxOff, int fpOff, int dfOff, int sensOff,
@@ -11142,13 +11173,15 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
 }
 
 // The stage Jacobians of every step as the companion's value vectors (JVs[i][n * nJ ..]); false when a stage's values
-// break the block structure (the caller then takes the dense path).
+// break the block structure (the caller then takes the dense path).  HV[(n * sN + i) * nH ..]: the leading nH
+// second-derivative values, for the pair rows.
 static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec &rec, const rksTableau &T, void *spH,
                           const rk4sSpPat &spP, int nBase, int nJ, std::vector<double> &Ascratch,
-                          std::vector<std::vector<double> > &JVs) {
+                          std::vector<std::vector<double> > &JVs, int nH, std::vector<double> &HV) {
   const int sN = T.s;
   const size_t nStep = rec.h.size();
   for (int i = 0; i < sN; ++i) rxMemResize(adjointSweep, JVs[i], nStep * nJ);
+  rxMemResize(adjointSweep, HV, nStep * sN * nH);
   rk4sSpSkipFill(spH, true);
   bool ok = true;
   for (size_t n = 0; n < nStep && ok; ++n) {
@@ -11161,6 +11194,7 @@ static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec 
       if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
       else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
       ok = rk4sSpCopyJv(spH, spP, nJ, &JVs[i][n * nJ]);   // false: not block structured, the dense path
+      if (nH > 0) std::copy(rk4sSpHv(spH), rk4sSpHv(spH) + nH, &HV[(n * sN + i) * nH]);
     }
   }
   rk4sSpSkipFill(spH, false);
@@ -11243,8 +11277,10 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // steps (n*nfx + ...), FPs[i] likewise.  Stage i of step n is at
   // &rec.a[(n*sN + i)*nBase], time t0 + c_i*h.  The block form keeps FCs[i] (the first n
   // columns, nBase x n) instead of FXs[i] and checks the block structure on the way.
+  const int nH = useSp ? rk4sSpPairNh(spH) : 0;
+  std::vector<double> HV;
   if (useSp) {
-    useSp = rk4sSpStageJv(cSub, ind, rec, T, spH, spP, nBase, nJ, Ascratch, JVs);
+    useSp = rk4sSpStageJv(cSub, ind, rec, T, spH, spP, nBase, nJ, Ascratch, JVs, nH, HV);
     if (!useSp && !blkDense) useBlk = false;
   }
   if (!useSp) {
@@ -11314,6 +11350,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // jump transpose adds lambda^T S2 at each ss=2 dose's position
   rk4sSsIc ssInt;
   rk4sBlkScratch bsc;
+  rk4sPairCtx pc;   // the pair row of the set that carries the pairs (the seeded sweep points pc.row at it)
   // df/dy at a step's start state (stage 0) for the dose jumps
   auto fxStart = [&](size_t n) -> rk4sFx0 {
     const size_t k = n < nStep ? n : nStep - 1;
@@ -11333,16 +11370,19 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   rk4sLaneScr lsc;
   std::vector<const double *> spJvP(sN);
   // block form: S sets through one step; a set (or block) with zero costate does no work.  The infusion forcing only
-  // feeds the quadratures, so it is read from the lanes' stage costates after the step.
+  // feeds the quadratures, so it is read from the lanes' stage costates after the step; so are the pair rows.
   std::vector<double> kbB(nBase);
   auto stepSp = [&](size_t n, int S, std::vector<double> *const *lamS, std::vector<double> *const *muS) {
     for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
     rk4sLaneStep(spP, sN, T.A, T.b, rec.h[n], spJvP.data(), S, lamS, muS, lsc);
     for (int ai = 0; ai < (int)lsc.setOf.size(); ++ai) {
       const int k = lsc.setOf[ai];
-      for (int i = sN - 1; i >= 0 && infM.forces(n); --i) {
+      const bool forced = infM.forces(n);
+      for (int i = sN - 1; i >= 0 && (forced || pc.row != NULL); --i) {
         rk4sLaneStageKb(spP, lsc, i, ai, kbB.data());
-        infM.forcing(n, kbB.data(), *muS[k]);
+        if (forced) infM.forcing(n, kbB.data(), *muS[k]);
+        if (pc.row != NULL)
+          rk4sSpPairStageH(spH, &rec.a[(n * sN + i) * nBase], kbB.data(), &HV[(n * sN + i) * nH], pc.row);
       }
       postStep(n, *lamS[k], *muS[k]);
     }
@@ -11364,6 +11404,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int i = 0; i < sN; ++i) for (int j = 0; j < nBase; ++j) kb0[i * nBase + j] = h * T.b[i] * lamR[j];
       for (int i = sN - 1; i >= 0; --i) {
         double *kb = kb0 + i * nBase;
+        rk4sPairStageAt(spH, pc, rec, ind, T, sN, nBase, n, i, kb);
         rk4sBlkApply(bpat, &FCs[i][n * nfc], &FPs[i][n * nfp], kb, ac, bsc.abar.data(), muR.data());
         infM.forcing(n, kb, muR);
         rk4sBlkAxpy(Yb, bsc.abar.data(), 1.0, bn, nb, ac, allAct);
@@ -11386,6 +11427,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
     for (int i = sN - 1; i >= 0; --i) {
       const double *fx = &FXs[i][n * nfx], *fp = &FPs[i][n * nfp];
       const double *kb = &kbar[i * nBase];
+      rk4sPairStageAt(spH, pc, rec, ind, T, sN, nBase, n, i, kb);
       for (int j = 0; j < nBase; ++j) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fx[ii * nBase + j] * kb[ii]; abar[j] = s; }
       for (int p = 0; p < np; ++p) { double s = 0; for (int ii = 0; ii < nBase; ++ii) s += fp[ii * np + p] * kb[ii]; muR[p] += s; }
       dde.stage(n, i, kb, muR);
@@ -11492,10 +11534,13 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
       for (int p = 0; p < np; ++p) { double s = 0; for (int j = 0; j < nBase; ++j) s += w[j] * ssFP[j * np + p]; mu[p] -= s; }
     } else {                             // window starts from the model initial conditions
       rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
+      rk4sPairEnds(op, ind, spH, pc, rec, lam);
     }
   };
+  pc.selfCover = pc.all = true;
+  pc.done = spH != NULL && rk4sSpPairOk(spH) && ssN == 0 && !ssContOn && !dde.active;
   rk4sObsSweeps(op, ind, cSub, nStep, nBase, np, sensOff, boundary, dde, doses, stepTranspose, seedJ, interior, fin,
-    stepKBlk);
+                stepKBlk, &pc);
 }
 
 
@@ -11503,6 +11548,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
 // Jacobian companion (end of lsoda_adjoint.cpp)
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 extern "C" void rk4sSpClose(void *h);
+extern "C" void rk4sSpDenseOff(void *h, int *fx, int *fp);
 extern "C" void rk4sSpObsSnap(void *h, rx_solving_options_ind *ind, int rec, int nc);
 extern "C" void *rk4sSpCoverOpen(rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff);
 // the dose history at an observation record, kept for the output seeds' explicit terms (the companion's holds)
@@ -12240,8 +12286,10 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   if (adj && !localBadSolve && ind->err == 0) {
     _rxAdjLagDydt = c_dydt;
+    int fxO = op->adjFxOff, fpO = op->adjFpOff;
+    rk4sSpDenseOff(spGuard.h, &fxO, &fpO);   // (the pair sweep's model carries no dense J in its lhs)
     rk4s_backward_fill(rx, op, ind, neq[1], rec, T, op->adjNbase, op->adjNp,
-                       op->adjFxOff, op->adjFpOff, op->adjDfOff, op->adjSensOff,
+                       fxO, fpO, op->adjDfOff, op->adjSensOff,
                        boundary, doseRec, infusRec, boundaryDose, ssActive ? &ssRec : NULL,
                        ssCont ? ssContY.data() : NULL,
                        &ss2Evs, &ss1Steps, &boundarySs1, &ss1Evs, spGuard.h);

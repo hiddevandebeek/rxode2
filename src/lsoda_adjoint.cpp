@@ -4763,6 +4763,8 @@ struct rk4sSpHold {
   }
   rx_solving_options_ind *ind = NULL; double *lhsSave = NULL;
   int jpOff = -1, jyOff = -1, nB = 0, np = 0;
+  int fxLoc = -1, fpLoc = -1;   // the stand-in slots of the dense J / F_p when the model's lhs has none
+  lsAdjPr pr;   // the pair rows of the exact outer Hessian (on when the registered pairs apply)
   static void hook(void *c, double t, const double *y, double *lhs) {
     rk4sSpHold *h = (rk4sSpHold *)c;
     h->sp.eval(t, y);
@@ -4791,20 +4793,31 @@ static void rk4sSpTenList(rk4sSpHold *h, int nBase, int np) {
     }
   }
 }
+extern "C" void rk4sSpDenseOff(void *p, int *fx, int *fp) {
+  const rk4sSpHold *h = (const rk4sSpHold *)p;
+  if (h != NULL && h->fxLoc >= 0) { *fx = h->fxLoc; *fp = h->fpLoc; }
+}
 extern "C" void *rk4sSpOpen(rx_solving_options *op, rx_solving_options_ind *ind, int cSub, int nBase, int np, int eff) {
   if (rxAdjLhsFn != NULL) return NULL;   // a liblsodaadj reversal already holds the hook
   std::unique_ptr<rk4sSpHold> h(new rk4sSpHold());
-  if (!h->sp.init(ind, cSub, nBase, np, eff) || h->sp.nB != nBase) return NULL;
+  // (the companion may cover fewer states than the solve records: the rest are the pair sweep's recorded tangents)
+  if (!h->sp.init(ind, cSub, nBase, np, eff) || h->sp.nB > nBase) return NULL;
+  if (h->sp.nB != nBase && rk4sAdj().pairNDir <= 0) return NULL;
   const int o6[6] = {op->adjDfOff, op->adjDlagOff, op->adjDrateOff, op->adjDx0Off, op->adjFxOff, op->adjFpOff};
   int mx = std::max(op->nlhs, 0);
   for (int b = 0; b < 6; ++b) { h->sp.off[b] = o6[b]; mx = std::max(mx, o6[b] + nBase * std::max(nBase, np)); }
+  if (o6[4] < 0) {
+    h->fxLoc = mx; h->fpLoc = mx + nBase * nBase; mx = h->fpLoc + nBase * std::max(np, 1);
+    h->sp.off[4] = h->fxLoc; h->sp.off[5] = h->fpLoc;
+  }
   h->sp.nBaseL = nBase;
-  h->jpOff = op->adjJpOff; h->jyOff = op->adjJyOff; h->nB = nBase; h->np = np;
+  h->jpOff = op->adjJpOff; h->jyOff = op->adjJyOff; h->nB = h->sp.nB; h->np = np;
   h->snapAlloc(ind);
   if (h->jpOff >= 0) mx = std::max(mx, h->jpOff + nBase * nBase * np);
   if (h->jyOff >= 0) mx = std::max(mx, h->jyOff + nBase * nBase * nBase);
   if (h->jpOff >= 0 || h->jyOff >= 0) rk4sSpTenList(h.get(), nBase, np);
   h->covList();
+  if (rk4sAdj().pairNDir > 0) h->pr.init(h->sp, nBase);
   rxMemAssign(adjointSweep, h->lhsV, (size_t)mx + 1, 0.0);
   h->ind = ind; h->lhsSave = ind->lhs;
   rk4sSpCur = h.get();
@@ -4917,19 +4930,9 @@ void rk4sSpTenGet(void *p, rk4sSpTen &T) {
     if (e.jy >= 0) { T.jyQ.push_back(e.jy - h->jyOff); T.jyK.push_back(e.k); }
   }
 }
-const double *rk4sSpHv(void *p) { return ((rk4sSpHold *)p)->sp.H2(); }
-// the stage Jacobian values (nJ) of the last companion call; the dense scatter off / on
-const double *rk4sSpJv(void *p) { return ((rk4sSpHold *)p)->sp.J(); }
-void rk4sSpSkipFill(void *p, bool on) { ((rk4sSpHold *)p)->skipFill = on; }
-// the companion's values at (t, y) alone (no model lhs, no dense fill): what rxAdjCalcLhs's hook does with skipFill on
-void rk4sSpEval(void *p, double t, const double *y) { ((rk4sSpHold *)p)->sp.eval(t, y); }
-// The cover and explicit terms of one observation's output seeds: cov[state] += sum_o seed_o dG_o/d state,
-// mu[p] += sum_o seed_o dG_o/d p at the record's state z (the record's covariates are read); 0 without a companion
-extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *seed, double *cov, double *mu) {
-  rk4sSpHold *h = rk4sSpCur;
-  if (h == NULL) return 0;
+// the companion at record rec's state z, with the covariates and the dose history of that record, not the final ones
+static void rk4sSpEvalRec(rk4sSpHold *h, int rec, double t, const double *z) {
   const int idx0 = h->ind->idx; h->ind->idx = rec;
-  // the dose history of this record, not the final one
   std::vector<double> dEnd;
   auto sr = std::lower_bound(h->snapRec.begin(), h->snapRec.begin() + h->nSnap, rec);
   const bool haveD = sr != h->snapRec.begin() + h->nSnap && *sr == rec;
@@ -4942,6 +4945,19 @@ extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *see
   h->sp.eval(t, z, true);
   if (haveD) lsAdjDoseSet(h->ind, h->snapNc, dEnd.data());
   h->ind->idx = idx0;
+}
+const double *rk4sSpHv(void *p) { return ((rk4sSpHold *)p)->sp.H2(); }
+// the stage Jacobian values (nJ) of the last companion call; the dense scatter off / on
+const double *rk4sSpJv(void *p) { return ((rk4sSpHold *)p)->sp.J(); }
+void rk4sSpSkipFill(void *p, bool on) { ((rk4sSpHold *)p)->skipFill = on; }
+// the companion's values at (t, y) alone (no model lhs, no dense fill): what rxAdjCalcLhs's hook does with skipFill on
+void rk4sSpEval(void *p, double t, const double *y) { ((rk4sSpHold *)p)->sp.eval(t, y); }
+// The cover and explicit terms of one observation's output seeds: cov[state] += sum_o seed_o dG_o/d state,
+// mu[p] += sum_o seed_o dG_o/d p at the record's state z (the record's covariates are read); 0 without a companion
+extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *seed, double *cov, double *mu) {
+  rk4sSpHold *h = rk4sSpCur;
+  if (h == NULL) return 0;
+  rk4sSpEvalRec(h, rec, t, z);
   const double *H = h->sp.H2();
   for (const rk4sSpHold::Cov &c : h->cov) {
     if (seed[c.o] == 0.0) continue;   // a zero seed adds nothing (0 * a non-finite derivative would be NaN)
@@ -4949,6 +4965,43 @@ extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *see
     if (c.to < h->nB) cov[c.to] += v; else mu[c.to - h->nB] += v;
   }
   return 1;
+}
+// The pair rows (lsAdjPr) of the one-step engines.  Pair rows of a dosing modifier that reads a direction, or of a
+// steady state, are not formed here: the row stays NA and the caller takes its other route.
+bool rk4sSpPairOk(void *p) { const lsAdjPr &r = ((rk4sSpHold *)p)->pr; return r.on && r.eM[4] == r.eM[0]; }
+// row += W' (sum_c kb_c D2F_c) W at the stage state a, W: the tangents the stage state holds
+void rk4sSpPairStage(void *p, double t, const double *a, const double *kb, double *row) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  h->sp.eval(t, a);
+  h->pr.setW(a);
+  h->pr.quad(row, 1.0, [kb](int c) { return kb[c]; }, 0, h->pr.e1, 0, h->sp.H2());
+}
+// the same from the second-derivative values H kept when the stage's Jacobian was read (rk4sSpPairNh of them)
+void rk4sSpPairStageH(void *p, const double *a, const double *kb, const double *H, double *row) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  h->pr.setW(a);
+  h->pr.quad(row, 1.0, [kb](int c) { return kb[c]; }, 0, h->pr.e1, 0, H);
+}
+// the leading second-derivative values the equations' pair rows read
+int rk4sSpPairNh(void *p) {
+  const lsAdjPr &pr = ((rk4sSpHold *)p)->pr;
+  int nh = 0;
+  for (int e = 0; pr.on && e < pr.e1; ++e) nh = std::max(nh, pr.h2[4 * e + 3] + 1);
+  return nh;
+}
+// row += sum_o seed_o D2G_o[W_a, W_b] at record rec's state z
+void rk4sSpPairOut(void *p, int rec, double t, const double *z, const double *seed, double *row) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  if (h->pr.nOut <= 0) return;
+  rk4sSpEvalRec(h, rec, t, z);
+  h->pr.setW(z);
+  h->pr.quad(row, 1.0, [seed](int r) { return seed[r]; }, h->pr.e1, h->pr.e2, rk4sAdj().h2Nb, h->sp.H2());
+}
+// row += the initial values' second derivatives, weighted with the costate lam at the start
+void rk4sSpPairIni(void *p, double t, const double *y0, const double *lam, double *row) {
+  rk4sSpHold *h = (rk4sSpHold *)p;
+  h->sp.eval(t, y0, true);
+  h->pr.quad(row, 1.0, [lam](int c) { return lam[c]; }, h->pr.e2, h->pr.e3, rk4sAdj().h2Nb + h->pr.nOut, h->sp.H2());
 }
 // the forward solve's dose history at observation record rec (nc: compartments the history is kept for)
 extern "C" void rk4sSpObsSnap(void *p, rx_solving_options_ind *ind, int rec, int nc) {
