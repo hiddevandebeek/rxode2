@@ -1027,6 +1027,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
   .udfEnvLocal(parent)
   .rxToSE.envir$parent <- parent
   .rxToSElinCmt$linCmt <- NULL # no linCmt() found
+  .rxToSElinCmt$lag <- NULL
   if (exists("t", envir = .rxToSElinCmt, inherits = FALSE)) {
     rm("t", envir = .rxToSElinCmt)
   }
@@ -1433,7 +1434,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
     .rxToSElinCmt$which1 <- .which1
     .rxToSElinCmt$which2 <- -2L
     return(sprintf(
-      "linCmtB(rx__PTR__, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+      "linCmtB(rx__PTR__, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s%s)",
       .rxToSElinCmt$t,
       .rxToSElinCmt$linCmtN,
       .rxToSElinCmt$ncmt,
@@ -1447,9 +1448,58 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
       .rxToSElinCmt$p3,
       .rxToSElinCmt$p4,
       .rxToSElinCmt$p5,
-      .rxToSElinCmt$ka
+      .rxToSElinCmt$ka,
+      if (is.null(.rxToSElinCmt$lag)) "" else paste0(", ", .rxToSElinCmt$lag)
     ))
   }
+}
+
+# The modeled delays of a model, as a named list (compartment -> right hand
+# side), read from its alag()/lag() statements before the model is loaded: the
+# delay symbol itself is only assigned after the whole model is loaded, too late
+# for a linCmt() read that comes first.  Each right hand side has the earlier
+# assignments substituted, so it does not depend on where the linCmt() read is.
+.rxSElinCmtLagScan <- function(expr) {
+  .def <- list()
+  .ret <- list()
+  for (.e in as.list(expr)[-1]) {
+    if (!is.call(.e) || !(as.character(.e[[1]])[1] %in% c("=", "<-", "~"))) {
+      next
+    }
+    .lhs <- .e[[2]]
+    .rhs <- do.call(substitute, list(.e[[3]], .def))
+    if (is.name(.lhs)) {
+      # a linCmt() solution stays a symbol
+      if (!any(grepl("^linCmt", all.names(.rhs)))) {
+        .def[[as.character(.lhs)]] <- .rhs
+      }
+    } else if (is.call(.lhs) && as.character(.lhs[[1]])[1] %in% c("alag", "lag") && length(.lhs) == 2L) {
+      .ret[[as.character(.lhs[[2]])]] <- .rhs
+    }
+  }
+  .ret
+}
+
+# The delay of the linCmt() doses appended as the extra argument of linCmtB()
+# when the model declares one; only its derivatives read it.  `args` is the
+# linCmtB() call as a list: the function name, then its 15 arguments.  The
+# delay reads hold for ONE delay: when the depot and central compartments are
+# delayed differently the argument combines both (a sum of exponentials, which
+# cannot cancel), so that a derivative wrt either delay emits a lag read and
+# .rxLinCmtDoseTimeSensCheck() refuses the model instead of it being 0.
+.rxSElinCmtAddLag <- function(args, envir) {
+  if (length(args) != 16L) {
+    return(args)
+  }
+  .cmt <- c(if (as.numeric(paste(args[[6]])) == 1) "depot", "central")
+  .rhs <- unique(unname(envir$..lagRhs[intersect(.cmt, names(envir$..lagRhs))]))
+  if (length(.rhs) == 0L) {
+    return(args)
+  }
+  if (length(.rhs) > 1L) {
+    .rhs <- list(Reduce(function(a, b) call("+", a, b), lapply(.rhs, function(x) call("exp", x))))
+  }
+  c(args, list(.rxToSE(.rhs[[1]], envir = envir)))
 }
 
 #' Change rxode2 syntax to symengine syntax for symbols and numbers
@@ -1702,6 +1752,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
       any(.syms %in% names(envir$..laggedAssignN)) ||
       (isTRUE(envir$..inDdtRhs) && any(.syms %in% names(envir$..reassignN))) ||
       any(.syms %in% sub("^rx_SymPy_Res_", "", envir$..mtimeOrd)) ||
+      (any(.syms == "linCmtB") && length(envir$..lagRhs) > 0L) ||
       (!isFALSE(envir$..timeSwitch) && any(all.names(x) %in% c(">=", "<=", ">", "<", "==", "!=")))
   ) {
     return(.rxToSE(x, envir = envir))
@@ -2993,7 +3044,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 # The state name a raw linCmtB() sensitivity read stands for, or NULL when
 # `x` is not one (see .rxLinCmtBrawName())
 .rxLinCmtBrawRead <- function(x) {
-  if (!identical(x[[1]], quote(`linCmtB`)) || length(x) != 16L) {
+  if (!identical(x[[1]], quote(`linCmtB`)) || !(length(x) %in% 16:17)) {
     return(NULL)
   }
   .rxLinCmtBrawName(x)
@@ -3151,6 +3202,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
       .rxToSElinCmt$p4 <- expr[[14]]
       .rxToSElinCmt$p5 <- expr[[15]]
       .rxToSElinCmt$ka <- expr[[16]]
+      .rxToSElinCmt$lag <- if (length(expr) >= 17L) expr[[17]]
     }
   } else {
     if (.rxToSElinCmt$linCmt != expr[[1]]) {
@@ -3441,7 +3493,6 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
         #         p1, v1, p2, p3, p4, p5, ka)
         # linCmtB(rx__PTR__, t, linCmt, ncmt, oral0, which1, which2, trans,
         #         p1, v1, p2, p3, p4, p5, ka)
-        .rxToSElinCmt$linCmt <- "linCmtB"
         .which <- eval(str2lang(.ret0[[7]]))
         if (.which == -1) {
           # Linear compartment solution
@@ -3461,7 +3512,9 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
             .ret0[-c(1, 2:7)]
           )
         }
-        .nargs <- .nargs + 1
+        .ret0 <- .rxSElinCmtAddLag(.ret0, envir)
+        .rxToSElinCmt$linCmt <- "linCmtB"
+        .nargs <- length(.ret0) - 1
       } else {
         .rxToSElinCmt$linCmt <- "linCmtA"
       }
@@ -3470,7 +3523,9 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
       # An expanded linCmtB() -- a derivative translated back for the next
       # order -- carries the same linear system: register it so the states
       # beside it map to linCmtB() reads.
+      .ret0 <- .rxSElinCmtAddLag(.ret0, envir)
       .rxToSElinCmt$linCmt <- "linCmtB"
+      .nargs <- length(.ret0) - 1 # 16 with the lag argument
       .rxSEsaveLinCmt(.ret0)
     }
     if (!is.na(.nargs)) {
@@ -4886,6 +4941,9 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
       .ret0 <- lapply(lapply(x, .stripP), .rxFromSE)
       .SEeq <- c(.rxSEeq, .rxSEeqUsr())
       .nargs <- .SEeq[paste(.ret0[[1]])]
+      if (identical(paste(.ret0[[1]]), "linCmtB") && length(.ret0) == 17L) {
+        .nargs <- 16 # the lag argument
+      }
       if (!is.na(.nargs)) {
         if (.nargs == length(.ret0) - 1) {
           .x1 <- as.character(.ret0[[1]])
@@ -5127,6 +5185,11 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
             .derFun <- .funLst[[.with]]
             if (is.null(.derFun)) {
               return(.errD())
+            }
+            # the solve ignores the linCmtB() delay argument: a difference in
+            # it is identically 0, so an unsupported derivative is an error
+            if (.fun[1] == "linCmtB" && .with == 16L) {
+              return(do.call(.derFun, as.list(.args)))
             }
             .ret <- try(do.call(.derFun, as.list(.args)), silent = TRUE)
             if (inherits(.ret, "try-error")) {
@@ -5810,6 +5873,11 @@ local({
 #'   so it stays separate from the `time` in `d/dt()` after those statements
 #'   are inlined; `rxSolve(..., nonmem = TRUE)` then reads it as the record
 #'   time.  Only for callers that write `..lhs0` into the model they build.
+#' @param linCmtLag When `TRUE` (the default), the modeled delay of a `linCmt()`
+#'   model is a trailing, solve-ignored argument of `linCmtB()`, so that its
+#'   derivatives with respect to the parameters of the delay exist.  A caller
+#'   that adds the derivative of the delay itself (nlmixr2est's inner eta
+#'   gradient) passes `FALSE` so that it is not counted twice.
 #' @param timeSwitch When `TRUE`, a comparison of time with an expression of
 #'   the parameters (`t >= exp(ltsw)`) is loaded as a comparison with an
 #'   internal variable `rx_tsw_<k>_` holding that expression, so a sensitivity
@@ -5846,7 +5914,8 @@ rxS <- function(
   envir = parent.frame(),
   pkTime = FALSE,
   timeSwitch = FALSE,
-  bindLagged = isTRUE(pkTime)
+  bindLagged = isTRUE(pkTime),
+  linCmtLag = TRUE
 ) {
   ## a new model, a new translation session (see rxSymEngineCacheReset())
   rxSymEngineCacheReset()
@@ -5963,6 +6032,7 @@ rxS <- function(
   })
   .rxSEstate$promoteLinB <- promoteLinSens
   .expr <- eval(parse(text = paste0("quote({", rxNorm(.mv), "})")))
+  .env$..lagRhs <- if (isTRUE(linCmtLag)) .rxSElinCmtLagScan(.expr) else list()
   .pkTime <- FALSE
   if (pkTime && isTRUE(.mv$flags["pkTime"] == 1L)) {
     .expr <- .rxPkTimeExpr(.expr, rxState(.mv))

@@ -11,7 +11,8 @@ rxS(
   envir = parent.frame(),
   pkTime = FALSE,
   timeSwitch = FALSE,
-  bindLagged = isTRUE(pkTime)
+  bindLagged = isTRUE(pkTime),
+  linCmtLag = TRUE
 )
 }
 \arguments{
@@ -43,6 +44,11 @@ for callers that write those declarations into the model they build.}
 \code{diff()} is bound to its defining expression (so a derivative through it
 is not lost) instead of a bare symbol.  For loads that differentiate the
 model; defaults to \code{pkTime}, which those loads set.}
+\item{linCmtLag}{When \code{TRUE} (the default), the modeled delay of a \code{linCmt()}
+model is a trailing, solve-ignored argument of \code{linCmtB()}, so that its
+derivatives with respect to the parameters of the delay exist.  A caller
+that adds the derivative of the delay itself (nlmixr2est's inner eta
+gradient) passes \code{FALSE} so that it is not counted twice.}
 }
 \value{
 rxode2/symengine environment
