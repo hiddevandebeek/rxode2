@@ -12234,7 +12234,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         }
         _lagRateCmt = -1;
       }
-      tan.after(i, doseRec, _lagN0, rec.nStep());
+      tan.after(i, yp, doseRec, _lagN0, rec.nStep());
       int _mtime_requeued = rxRetimeAfterRecord(rx, ind, yp, i, xout);
       updateSolve(ind, op, neq, xout, i, ind->n_all_times);
       if (_mtime_requeued) i--;

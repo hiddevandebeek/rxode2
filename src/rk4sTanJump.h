@@ -11,7 +11,7 @@ struct rk4sTanEng : rk4sTan {
   struct Memo { int what; double t; std::vector<double> y, out; };
   struct Rec {
     int pre = -1, post = -1, last = 0;   // the snapshots before and after it; the last record at its time
-    std::vector<double> y, ir, F, L;     // the state and the input rates before it; its table blocks
+    std::vector<double> y, z, ir, F, L;  // the state before and after it, the input rates before it; its table blocks
     std::vector<Memo> memo;
   };
 
@@ -49,13 +49,14 @@ struct rk4sTanEng : rk4sTan {
   void before(int i, const double *y) {
     if (!on || isObs(getEvid(ind, ind->ix[i]))) return;
     if ((int)rec.size() < ind->n_all_times) rec.resize(ind->n_all_times);
-    rec[i].y.assign(y, y + nBase);
+    rec[i].y.assign(y, y + nBase); rxAdjAddPending(ind, rec[i].y);
     rec[i].ir.assign(ind->InfusionRate, ind->InfusionRate + nBase);
     rec[i].pre = cx.snap();
   }
   // n0: where the record's own entries in doses begin
-  void after(int i, std::vector<rk4s_dose> &doses, size_t n0, size_t step) {
+  void after(int i, const double *y, std::vector<rk4s_dose> &doses, size_t n0, size_t step) {
     if (!on || isObs(getEvid(ind, ind->ix[i]))) return;
+    rec[i].z.assign(y, y + nBase); rxAdjAddPending(ind, rec[i].z);
     rec[i].post = cx.snap();
     rk4s_dose d; d.step = step; d.cmt = -1; d.amt = 0.0; d.type = 13; d.src = i; d.n0 = n0;
     doses.push_back(d);
@@ -78,7 +79,11 @@ struct rk4sTanEng : rk4sTan {
     }
     if (jl.winOk) infus.clear();
     auto when = [&](int i) { return ind->timeThread[ind->ix[i]]; };
-    for (int i = n; i-- > 0;) rec[i].last = i + 1 < n && fabs(when(i + 1) - when(i)) <= 1e-8 ? rec[i + 1].last : i;
+    for (int i = n, l = n; i-- > 0;) {   // (l: the last one seen, of the records that act)
+      if (rec[i].z.empty()) continue;
+      rec[i].last = l < n && fabs(when(l) - when(i)) <= 1e-8 ? rec[l].last : i;
+      l = i;
+    }
     jl.read(*this);
     const char *why = jl.declined(*this);
     windows(boundary);
@@ -107,7 +112,7 @@ struct rk4sTanEng : rk4sTan {
   void reverse(int i, std::vector<double> &lam_, std::vector<double> &mu_) override {
     select(mu_);
     lam = &lam_; muP = mu_.data(); cur = i;
-    std::vector<double> y(getSolve(i), getSolve(i) + nBase);
+    std::vector<double> y = rec[i].z;
     jl.reverse(*this, i, jl.R[i].t, y);
   }
   bool forces(size_t n) const override { return n < inWin.size() && inWin[n]; }
@@ -132,10 +137,7 @@ struct rk4sTanEng : rk4sTan {
   }
   void addX(const double *d) { for (int j = 0; j < jl.L.ns; ++j) (*lam)[j] += d[j]; }
   void before(int i, std::vector<double> &y) const { y = rec[i].y; }
-  void after(int i, std::vector<double> &y) const {
-    const double *z = getSolve(rec[i].last);
-    y.assign(z, z + nBase);
-  }
+  void after(int i, std::vector<double> &y) const { y = rec[rec[i].last].z; }
   bool isOff(int i, int s, bool post) const { return cx.off(post ? rec[i].post : rec[i].pre, jl.L.of(s)); }
   // runs g with record i current and snapshot k (on flags, dose history) on the subject
   template <class G> void at(int i, int k, G &&g) {
@@ -185,7 +187,7 @@ struct rk4sTanEng : rk4sTan {
   }
   const double *tab(int i, int hist, double, double t) {
     const int r = rec[i].last;
-    rxMemAssign(adjointSweep, A, eff, 0.0); std::copy(getSolve(r), getSolve(r) + nBase, A.begin());
+    rxMemAssign(adjointSweep, A, eff, 0.0); std::copy(rec[r].z.begin(), rec[r].z.end(), A.begin());
     at(i, hist < 0 ? rec[r].post : rec[hist].pre, [&] { calc_lhs(cSub, t, A.data(), ind->lhs); });
     return ind->lhs;
   }
