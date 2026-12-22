@@ -2118,6 +2118,11 @@
   `calcSens`, and with an `alag()` those of the same regimen given as repeated
   doses.  Its later starts and stops used the rate read before the steady-state
   cycles, so with sensitivities the infusion never ended (#2864).
+- A steady-state fixed-duration infusion longer than `ii` whose `f()` reads a
+  state now reaches the steady state of the same regimen given as repeated
+  doses.  Each stop of the steady-state cycles removed the rate of the newest
+  infusion instead of the oldest, which kept the rates of the first cycles
+  running (#2864).
 - A steady-state infusion shorter or longer than `ii` in a model whose
   `alag()` is 0 now enters the right-hand side's dose history, so `dosenum()`, `tlast()`,
   `tad()` and `dose()` in the ODEs agree with the lhs, as they do without an
