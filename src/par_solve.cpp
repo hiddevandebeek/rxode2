@@ -5687,6 +5687,15 @@ extern "C" void handleSSinf8(int *neq,
 }
 
 
+// Whether a steady-state infusion lasting exactly ii has a stop that a parameter
+// moves (a modeled rate() or dur(), or a fixed rate with a modeled f()): the state
+// is then that of a constant rate, but its event sensitivities are not.
+static inline bool ssFullIiStopMoves(rx_solving_options_ind *ind) {
+  if (!_esOn() || _rxEsNParam <= 0) return false;
+  if (ind->whI == EVIDF_INF_RATE) return dF != NULL;
+  return ind->whI == EVIDF_MODEL_RATE_ON || ind->whI == EVIDF_MODEL_DUR_ON;
+}
+
 static bool rxDelayHistSuperpose(rx_solving_options_ind *ind,
                                  rx_solving_options *op,
                                  double *oldH, int oldN, double oldT0,
@@ -6525,7 +6534,13 @@ void handleSS(int *neq,
     double xp2, xout2;
     int canBreak=0;
     xp2 = xp;
-    if (doSSinf || isSameTimeOp(curIi, dur)) {
+    // an infusion lasting ii whose stop a parameter moves is solved with cycles
+    bool movingStop = !doSSinf && isSameTimeOp(curIi, dur) && !isSameTimeOp(dur, 0.0) && ssFullIiStopMoves(ind);
+    if (movingStop) {
+      dur = curIi;
+      dur2 = 0.0;
+    }
+    if (doSSinf || (isSameTimeOp(curIi, dur) && !movingStop)) {
       // a data duration equal to the interval is a constant rate: its sensitivity
       // forcing is on while it reaches steady state and its pushed stop removes it
       double esFullF = 0.0;
