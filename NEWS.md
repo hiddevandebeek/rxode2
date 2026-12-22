@@ -13,6 +13,8 @@
 - `rxOptExpr()`: a model with a number of 15 significant digits that ends in 1 or 9 (`0.892198252055701`, common after a
   constant such as `(WT/70)^0.75` is folded) is optimized by the C pass; it fell back to the much slower R pass.  The
   optimized text is unchanged.
+- Shorter C compile of generated models: the subject-level constants function tests its lines' parameters in one loop over
+  a table instead of one written-out condition per line.  The values are the same.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
