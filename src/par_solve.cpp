@@ -29,6 +29,7 @@
 #include "../inst/include/rxMemAlloc.h"
 #include "linCmtDiffConstant.h"
 #include "linCmtSensType.h"
+#include "linCmtAdj.h"
 
 #define SORT gfx::timsort
 
@@ -7510,7 +7511,8 @@ updateSolve(rx_solving_options_ind *ind, rx_solving_options *op, int *neq,
     // way).  So updateSolveFire()'s push state is not read.  It is
     // thread-local storage, which costs a __tls_get_addr() per record (see
     // _rxTidRaw() in rxData.cpp).
-    calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
+    // An armed linCmt() costate sweep reads the outputs itself after the solve: nothing uses these.
+    if (!rxLcAdjActive() || _rxLhsStoreFn != NULL) calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
   } else {
     updateSolveFire(ind, op, neq, xout, i);
   }
@@ -9453,6 +9455,8 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
   int localBadSolve = 0;
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
 
+  // linCmt costate sweep (rxode2LinCmtAdjSet()): the tape records while the subject solves
+  rxLcAdjBegin(ind);
   nx = ind->n_all_times;
   rc= ind->rc;
   double xp = ind->all_times[0];
@@ -9520,6 +9524,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
     rxNewindAfterRecord(ind, i);
     ind->solvedIdx = i;
   }
+  rxLcAdjEnd(ind, solveid);
   ind->solveTime += rxSolveClock() - t0;
 }
 

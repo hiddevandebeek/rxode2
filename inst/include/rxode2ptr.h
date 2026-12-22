@@ -2,6 +2,7 @@
 #define __RXODE2PTR_H__
 
 #include "rxode2.h"
+#include "rxode2LinCmtAdj.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -474,6 +475,9 @@ extern "C" {
   // its last gradient solve replay
   typedef int (*rxode2AdjKeepCtl_t)(int what, int sub, const int *lay);
   extern rxode2AdjKeepCtl_t rxode2AdjKeepCtl;
+  // the hook of the linCmt() costate sweep (rxode2LinCmtAdj.h).  Slot 149
+  typedef void (*rxode2LinCmtAdjSet_t)(rxLcAdjCb_t fn, void *ctx);
+  extern rxode2LinCmtAdjSet_t rxode2LinCmtAdjSet;
 
   typedef void (*mexpit_t)(double *x, double *p, int n);
   extern mexpit_t mexpit;
@@ -556,6 +560,10 @@ extern "C" {
   static inline void iniRxodePtrsKeep(SEXP p) {
     if (Rf_length(p) > 151) rxode2AdjKeepCtl = (rxode2AdjKeepCtl_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 151));
   }
+  // slot 149, the hook of the linCmt() costate sweep; an older rxode2 gave a shorter table
+  static inline void iniRxodePtrsLcAdj(SEXP p) {
+    if (Rf_length(p) > 149) rxode2LinCmtAdjSet = (rxode2LinCmtAdjSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
+  }
 
   // the adjoint slots, 126 and up (called by iniRxodePtrs0() when the table has them)
   static inline void iniRxodePtrsAdj(SEXP p) {
@@ -584,6 +592,7 @@ extern "C" {
       rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
     }
     iniRxodePtrsKeep(p);
+    iniRxodePtrsLcAdj(p);
   }
 
   static inline SEXP iniRxodePtrs0(SEXP p) {
@@ -871,6 +880,7 @@ extern "C" {
   rxLhsStoreSet_t rxLhsStoreSet = NULL;                 \
   rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
   rxode2AdjKeepCtl_t rxode2AdjKeepCtl = NULL;           \
+  rxode2LinCmtAdjSet_t rxode2LinCmtAdjSet = NULL;       \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
   }                                                     \
