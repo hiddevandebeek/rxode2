@@ -1336,6 +1336,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   ind_liblsoda0(rx, op, opt, solveid, c_dydt_ll, u_inis);
   T.active = false;
   T.ind = NULL;
+  ind->adjClkOn = 1;
 
   // (the thread's recording through plain references: every use of a thread_local in a shared library is a call)
   std::vector<lsAdjStep> &LSs = T.steps; std::vector<lsAdjSeg> &LSg = T.segs; std::vector<lsAdjP> &LSp = T.ps;
