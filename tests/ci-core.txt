@@ -84,3 +84,15 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-lag-covariate
+adjoint-lag-events-abs
+adjoint-lag-events
+adjoint-lagged-modeled-infusion
+adjoint-lag-nonlinear
+adjoint-lag-nonlinear-tangents
+adjoint-ss2-modeled-rate
+adjoint-ss2-regimens
+adjoint-ss-covariate
+adjoint-ss-long-infusion
+adjoint-ss-overlap
+adjoint-s-ss-lag
