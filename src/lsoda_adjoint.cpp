@@ -3653,7 +3653,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         if (own) sp.out = jacKeep;
       };
       jl.clear(nSet);
-      auto quadL = [&](int seg, double h, const double *w) {   // the infusions' input quadrature of a step (weights w on P1)
+      auto quadL = [&](int seg, double h, const double *w) {   // a step's input quadrature (weights w on P1)
         jl.quad(LSg[seg].t0, h, nSet, [&](int k, int s) { return valZ(P1, w, k, s); });
       };
       // sgi: the segment of the events; head: they open it (else an observation at an event time inside it)

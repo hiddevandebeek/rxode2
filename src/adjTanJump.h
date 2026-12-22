@@ -327,30 +327,27 @@ struct rxAdjRecList {
     eng.f(i, true, r.t, ym.data(), fm.data());
     return fm[r.c] != 0.0;
   }
+  // whether an eta is in a dosing modifier, so that a dose moves the tangents (l: the dose blocks)
+  bool etaMod(const double *l) const {
+    auto in = [&](int off, int nBlk) { return off >= 0 && L.inRows(l + off, nBlk); };
+    return in(op->adjDfOff, 1) || in(op->adjDlagOff, 1) || in(op->adjDrateOff, 2);
+  }
   // why the tangents cannot be served (NULL: they can)
   template <class E> const char *declined(E &eng) {
-    if (L.nP == 0 || (winOk && op->adjDlagOff < 0)) return NULL;
-    // whether an eta is in a dosing modifier, so that a dose moves the tangents
-    const double *l = eng.tab(-1, NA_REAL, 0.0);
-    auto in = [&](int off, int nBlk) { return off >= 0 && L.inRows(l + off, nBlk); };
-    if (!in(op->adjDfOff, 1) && !in(op->adjDlagOff, 1) && !in(op->adjDrateOff, 2)) return NULL;
-    bool timeF = false;
-    for (int i = 0; i < (int)R.size(); ++i) {
-      timeF = timeF || R[i].Ft != 0.0;
-      if (inflowOn(eng, i))
-        return "an eta in the alag() of an infusion that switches on a compartment with inflow has no jump of the "
-          "tangents yet";
-    }
-    for (const rxAdjTanWin &w : W) {
-      timeF = timeF || w.Ft != 0.0;
-      if (w.lagSplit)
-        return "an eta in an alag() that reads a covariate changing before a fixed-rate infusion with an f() stops: "
-          "the event sensitivities move that stop by another lag than the solve";
-    }
+    if (L.nP == 0 || (winOk && op->adjDlagOff < 0) || !etaMod(eng.tab(-1, NA_REAL, 0.0))) return NULL;
     if (!winOk)
       return "an eta in a dosing modifier with a steady-state dose or second-order rows needs dosed copies of the "
         "tangents";
-    return timeF ? "an eta in a dosing modifier with an alag() and an f() that changes in time has no term yet" : NULL;
+    for (int i = 0; i < (int)R.size(); ++i) if (inflowOn(eng, i))
+      return "an eta in the alag() of an infusion that switches on a compartment with inflow has no jump of the "
+        "tangents yet";
+    if (std::any_of(W.begin(), W.end(), [](const rxAdjTanWin &w) { return w.lagSplit; }))
+      return "an eta in an alag() that reads a covariate changing before a fixed-rate infusion with an f() stops: "
+        "the event sensitivities move that stop by another lag than the solve";
+    if (std::any_of(W.begin(), W.end(), [](const rxAdjTanWin &w) { return w.Ft != 0.0; }) ||
+        std::any_of(R.begin(), R.end(), [](const rxAdjRec &r) { return r.Ft != 0.0; }))
+      return "an eta in a dosing modifier with an alag() and an f() that changes in time has no term yet";
+    return NULL;
   }
 
   // ---- the reverse ----
@@ -375,8 +372,7 @@ struct rxAdjRecList {
       const int s = a < 0 ? c : L.T(a, c);
       for (int k = 0; k < eng.nSet; ++k) {
         const double x = b * eng.val(k, s);
-        double *mu = eng.mu(k);
-        if (x != 0.0) for (int p = 0; p < L.np; ++p) mu[p] += x * D[(size_t)s * L.np + p];
+        if (x != 0.0) addRow(eng.mu(k), D, s, x);
       }
     }
   }
@@ -437,60 +433,76 @@ struct rxAdjRecList {
     }
     return vJ;
   }
-  // the second-order part of the jump of the tangents (formulas at the top; row c of G_x is g times the unit row, and
-  // moves with F at a multiply).  l, D: the lag rows (NULL: it does not move) and the dF block.  The part of lambda_x
-  // goes to G, to be added once the costate has been through G_x.  false: there is none
+  // the second-order part of the jump of the tangents (formulas at the top; row c of G_x is g times the unit row), one
+  // set: the terms with a landing time that an eta moves.  Returns (v'J+)[c]
+  template <class E> double etaPart(E &eng, const rxAdjRec &r, int i, int k, const double *l, double *g) {
+    double *mu = eng.mu(k);
+    for (int a = 0; a < L.nP; ++a) {
+      const double La = l[(size_t)r.c * L.np + L.pa(a)], *Lap = l + (size_t)L.T(a, r.c) * L.np;
+      double sf = 0.0;
+      for (int s = 0; s < L.ns; ++s) { const double x = eng.val(k, L.T(a, s)); v[s] += La * x; sf += x * df[s]; }
+      for (int p = 0; p < L.np; ++p) mu[p] += Lap[p] * sf;
+    }
+    return rowsPart(eng, r, i, g, mu);
+  }
+  // the same, the terms of a multiply, whose G_x moves with F: raw F_a x-_c in T_a, raw F_p T-_a and (with the lag) raw
+  // F_p f-_c.  Returns the factor of F_p
+  template <class E> double multPart(E &eng, const rxAdjRec &r, int k, const double *D, double *g) {
+    double sT = v[r.c] * fm[r.c];
+    for (int a = 0; a < L.nA; ++a) {
+      const double x = eng.val(k, L.T(a, r.c));
+      if (a < L.nP) g[r.c] += r.b * D[(size_t)r.c * L.np + L.pa(a)] * x;
+      sT += x * ym[L.T(a, r.c)];
+    }
+    return r.b * sT;
+  }
+  // all of it, into mu and G (the part of lambda_x, to be added once the costate has been through G_x).  l, D: the lag
+  // rows (NULL: the record does not move) and the dF block.  false: there is none
   template <class E> bool tangentPart(E &eng, const rxAdjRec &r, int i, double t, const double *l, const double *D) {
-    const int ns = L.ns, np = L.np, c = r.c;
-    const bool mv = c < ns && etaMoves(c, l), mult = r.timesX && D != NULL;
-    if (c >= ns || (!mv && !mult)) return false;
-    auto row = [&](const double *B, int s, int p) { return B == NULL ? 0.0 : B[(size_t)s * np + p]; };
-    const double b = r.b * (r.timesX ? ym[c] : 1.0);
-    rxMemAssign(adjointSweep, G, (size_t)eng.nSet * ns, 0.0); rxMemAssign(adjointSweep, v, ns, 0.0);
+    if (!L.on() || r.c >= L.ns) return false;
+    const bool mv = etaMoves(r.c, l), mult = r.timesX && D != NULL;
+    if (!mv && !mult) return false;
+    const double b = r.b * (r.timesX ? ym[r.c] : 1.0);
+    rxMemAssign(adjointSweep, G, (size_t)eng.nSet * L.ns, 0.0);
     if (l == NULL) rxMemAssign(adjointSweep, fm, nBase, 0.0);
     if (mv) { eng.jac(t, ym.data(), JM); eng.jac(t, yp.data(), JP); }
     for (int k = 0; k < eng.nSet; ++k) {
-      double *mu = eng.mu(k), *g = &G[(size_t)k * ns], gf = 0.0, sT = 0.0;
-      std::fill(v.begin(), v.end(), 0.0);
-      for (int a = 0; a < L.nP && mv; ++a) {
-        double sf = 0.0;
-        for (int s = 0; s < ns; ++s) {
-          const double x = eng.val(k, L.T(a, s));
-          v[s] += row(l, c, L.pa(a)) * x; sf += x * df[s];
-        }
-        for (int p = 0; p < np; ++p) mu[p] += row(l, L.T(a, c), p) * sf;
-      }
-      const double vJ = mv ? rowsPart(eng, r, i, g, mu) : 0.0;
-      for (int a = 0; a < L.nA && mult; ++a) {   // G_x moves with F: raw F_a x-_c in T_a, raw F_p T-_a
-        const double x = eng.val(k, L.T(a, c));
-        if (a < L.nP) g[c] += r.b * row(D, c, L.pa(a)) * x;
-        sT += r.b * x * ym[L.T(a, c)];
-      }
-      if (mult) sT += r.b * v[c] * fm[c];        // and, with the lag, raw F_p f-_c
-      for (int s = 0; s < ns; ++s) gf += g[s] * fm[s];
-      for (int p = 0; p < np; ++p) mu[p] += row(l, c, p) * gf + (sT - vJ * b) * row(D, c, p);
+      double *g = &G[(size_t)k * L.ns], gf = 0.0;
+      rxMemAssign(adjointSweep, v, L.ns, 0.0);
+      const double vJ = mv ? etaPart(eng, r, i, k, l, g) : 0.0, sT = mult ? multPart(eng, r, k, D, g) : 0.0;
+      for (int s = 0; s < L.ns; ++s) gf += g[s] * fm[s];
+      if (l != NULL) addRow(eng.mu(k), l, r.c, gf);
+      if (D != NULL) addRow(eng.mu(k), D, r.c, sT - vJ * b);
     }
     return true;
+  }
+  void addRow(double *mu, const double *B, int s, double x) const {
+    for (int p = 0; p < L.np; ++p) mu[p] += x * B[(size_t)s * L.np + p];
+  }
+  // the lag rows of record r (NULL: no parameter moves it)
+  template <class E> const double *lagOf(E &eng, const rxAdjRec &r, int i) {
+    const double *l = r.lag ? eng.L(i) : NULL;
+    if (l == NULL) return NULL;
+    const double *lc = l + (size_t)r.c * L.np;
+    return std::any_of(lc, lc + L.np, [](double q) { return q != 0.0; }) ? l : NULL;
   }
   // record i at time t.  y: the state after it in, before it out
   template <class E> void reverse(E &eng, int i, double t, std::vector<double> &y) {
     const rxAdjRec &r = R[i];
-    ym = y; eng.before(i, ym);
+    yp = y; eng.before(i, y); ym = y;
     const bool on = r.sw > 0 && eng.isOff(i, r.c, false);
     if (r.sw != 0 && std::find(live.begin(), live.end(), r.win) != live.end()) switchPart(eng, r, t, on);
-    const double *D = r.b != 0.0 ? eng.F(i) : NULL, *l = r.lag ? eng.L(i) : NULL;
-    const double *lc = l == NULL ? NULL : l + (size_t)r.c * L.np;
-    if (l != NULL && std::all_of(lc, lc + L.np, [](double q) { return q == 0.0; })) l = NULL;
-    const bool hist = r.sw > 0 && !on;   // (a start that leaves c on: only the dose history f reads moves with it)
-    yp = y;
-    if (l != NULL && hist) { y = ym; ym = yp; }
-    if (l != NULL) timePart(eng, r, i, t, lc);
-    if (l != NULL && hist) { ym = y; l = NULL; }
+    const double *D = r.b != 0.0 ? eng.F(i) : NULL, *l = lagOf(eng, r, i);
+    if (l != NULL) {
+      const bool hist = r.sw > 0 && !on;   // (a start that leaves c on: only the dose history f reads moves with it)
+      if (hist) ym = yp;
+      timePart(eng, r, i, t, l + (size_t)r.c * L.np);
+      if (hist) { ym = y; l = NULL; }
+    }
     parPart(eng, r.c, D, r.b * (r.timesX ? ym[r.c] : 1.0));
-    const bool tan = L.on() && tangentPart(eng, r, i, t, l, D);
+    const bool tan = tangentPart(eng, r, i, t, l, D);
     if (r.g != 1.0) eng.mapX(r.c, r.g);
     if (tan) eng.addX(G.data());
-    y = ym;
   }
 };
 #endif
