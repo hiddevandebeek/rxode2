@@ -777,9 +777,20 @@
   }
   # dF/dtheta of per-compartment bioavailability F, as lhs (rx__adjdF_k_p__), for
   # the adjoint contribution mu += amt*dF/dtheta*lambda[c].
+  # A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has the eta derivative of its
+  # state's modifier in its rows: the reverse of a jump reads the mixed second derivatives there
+  .tanOf <- .rxEventSensTangents(.st, calcSens, rxode2::rxModelVars(object)$model[["normModel"]])
+  .mod <- function(kind, st) {
+    .i <- match(st, .tanOf$sens)
+    if (is.na(.i)) {
+      return(.rxAdjointGet(.model, "rx_", kind, "_", st, "_"))
+    }
+    .e <- .rxAdjointGet(.model, "rx_", kind, "_", .tanOf$state[.i], "_")
+    if (is.null(.e)) NULL else symengine::D(.e, .rxSEres(.tanOf$param[.i]))
+  }
   .dfLines <- character(0)
   for (k in seq_len(.ns)) {
-    .fSE <- .rxAdjointGet(.model, "rx_f_", .st[k], "_")
+    .fSE <- .mod("f", .st[k])
     for (p in seq_len(.np)) {
       .dfLines <- c(.dfLines, sprintf("rx__adjdF_%d_%d__=%s", k - 1L, p - 1L, .rxAdjointDStr(.fSE, calcSens[p])))
     }
@@ -805,7 +816,7 @@
   }
   if (.hasLagAdj) {
     for (k in seq_len(.ns)) {
-      .lSE <- .rxAdjointGet(.model, "rx_lag_", .st[k], "_")
+      .lSE <- .mod("lag", .st[k])
       for (p in seq_len(.np)) {
         .dlagLines <- c(
           .dlagLines,
@@ -830,13 +841,21 @@
   }
   if (.hasRateAdj) {
     for (k in seq_len(.ns)) {
-      .rSE <- .rxAdjointGet(.model, "rx_rate_", .st[k], "_")
+      .rSE <- .mod("rate", .st[k])
       .dSE <- .rxAdjointGet(.model, "rx_dur_", .st[k], "_")
+      .tanD <- if (is.null(.rSE) && .st[k] %in% .tanOf$sens) {
+        # a tangent's row of a dur(): the derivatives of d(1/dur)/deta
+        .i <- match(.st[k], .tanOf$sens)
+        .dSE <- .rxAdjointGet(.model, "rx_dur_", .tanOf$state[.i], "_")
+        if (!is.null(.dSE)) -symengine::D(.dSE, .rxSEres(.tanOf$param[.i])) / (.dSE * .dSE)
+      }
       for (p in seq_len(.np)) {
         # (an infusion copy of an adjoint tangent declares both: the dummy
         # rate() = 1 / dur() = 1 marks it, the other is the real one)
         .useRate <- !is.null(.rSE) && !(!is.null(.dSE) && identical(rxode2::rxFromSE(.rSE), "1"))
-        .expr <- if (.useRate) {
+        .expr <- if (!is.null(.tanD)) {
+          .rxAdjointDStr(.tanD, calcSens[p])
+        } else if (.useRate) {
           # rate(): d(rate)/dtheta
           .rxAdjointDStr(.rSE, calcSens[p])
         } else if (!is.null(.dSE)) {
