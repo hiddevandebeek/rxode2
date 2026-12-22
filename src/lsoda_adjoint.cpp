@@ -3669,7 +3669,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (size_t e = evs.size(); e-- > 0;) {
           const lsAdjEv &E = evs[e];
           if (jl.takes(E.rec)) {
-            if (E.type == 0 || E.type == 22) histBefore(evs, e, sgi); else hBef = hEv;
+            // (a start inside a segment that switches nothing on: the history there is not the segment's)
+            const bool hist = E.type == 0 || (E.type == 22 && (head || eng.isOff(E.rec, E.cmt, false)));
+            if (hist) histBefore(evs, e, sgi); else hBef = hEv;
             engSeg = sgi; engHb = hBef.empty() ? NULL : hBef.data(); engHa = hEv.empty() ? NULL : hEv.data();
             evE = &E; evDf = dFb; evP = &P; evV = V; evT = tBack; evY = yBack;
             jl.reverse(eng, E.rec, tBack, yEv);

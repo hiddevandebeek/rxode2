@@ -26,8 +26,8 @@
 // clear(nSet); in the sweep quad() for each step and reverse(E, i, t, y) for each record i with takes(i), last first;
 // and close() for each set.  E supplies (lsAdjEng in lsoda_adjoint.cpp is the first one):
 //   (i)   the state at a record.  before(i, y): y after record i in, before it out.  after(i, y): the state after all
-//         records at its time.  f(i, post, t, y, out): the right-hand side of z with the input rates, on flags and dose
-//         history in force just before / after (post) record i.  isOff(i, s, post): state s is switched off then.
+//         records at its time.  f(i, post, t, y, out): the right-hand side of z with the input rates from before record i
+//         and the on flags and dose history in force just before / after (post) it.  isOff(i, s, post): state s is switched off then.
 //         jac(t, y, J) and eachJ(J, s, fn(j, value)): the rows of the derivatives of f (j < nBase a state, else the
 //         parameter j - nBase).  F(i), L(i): the dF block there, and the dlag block as the solve read alag() for the
 //         record (NULL: no such block).  tab(i, tLand, t): all blocks (as lhs) at time t, or as alag() is read
