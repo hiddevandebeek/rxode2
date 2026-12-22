@@ -10950,31 +10950,46 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   rk4sObsSweeps(op, ind, cSub, nStep, n, np, sensOff, boundary, dde, doses, stepT, seedJ, interior, fin);
 }
 
-// The stage Jacobians of every step as the companion's value vectors (JVs[i][n * nJ ..]); false when a stage's values
-// break the block structure (the caller then takes the dense path).
-static bool rk4sSpStageJv(int cSub, rx_solving_options_ind *ind, const rk4s_rec &rec, const rksTableau &T, void *spH,
-                          const rk4sSpPat &spP, int nBase, int nJ, std::vector<double> &Ascratch,
-                          std::vector<std::vector<double> > &JVs) {
-  const int sN = T.s;
-  const size_t nStep = rec.h.size();
-  for (int i = 0; i < sN; ++i) rxMemResize(adjointSweep, JVs[i], nStep * nJ);
-  rk4sSpSkipFill(spH, true);
-  bool ok = true;
-  for (size_t n = 0; n < nStep && ok; ++n) {
-    double h = rec.h[n], t0 = rec.t0[n];
+// The stage Jacobians of the steps as the companion's value vectors (nJ per stage).  A seeded sweep passes every step
+// once, last to first, so a step's stages are evaluated when the sweep reaches it (one step held: a few kB instead of the
+// whole solve's); the unseeded sweeps pass the steps once per output and keep them all.
+struct rk4sSpStages {
+  int cSub, nBase, nJ, sN; rx_solving_options_ind *ind; const rk4s_rec *rec; const double *c; void *spH;
+  const rk4sSpPat *P; double *y; bool one = false; size_t held = (size_t)-1;
+  std::vector<double> V;                                       // [step * sN * nJ +] stage * nJ
+  // the stages of step n to V + off; false: a stage's values break the block structure
+  bool eval(size_t n, size_t off) {
+    const double h = rec->h[n], t0 = rec->t0[n];
+    bool ok = true;
+    rk4sSpSkipFill(spH, true);
     rxAdjCovStepScope _cs(t0, h);
-    rk4sCtxScope _cx(&rec, n, ind);   // the dose history step n was integrated with
+    rk4sCtxScope _cx(rec, n, ind);   // the dose history step n was integrated with
     for (int i = 0; i < sN && ok; ++i) {
-      const double *a = &rec.a[(n * sN + i) * nBase];
-      for (int j = 0; j < nBase; ++j) Ascratch[j] = a[j];
-      if (ind->delayHistOn) calc_lhs(cSub, t0 + T.c[i] * h, Ascratch.data(), ind->lhs);
-      else rk4sSpEval(spH, t0 + T.c[i] * h, Ascratch.data());
-      ok = rk4sSpCopyJv(spH, spP, nJ, &JVs[i][n * nJ]);   // false: not block structured, the dense path
+      const double *a = &rec->a[(n * sN + i) * nBase];
+      std::copy(a, a + nBase, y);
+      if (ind->delayHistOn) calc_lhs(cSub, t0 + c[i] * h, y, ind->lhs);
+      else rk4sSpEval(spH, t0 + c[i] * h, y);
+      ok = rk4sSpCopyJv(spH, *P, nJ, &V[off + (size_t)i * nJ]);
     }
+    rk4sSpSkipFill(spH, false);
+    return ok;
   }
-  rk4sSpSkipFill(spH, false);
-  return ok;
-}
+  // false: not block structured, the dense path (known before the sweep: one step at a time only without repeated
+  // diagonal entries, whose values are compared)
+  bool init() {
+    const size_t nStep = rec->h.size(), w = (size_t)sN * nJ;
+    one = rk4sSeedActive() && P->dgK.empty() && !ind->delayHistOn;
+    rxMemResize(adjointSweep, V, one ? w : nStep * w);
+    bool ok = true;
+    for (size_t n = 0; n < nStep && ok && !one; ++n) ok = eval(n, n * w);
+    return ok;
+  }
+  const double *step(size_t n) {
+    if (!one) return &V[n * sN * nJ];
+    if (held != n) { eval(n, 0); held = n; }
+    return V.data();
+  }
+};
 
 static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind,
                                int cSub, rk4s_rec &rec, const rksTableau &T, int nBase, int np,
@@ -11031,7 +11046,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   int nfx = nBase * nBase, nfp = nBase * np;
   int sN = T.s;
 
-  std::vector<std::vector<double> > FXs(sN), FPs(sN), FCs(sN), JVs(sN);
+  std::vector<std::vector<double> > FXs(sN), FPs(sN), FCs(sN);
   std::vector<double> Ascratch(eff, 0.0);
   rk4s_doseBlocks db;
   db.fill(cSub, ind, op, rec.t0.empty() ? 0.0 : rec.t0[0], Ascratch.data(), doses, dfOff, nBase * np);
@@ -11047,13 +11062,13 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // (n = 2 stays dense without the pattern; so does a layout that is not the states' own order)
   const bool blkDense = blk.n >= 3 && blk.at.empty();
   if (!useSp && !blkDense) useBlk = false;
-  const int nJ = useSp ? spP.nJ : 0;
+  rk4sSpStages spV{cSub, nBase, useSp ? spP.nJ : 0, sN, ind, &rec, T.c, spH, &spP, Ascratch.data()};
   // Precompute each step's per-stage Jacobians: FXs[i] holds stage i for all
   // steps (n*nfx + ...), FPs[i] likewise.  Stage i of step n is at
   // &rec.a[(n*sN + i)*nBase], time t0 + c_i*h.  The block form keeps FCs[i] (the first n
   // columns, nBase x n) instead of FXs[i] and checks the block structure on the way.
   if (useSp) {
-    useSp = rk4sSpStageJv(cSub, ind, rec, T, spH, spP, nBase, nJ, Ascratch, JVs);
+    useSp = spV.init();
     if (!useSp && !blkDense) useBlk = false;
   }
   if (!useSp) {
@@ -11126,7 +11141,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // df/dy at a step's start state (stage 0) for the dose jumps
   auto fxStart = [&](size_t n) -> rk4sFx0 {
     const size_t k = n < nStep ? n : nStep - 1;
-    if (useSp) return rk4sFx0(spP, &JVs[0][k * nJ]);
+    if (useSp) return rk4sFx0(spP, spV.step(k));
     if (useBlk) return rk4sFx0(&FCs[0][k * nfc], blk.n);
     return rk4sFx0(&FXs[0][k * nfx]);
   };
@@ -11145,7 +11160,8 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   // feeds the quadratures, so it is read from the lanes' stage costates after the step.
   std::vector<double> kbB(nBase);
   auto stepSp = [&](size_t n, int S, std::vector<double> *const *lamS, std::vector<double> *const *muS) {
-    for (int i = 0; i < sN; ++i) spJvP[i] = &JVs[i][n * nJ];
+    const double *jv = spV.step(n);
+    for (int i = 0; i < sN; ++i) spJvP[i] = jv + (size_t)i * spV.nJ;
     rk4sLaneStep(spP, sN, T.A, T.b, rec.h[n], spJvP.data(), S, lamS, muS, lsc);
     for (int ai = 0; ai < (int)lsc.setOf.size(); ++ai) {
       const int k = lsc.setOf[ai];
