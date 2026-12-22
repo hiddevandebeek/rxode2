@@ -452,7 +452,8 @@ int testCb(struct rx_solving_options_ind_s *ind, int, void *) {
 }  // namespace
 
 static void checkGeo(const std::vector<double> &g) {
-  if (g.size() < 5 || g[3] < 1 || tr.th.size() < 2) (Rf_error)("test hook: spec needs geo (5 values, ncs >= 1) and th");
+  // th is sized against the model in specFits(): a caller may arm a one-slot spec only to read the capabilities
+  if (g.size() < 5 || g[3] < 1) (Rf_error)("test hook: spec needs geo (5 values, ncs >= 1)");
 }
 
 extern "C" SEXP _rxTestLinCmtAdjArm(SEXP spec) {
