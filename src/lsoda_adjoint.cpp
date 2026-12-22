@@ -144,6 +144,7 @@ struct lsAdjTlsT {
   std::vector<char> tanCmt;   // the pair sweep's tangent states (see lsTanSet): no state kept before a record into one
   bool keepPre = false; std::vector<double> preT; std::vector<int> preI; std::vector<std::vector<double> > preY;   // (time, sorted position, state)
   std::vector<std::vector<double> > preR;   // (and the infusion rates then)
+  std::vector<std::vector<int> > preOn;     // (and the on flags)
 };
 RX_TLS_OBJ(static, lsAdjTlsT, lsAdjTls);
 // (retired: the two-pass form with known costate rows is gone; the call is kept for the pointer table and does nothing)
@@ -208,6 +209,8 @@ extern "C" void lsAdjPreEvent(double t, const double *y, int n, int rec) {
   T.preT.push_back(t); T.preI.push_back(rec); T.preY.emplace_back(y, y + n);
   if (T.ind != NULL) T.preR.emplace_back(T.ind->InfusionRate, T.ind->InfusionRate + T.nbase);
   else T.preR.emplace_back();
+  if (T.ind != NULL) T.preOn.emplace_back(T.ind->on, T.ind->on + T.nbase);
+  else T.preOn.emplace_back();
 }
 extern "C" void *lsAdjUserPtr(void) { return &lsAdjTls; }   // the hooks' state (ctx->common->adjUser)
 
@@ -1373,7 +1376,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
   T.passes = lsSeeded || lsForce;
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a compartment on)
-  T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0 || (op->adjDfOff >= 0 && rxAdjTanLay(nBase, np).on() && rxAdjHasMult(ind)); T.preT.clear(); T.preI.clear(); T.preY.clear(); T.preR.clear();
+  T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0 || (op->adjDfOff >= 0 && rxAdjTanLay(nBase, np).on() && rxAdjHasMult(ind)); T.preT.clear(); T.preI.clear(); T.preY.clear(); T.preR.clear(); T.preOn.clear();
   T.nbase = nBase;
   T.active = true;                 // ind_liblsoda0 installs the ctx hooks
   T.ind = ind;
@@ -1980,12 +1983,30 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // where it is linear in the dosed state); g' is 1 for a bolus, 0 at a replaced component and the factor at a multiplied
   // one.  y: the state after the event in, before it out.  hB, hA: the dose history before and after it (NULL: the
   // segment's on both sides)
+  // f (and J) evaluated on segment sg have the input rates and on flags after all records at its start.  ownF: f to those in
+  // force just before record E, or (after) just after it; offAt: state i is off then
+  auto preOf = [&](const lsAdjEv &E) -> int {
+    for (size_t q = 0; q < T.preI.size() && E.rec >= 0; ++q) if (T.preI[q] == E.rec && (int)T.preOn[q].size() == nBase) return (int)q;
+    return -1;
+  };
+  auto offAt = [&](int q, const lsAdjEv &E, int i, bool after) {
+    const int b = i < tanL.ns || tanL.nA == 0 ? i : i < tanL.T(tanL.nA, 0) ? (i - tanL.ns) % tanL.ns : i;   // (a tangent goes with its state)
+    return q >= 0 && !T.preOn[q][b] && !(after && b == E.cmt);
+  };
+  auto ownF = [&](int sg, const lsAdjEv &E, double *f, bool after) {
+    const int q = preOf(E);
+    const auto &ir = LSg[sg].infRate;
+    if (q < 0) return;
+    if ((int)ir.size() == nBase && (int)T.preR[q].size() == nBase) for (int i = 0; i < nBase; ++i) f[i] += T.preR[q][i] - ir[i];
+    for (int i = 0; i < nBase; ++i) if (offAt(q, E, i, after)) f[i] = 0.0;
+  };
   auto bolusJump = [&](int sgi, const lsAdjEv &E, double t, std::vector<double> &y, std::vector<double> &df, const double *hB = NULL, const double *hA = NULL) {
     std::vector<double> fP(nBase, 0.0);
     rxMemAssign(adjointSweep, df, nBase, 0.0);
     lsRhs(sgi, t, y.data(), fP.data(), -1, 0.0, hA);
     if (E.type < 21) preState(E, y);   // (a phantom dose, an infusion's start: only the history moves here)
     lsRhs(sgi, t, y.data(), df.data(), -1, 0.0, hB);
+    if (E.type == 0 || E.type == 5 || E.type == 6) { ownF(sgi, E, fP.data(), true); ownF(sgi, E, df.data(), false); }
     if (E.type == 5 || E.type == 6) {
       const double g = E.type == 5 ? 0.0 : E.factor;
       df[E.cmt] *= g;
@@ -3432,11 +3453,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         rxMemAssign(adjointSweep, tanG, (size_t)nSet * ns, 0.0);
         if (dlag != NULL) {
           lsRhs(lsEnv.cur, t, ym.data(), fm.data());
-          const std::vector<double> &ir = LSg[lsEnv.cur].infRate;   // (the segment's rates: this record's own are those before it)
-          for (size_t q = 0; q < T.preI.size() && (int)ir.size() == nBase; ++q)
-            if (T.preI[q] == E.rec && (int)T.preR[q].size() == nBase) { for (int i = 0; i < ns; ++i) fm[i] += T.preR[q][i] - ir[i]; break; }
+          ownF(lsEnv.cur, E, fm.data(), false);
         }
         const double *JM = NULL, *JP = NULL;
+        const int qE = preOf(E);
         if (mv) {
           tanKeep = sp.out;
           sp.eval(t, ym.data()); rxMemAssign(adjointSweep, tanM, sp.J(), sp.J() + nJ);
@@ -3454,9 +3474,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           double vJ = 0.0, gf = 0.0, sT = 0.0;
           for (int i = 0; i < ns; ++i) if (v[i] != 0.0) for (int e = sp.rowPtr[i]; e < sp.rowPtr[i + 1]; ++e) {
             const int j = sp.rw[e].a, q = sp.rw[e].k;
-            const double jm = i == c ? gc * JM[q] : JM[q];
-            if (j >= nBase) mu[j - nBase] += v[i] * (jm - JP[q]);
-            else if (j < ns) { g[j] += v[i] * (jm - JP[q] * (j == c ? gc : 1.0)); if (j == c) vJ += v[i] * JP[q]; }
+            const double jm = offAt(qE, E, i, false) ? 0.0 : i == c ? gc * JM[q] : JM[q];
+            const double jp = offAt(qE, E, i, true) ? 0.0 : JP[q];
+            if (j >= nBase) mu[j - nBase] += v[i] * (jm - jp);
+            else if (j < ns) { g[j] += v[i] * (jm - jp * (j == c ? gc : 1.0)); if (j == c) vJ += v[i] * jp; }
           }
           if (mult) {   // G_x moves with F: raw F_a x-_c in T_a, raw F_p T-_a and (with the lag) raw F_p f-_c
             for (int a = 0; a < nA; ++a) { const double x = valZ(P, V, k, tanL.T(a, c)); g[c] += E.amt * F1(tanL.pa(a)) * x; sT += x * ym[tanL.T(a, c)]; }
