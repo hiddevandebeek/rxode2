@@ -320,7 +320,8 @@ static int buildSeeds(const rx_solving_options_ind *ind, rxLcAdjReq *q, const Lc
   const int nA = q->ncmt + q->oral, cen = q->oral ? 1 : 0;
   const size_t sz = seed.size() / nS, nSlot = direct.size() / nS;
   for (int s = 0; s < nS; s++)
-    if (!buildSeed(ind, q, rows, nt, nA, cen, s, seed.data() + sz * s, direct.data() + nSlot * s)) return 0;  // no obs: empty
+    // data(), not &seed[]: without observations the vector is empty
+    if (!buildSeed(ind, q, rows, nt, nA, cen, s, seed.data() + sz * s, direct.data() + nSlot * s)) return 0;
   return 1;
 }
 
