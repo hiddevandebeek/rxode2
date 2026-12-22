@@ -23,6 +23,7 @@ struct rk4sTanEng : rk4sTan {
   rxAdjRecList jl;
   rxAdjRecCtx cx;
   std::vector<Rec> rec;
+  std::vector<int> onOf;            // (rk4sOnOf)
   std::vector<double> segT;         // per step, the time of the record its interval starts at
   std::vector<char> inWin;          // per step, whether an infusion that a parameter moves runs
   std::vector<const double *> slot; // the quadratures that have sums in the list (NULL: free)
@@ -34,7 +35,11 @@ struct rk4sTanEng : rk4sTan {
     rx(rx_), op(op_), ind(ind_), cSub(cSub_), eff(eff_), nBase(op_->adjNbase), np(op_->adjNp), dydt(dydt_), on(on_),
     jl(rx_, op_, ind_, op_->adjNbase, L) {
     if (on) cx.init(ind, op);
+    for (int s = 0; L.on() && s < nBase; ++s) onOf.push_back(L.of(s));
+    if (L.on()) rk4sOnOf = onOf.data();
   }
+  rk4sTanEng(const rk4sTanEng &) = delete;
+  ~rk4sTanEng() { rk4sOnOf = NULL; }
   // (whether the list takes the subject's infusions is known for sure at the end of the solve only, see finish())
   bool leave() override {
     if (!on) return false;
@@ -61,11 +66,6 @@ struct rk4sTanEng : rk4sTan {
     rk4s_dose d; d.step = step; d.cmt = -1; d.amt = 0.0; d.type = 13; d.src = i; d.n0 = n0;
     doses.push_back(d);
   }
-  // a compartment that is off holds its tangents too: the steps' Jacobian rows of both are zero
-  void offTangents(rk4s_rec &R) const {
-    for (size_t k = 0; R.cxOff && jl.L.on() && k < R.cxStep.size(); ++k)
-      for (int s = jl.L.ns; s < jl.L.T(jl.L.nA, 0); ++s) R.cxOn[k * nBase + s] = R.cxOn[k * nBase + jl.L.of(s)];
-  }
   // takes what the list serves out of the engine's own records
   void take(std::vector<rk4s_dose> &doses, std::vector<rk4s_infus> &infus) const {
     for (rk4s_dose &d : doses) {
@@ -85,9 +85,8 @@ struct rk4sTanEng : rk4sTan {
     }
   }
   // the end of the solve: makes the list.  Returns why the subject cannot be served (NULL: it can)
-  const char *finish(rk4s_rec &R, const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
+  const char *finish(const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
                      std::vector<rk4s_infus> &infus) {
-    offTangents(R);
     if (!on) return NULL;
     rec.resize(ind->n_all_times);
     jl.build(eff, rxNewindFirst(ind) == 2);

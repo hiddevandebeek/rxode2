@@ -111,6 +111,11 @@ struct rk4s_dose { size_t step; int cmt; double amt; int type; double amtF = 0.0
 double lsAdjDoseAmtFt(rx_solve *rx, rx_solving_options_ind *ind, int ni, int cmt, double amt, double t, double *y);
 // type 13: the place of record src among the events of its step, for the record list (rk4sTan); what the list does
 // not take stays in the record's own entries, and the entries of what it takes have type -1.
+// The state whose on flag holds for state i: a compartment that is off holds its eta tangents too (NULL: each its own)
+static thread_local const int *rk4sOnOf = NULL;
+static inline bool rk4sIsOn(const rx_solving_options_ind *ind, int i) {
+  return ind->on == NULL || ind->on[rk4sOnOf != NULL ? rk4sOnOf[i] : i];
+}
 struct rk4sTan {
   virtual ~rk4sTan() {}
   virtual void reverse(int rec, std::vector<double> &lam, std::vector<double> &mu) = 0;   // record rec
@@ -664,7 +669,7 @@ static void rk4sTerminalStopJ(std::vector<rk4s_dose> &doses, size_t nStep, int c
     calc_lhs(cSub, ind->timeThread[ind->ix[i]], getSolve(i), ind->lhs);
     rxMemAssign(adjointSweep, d.fxT, (size_t)nB, 0.0);
     for (int r = 0; r < nB; ++r)
-      if (ind->on == NULL || ind->on[r]) d.fxT[r] = ind->lhs[op->adjFxOff + r * nB + d.cmt];
+      if (rk4sIsOn(ind, r)) d.fxT[r] = ind->lhs[op->adjFxOff + r * nB + d.cmt];
   }
   ind->_newind = ni0;
 }
@@ -8494,7 +8499,7 @@ static inline void ros_step_record(t_dydt dydt, int *neq, const rksTableau &T,
   // J = F_X(y) via calc_lhs; record it; W = I/(dt*gamma) - J; factor.
   calc_lhs(cSub, t, y, ind->lhs);
   // a switched-off compartment has d/dt = 0: its row of the frozen J is zero
-  if (ind->on != NULL) for (int i = 0; i < nBase; ++i) if (!ind->on[i]) for (int j = 0; j < nBase; ++j) ind->lhs[fxOff + i*nBase + j] = 0.0;
+  for (int i = 0; i < nBase; ++i) if (!rk4sIsOn(ind, i)) std::fill_n(ind->lhs + fxOff + i*nBase, nBase, 0.0);
   if (rec) rec->J.insert(rec->J.end(), &ind->lhs[fxOff], &ind->lhs[fxOff] + nBase*nBase);
   if (!ros_factor_W(&ind->lhs[fxOff], 1.0 / (dt * T.gamma), nBase, W, piv, ind)) return;
   for (int i = 0; i < s; ++i) {
@@ -8717,8 +8722,8 @@ static inline void radau_step_record(t_dydt dydt, int *neq, const rksTableau &T,
     calc_lhs(cSub, t, y, ind->lhs);
     rec->fxN = (size_t)n*n; rec->fx0.insert(rec->fx0.end(), ind->lhs + fxOff, ind->lhs + fxOff + (size_t)n*n);
     // a switched-off compartment has d/dt = 0: its row is zero
-    if (ind->on != NULL) for (int i = 0; i < n; ++i) if (!ind->on[i]) std::fill(rec->fx0.end() - (size_t)(n - i)*n,
-      rec->fx0.end() - (size_t)(n - i - 1)*n, 0.0);
+    for (int i = 0; i < n; ++i) if (!rk4sIsOn(ind, i))
+      std::fill(rec->fx0.end() - (size_t)(n - i)*n, rec->fx0.end() - (size_t)(n - i - 1)*n, 0.0);
   }
   for (int i = 0; i < s; ++i) { double bi = T.b[i]; for (int m = 0; m < n; ++m) y[m] += dt*bi*K[i*n+m]; }
 }
@@ -9006,7 +9011,7 @@ static inline void rk4sCtxSnap(rk4s_rec &rec, rx_solving_options_ind *ind, int n
   if (rec.cxSvOn.size() != (size_t)nBase) rxMemResize(fixed, rec.cxSvOn, nBase);
   if (rec.cxSvD.size() != rk4sDoseLen(nc)) rxMemResize(fixed, rec.cxSvD, rk4sDoseLen(nc));
   std::vector<double> on(nBase), ds(rk4sDoseLen(nc));
-  for (int i = 0; i < nBase; ++i) on[i] = ind->on[i] ? 1.0 : 0.0;
+  for (int i = 0; i < nBase; ++i) on[i] = rk4sIsOn(ind, i) ? 1.0 : 0.0;
   rk4sDoseGet(ind, nc, ds.data());
   const size_t k = rec.cxStep.size();
   if (k > 0 && std::equal(on.begin(), on.end(), rec.cxOn.begin() + (k - 1) * nBase) &&
@@ -12397,7 +12402,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
 
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   const bool backward = adj && !localBadSolve && ind->err == 0;
-  if (backward && tanWhy == NULL) tanWhy = tan.finish(rec, boundary, doseRec, infusRec);
+  if (backward && tanWhy == NULL) tanWhy = tan.finish(boundary, doseRec, infusRec);
   if (backward && tanWhy != NULL) rk4sRefuse(op, ind, op->adjNbase, op->adjNp, op->adjSensOff, tanWhy);
   else if (backward) {
     if (tan.on) rec.tan = &tan;
