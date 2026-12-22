@@ -34,11 +34,6 @@
   need no dosed copies.  Records these methods refused or got wrong are served for the states' own gradients as well: a
   compartment-off record with a modeled `f()`, `alag()`, `rate()` or `dur()`, and an infusion that a reset cancels.
 
-- `method = "liblsodaadj"`: an `alag()` that reads the dose history (`podo()`, `dose()`, `dosenum()`, ...) has the right
-  gradient: its derivatives are read with the history from before the dose, as the solve and the event sensitivities
-  read it.  They were read after it, without a warning.  For an infusion, a steady-state dose or a dose that another
-  one overtakes such an `alag()` is declined, as the forward sensitivities do.
-
 - The adjoint gradients of a compartment with both a modeled `rate()` and a modeled `dur()` are right: every dose reads
   the derivatives of its own kind.  The expansion kept one of the two, and the other kind's gradient was wrong in every
   engine.
@@ -726,6 +721,11 @@
   the ones a model does not call and compiling a small model is faster.
 
 ## Bug fixes
+
+- `method = "liblsodaadj"`: an `alag()` that reads the dose history (`podo()`, `dose()`, `dosenum()`, ...) has the right
+  gradient.  Its derivatives are read with the history from before the dose, as the solve and the event sensitivities
+  read it; they were read after it, without a warning.  For an infusion, a steady-state dose or a dose that another
+  one overtakes such an `alag()` is declined, as the forward sensitivities do.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).

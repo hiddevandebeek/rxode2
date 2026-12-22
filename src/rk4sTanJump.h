@@ -206,6 +206,6 @@ struct rk4sTanEng : rk4sTan {
     return b.data();
   }
   const double *F(int i) { return block(i, rec[i].F, op->adjDfOff, -1, jl.R[i].t); }
-  const double *L(int i) { return block(i, rec[i].L, op->adjDlagOff, rxAdjRecList::lagRec(ind, i), NA_REAL); }
+  const double *L(int i) { return block(i, rec[i].L, op->adjDlagOff, rxAdjLagRec(ind, i), NA_REAL); }
 };
 #endif
