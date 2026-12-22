@@ -780,6 +780,14 @@
   # A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has the eta derivative of its
   # state's modifier in its rows: the reverse of a jump reads the mixed second derivatives there
   .tanOf <- .rxEventSensTangents(.st, calcSens, rxode2::rxModelVars(object)$model[["normModel"]])
+  if (
+    !is.null(.tanOf) &&
+      !identical(utils::tail(calcSens, length(unique(.tanOf$param))), unique(.tanOf$param)) &&
+      any(vapply(c("f", "lag", "rate", "dur"), function(.k) any(startsWith(ls(.model), paste0("rx_", .k, "_"))), NA))
+  ) {
+    # the engine finds an eta's column by its place (src/adjTanJump.h)
+    stop("the parameters of the tangent states 'rx_as_*' must be the last of 'calcSens', in the states' order", call. = FALSE)
+  }
   .mod <- function(kind, st) {
     .i <- match(st, .tanOf$sens)
     if (is.na(.i)) {

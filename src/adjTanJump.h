@@ -35,9 +35,10 @@ struct rxAdjTanLay {
 // (nothing is added when no stop is applied)
 struct rxAdjTanWin {
   int c = -1, kind = 0, rec = -1;
+  bool ready = false, live = false;  // tables formed; a parameter moves it
   double t0 = 0.0, t1 = R_PosInf;   // the times the input runs between (t1: also a record that cancels it)
   double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0;
-  std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2;
+  std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2, L1, L2;   // R, D and the lag L: first and mixed derivatives
   void clear(const rxAdjTanLay &L, int nSet) {
     rxMemAssign(adjointSweep, q, (size_t)nSet * (L.nA + 1), 0.0);
     s0 = q; j0 = q; s1 = q; j1 = q;
@@ -65,18 +66,27 @@ struct rxAdjTanWin {
       for (int a = 0; a < nT; ++a) { R2[(size_t)a * np + p] = R0 * two(xR, yR, a, p); D2[(size_t)a * np + p] = D0 * two(!xR, -yR, a, p); }
     }
   }
-  // set k's terms into mu; dL: the lag rows (NULL: no lag)
-  void close(const rxAdjTanLay &L, int k, const double *dL, double *mu) const {
+  void lagRows(const rxAdjTanLay &L, const double *dL) {
+    rxMemAssign(adjointSweep, L1, dL + (size_t)c * L.np, dL + (size_t)(c + 1) * L.np);
+    rxMemAssign(adjointSweep, L2, (size_t)L.nA * L.np, 0.0);
+    for (int a = 0; c < L.ns && a < L.nA; ++a) std::copy(dL + (size_t)L.T(a, c) * L.np, dL + (size_t)(L.T(a, c) + 1) * L.np, L2.begin() + (size_t)a * L.np);
+  }
+  bool moves() const {
+    for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2}) for (double z : *v) if (z != 0.0) return true;
+    return false;
+  }
+  // set k's terms into mu
+  void close(const rxAdjTanLay &L, int k, double *mu) const {
     const int np = L.np;
-    auto l = [&](int s, int p) { return dL == NULL ? 0.0 : dL[(size_t)s * np + p]; };
+    auto l1 = [&](int p) { return L1.empty() ? 0.0 : L1[p]; };
     const size_t i = (size_t)k * (L.nA + 1), x = i + L.nA;
-    for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (l(c, p) + D1[p]) - s0[x] * l(c, p));
+    for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (l1(p) + D1[p]) - s0[x] * l1(p));
     for (int a = 0; c < L.ns && a < L.nA; ++a) {
       const size_t r = (size_t)a * np, ia = i + a;
-      const double La = l(c, L.pa(a)), Ta = La + D1[L.pa(a)], Ra = R1[L.pa(a)];
+      const double La = l1(L.pa(a)), Ta = La + D1[L.pa(a)], Ra = R1[L.pa(a)];
       const double c0 = R * La * j0[ia] - Ra * s0[ia], c1 = Ra * s1[ia] - R * Ta * j1[ia];
       for (int p = 0; p < np; ++p) {
-        const double Lp = l(c, p), Lap = l(L.T(a, c), p);
+        const double Lp = l1(p), Lap = L2.empty() ? 0.0 : L2[r + p];
         mu[p] += q[ia] * R2[r + p] - s0[ia] * (R1[p] * La + R * Lap) + Lp * c0 +
           s1[ia] * (R1[p] * Ta + R * (Lap + D2[r + p])) + (Lp + D1[p]) * c1;
       }
