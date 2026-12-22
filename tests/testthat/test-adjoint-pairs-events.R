@@ -730,6 +730,11 @@ rxTest({
       # F reads the directions (the depot): the multiply's first-order term raw F_p x (the replayed pre-record state)
       .evD <- et(amt = 100, cmt = "depot") |> et(time = 2, evid = 6, amt = 0.5, cmt = "depot") |> et(c(1, 4, 8, 12))
       expect_true(all(is.na(.chk(.evD)$pairK[[1]][[1]])))
+      # seeds on the tangents too: their costates feed x_c at the record, and the jump's parameter terms are not
+      # formed: NA, not a number missing them
+      .cvT <- .cv
+      .cvT[, 3:6] <- rnorm(16)
+      expect_true(all(is.na(.go(.evD, .cvT)$grad[[1]][[1]])))
       # seeds on the depot's tangents: its jump's first-order terms are not formed, so NA rather than a wrong number
       expect_true(all(is.na(.go(.evD, matrix(rnorm(24), 4, 6))$grad[[1]][[1]])))
       # a second multiply, one before the dose has gone
@@ -750,7 +755,7 @@ rxTest({
     }
   })
 
-  test_that("a multiply record together with a modeled rate, duration or bioavailability of the infusions: rows formed; a lag time on its compartment: NA", {
+  test_that("a multiply record together with a modeled rate, duration or bioavailability of the infusions: rows formed; a lag time on its compartment: served", {
     .mod <- "exp(%s + 0.4*eka - 0.2*ecl + 0.1*eka*ecl)"
     .evM <- function(cmt, rate = 0, dur = 0, mcmt = cmt, tm = 2.5) {
       .d <- rbind(
@@ -778,9 +783,36 @@ rxTest({
     .expectPairs(.run(.Ml, .p3[1, ], .evM("central", rate = 40, mcmt = "depot")))
     .Mld <- .mk(sprintf("alag(depot) = %s", sprintf(.mod, "-0.7")))
     .expectPairs(.run(.Mld, .p3[1, ], .evM("depot", rate = 40, mcmt = "central")))
-    # the lag time of the record's own compartment moves the record: its second-order terms are not formed
-    expect_true(all(is.na(.run(.Ml, .p3[1, ], .evM("central", rate = 40))$pair[[1]])))
-    expect_true(all(is.na(.run(.Mld, .p3[1, ], .evM("depot", rate = 40))$pair[[1]])))
+    # the lag time of the record's own compartment moves the record: its moving-time terms (K-mapped lag rows)
+    .expectPairs(.run(.Ml, .p3[1, ], .evM("central", rate = 40, tm = 1.5)))
+    .expectPairs(.run(.Mld, .p3[1, ], .evM("depot", rate = 40, tm = 1.5)))
+    .expectPairs(.run(.Mld, .p3[1, ], .evM("depot", rate = 40, tm = 4)))
+    .expectPairs(.run(.Ml, .p3[1, ], .evM("central", rate = 40, tm = 4)))
+  })
+
+  test_that("a multiply record on a lagged compartment whose lag gradient is 0 at the record (no lag rows formed), and the F-and-lag combination is declined visibly", {
+    .evM <- function(cmt, mcmt = cmt, tm = 2.5) {
+      .d <- rbind(
+        data.frame(time = c(0.5, 1, 2, 4, 6.2, 8, 12, 16), evid = 0, amt = 0, cmt = "central"),
+        data.frame(time = 0, evid = 1, amt = 100, cmt = cmt),
+        data.frame(time = tm, evid = 6, amt = 0.6, cmt = mcmt)
+      )
+      cbind(id = 1, .d[order(.d$time, -.d$evid), ])
+    }
+    # the lag reads eka structurally, but its gradient is 0 at tv = 3 (the correction of the record is nothing, not stale memory)
+    .M0 <- .mk("alag(depot) = 0.5 + eka*(tv - 3)")
+    .expectPairs(.run(.M0, .p3[1, ], .evM("depot", tm = 1.5)))
+    .expectPairs(.run(.M0, .p3[1, ], .evM("depot", tm = 4)))
+    # two such records one after the other
+    .ev2 <- rbind(.evM("depot", tm = 1.5), data.frame(id = 1, time = 3, evid = 6, amt = 0.8, cmt = "depot"))
+    .expectPairs(.run(.M0, .p3[1, ], .ev2[order(.ev2$time, -.ev2$evid), ]))
+    # a multiply record whose compartment has both a bioavailability and a lag time that read a direction: refused (NA rows)
+    .Mfl <- .mk(c("alag(depot) = exp(-0.7 + 0.4*eka - 0.2*ecl)", "f(depot) = exp(0.3*eka - 0.2*ecl)"))
+    .r <- .run(.Mfl, .p3[1, ], .evM("depot", tm = 4))
+    expect_equal(as.integer(.r$ok), 1L)
+    expect_true(all(is.na(.r$pair[[1]])))
+    .Ml <- .mk("alag(depot) = exp(-0.7 + 0.4*eka - 0.2*ecl)")
+    .expectPairs(.run(.Ml, .p3[1, ], .evM("depot", tm = 4)))
   })
 
   test_that("a lag time that reads a direction with two boluses into the lagged compartment landing together", {
@@ -822,10 +854,8 @@ rxTest({
     .rf <- suppressWarnings(.run(.Mf, .p3, .evf))
     .expectPairs(.rf)
     expect_identical(suppressWarnings(.run(.Mf, .p3, .evf, cores = 4L))$pair, .rf$pair)
-    # a multiply record is not transposed under such a lag time (anywhere): NA rows, not numbers
-    .r <- .at(.M, time = 4 + .l1, evid = 6, amt = 0.5, cmt = "central", rate = 0)
-    expect_true(all(is.na(.r$pair[[1]][1, ])))
-    expect_true(all(is.finite(.r$pair[[1]][-1, ])))
+    # a multiply record on a compartment without a lag time is served under such a lag time as well
+    .expectPairs(.at(.M, time = 4 + .l1, evid = 6, amt = 0.5, cmt = "central", rate = 0))
   })
 
   test_that("a lag time that reads a direction with a reset (EVID 3) record (#2417)", {
