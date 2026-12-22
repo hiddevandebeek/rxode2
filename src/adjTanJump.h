@@ -97,7 +97,8 @@ struct rxAdjTanWin {
     return false;
   }
   bool moves() const {
-    for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2, &M1, &M2}) for (double z : *v) if (z != 0.0) return true;
+    for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2, &M1, &M2})
+      for (double z : *v) if (z != 0.0) return true;
     return false;
   }
   // set k's terms into mu
