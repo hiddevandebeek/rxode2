@@ -9700,9 +9700,12 @@ void rxAdjSolveKey(std::vector<double> &key, rx_solve *rx, const rx_solving_opti
                    const rx_solving_options_ind *ind);
 // est's inner solve asks for this solve's accepted steps when the adjoint's gradient will reverse them.  A subject with a
 // steady-state or a replace / multiply / off / reset dose record keeps none: its reversal solves its own intervals
-static bool rxStepRecDop(rx_solve *rx, const rx_solving_options *op, rx_solving_options_ind *ind, int eff) {
+static bool rxStepRecOpen(rx_solve *rx, const rx_solving_options *op, rx_solving_options_ind *ind, int eff, int s,
+                          int method) {
   const int nq = rxStepRecWant();
-  if (nq <= 0 || op->stiff != 0 || op->stiff2 > 0 || op->hasDelay ||
+  if (method == RX_STEP_REC_DOP853 && op->stiff != 0) return false;   // (ind_dop0() also runs other methods)
+  if (method == RX_STEP_REC_ROS4 && op->useDense) return false;   // (its steps do not end at the observations)
+  if (nq <= 0 || op->stiff2 > 0 || op->hasDelay ||
       nq > eff - op->numLin - op->numLinSens - op->numLinCarry) return false;
   for (int i = 0; i < ind->n_all_times; ++i) {
     const int ev = getEvid(ind, ind->ix[i]);
@@ -9712,9 +9715,13 @@ static bool rxStepRecDop(rx_solve *rx, const rx_solving_options *op, rx_solving_
   }
   std::vector<double> key;
   rxAdjSolveKey(key, rx, op, ind);
-  rxStepRecBegin(nq, 12);
-  rxStepRecKey(rxStepRecHandle(), RX_STEP_REC_DOP853, key.data(), (int)key.size());
+  rxStepRecBegin(nq, s);
+  rxStepRecKey(rxStepRecHandle(), method, key.data(), (int)key.size());
   return true;
+}
+// ... the subject's solve is over: its record is kept when the solve succeeded
+static void rxStepRecClose(bool open, int solveid, const rx_solving_options_ind *ind, int badSolve) {
+  if (open) rxStepRecEnd(solveid, !badSolve && ind->rc[0] >= 0 && ind->err == 0);
 }
 extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int *neq,
                          t_dydt c_dydt,
@@ -9788,7 +9795,7 @@ extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int 
     neq[0] = eff;
     copyLinCmt(neq, ind, op, y);
   };
-  const bool stepRec = rxStepRecDop(rx, op, ind, eff);
+  const bool stepRec = rxStepRecOpen(rx, op, ind, eff, 12, RX_STEP_REC_DOP853);
   rxStepKeeper keep; // how each segment starts
   // dop853 restarts after a dose: hinit() already starts near the capped
   // kept step, and growing from the cap costs it more steps than hinit()
@@ -9886,7 +9893,7 @@ extern "C" void ind_dop0(rx_solve *rx, rx_solving_options *op, int solveid, int 
   }
   _tte.finish(ind, xp, yp);
   if (ctx != NULL && rxBaseMethod(op) == 21) cvode_ctx_destroy((cvode_ctx_t *)ctx);
-  if (stepRec) rxStepRecEnd(solveid, !localBadSolve && ind->rc[0] >= 0 && ind->err == 0);
+  rxStepRecClose(stepRec, solveid, ind, localBadSolve);
   ind->solveTime += rxSolveClock() - t0;
 }
 
