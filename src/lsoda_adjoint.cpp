@@ -1119,6 +1119,19 @@ struct lsAdjX {
   }
 };
 
+// A state the pruned grid leaves without dynamics (a structurally zero tangent) keeps its value over a period and
+// nothing flows into it: mm = (I - M)^T has a zero diagonal and an empty column there.  Its diagonal becomes one so
+// that the inverse exists; the state stays zero and its outflow into the other states is kept.  A state that keeps
+// its value but has inflow (an accumulator, an empty row only) has no steady state: it stays singular and is refused.
+static void lsUnitPrunedDiag(double *mm, int n) {
+  for (int i = 0; i < n; ++i) {
+    if (mm[(size_t)i * n + i] != 0.0) continue;
+    bool colZ = true;
+    for (int a = 0; a < n && colZ; ++a) colZ = a == i || mm[(size_t)a * n + i] == 0.0;
+    if (colZ) mm[(size_t)i * n + i] = 1.0;
+  }
+}
+
 // ---- backward transpose driver -------------------------------------------------
 
 // Evaluate J (F_X) and F_p at (t, base state yBase) via calc_lhs, like cvodesadj.
@@ -2369,6 +2382,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // lagPrep: 0 this compartment's lag reads no direction, 1 ready, -1 cannot be formed.  yP: the state after every event
   // at this time; nEv > 1: a bundle of that many boluses (every event at the time), else a bolus among events of other kinds
   struct lsTan { int l, v, m; };
+  // a direction the solve carries: some state has its tangent along it.  A tangent a carried direction lacks for a
+  // state is structurally zero (the pruned second-order grid drops only those), and every reader below takes it as 0
+  auto dirCarried = [&](int d) {
+    for (int v = 0; v < pr.nB; ++v) if (pr.tan[(size_t)d * pr.nB + v] >= 0) return true;
+    return false;
+  };
   std::vector<lsTan> lgT;
   std::vector<double> lgRec, lgO[2], lgF[2], lgZdd[2], lgZ[2], lgZd[2], lgL1, lgL2, lgTd, lgG, lgGM, lgKeep;
   bool lgRecOn = false;
@@ -2443,7 +2462,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     std::vector<double> &td = lgTd;
     for (int d = 0; d < nd; ++d) {
       td[d] = par[d] >= 0 && par[d] < nh ? lgL1[par[d]] : 0.0;
-      if (td[d] != 0.0) for (int v = 0; v < nb; ++v) if (pr.tan[(size_t)d * nb + v] < 0) return -1;   // a tangent the solve does not carry
+      if (td[d] != 0.0 && !dirCarried(d)) return -1;   // a direction the solve does not carry
     }
     sp.eval(t, yM, false); lgO[0] = sp.out;
     // the solve's rates on both sides, with the infusions running at the event
@@ -2717,7 +2736,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       std::vector<double> td(nd, 0.0);
       for (int d = 0; d < nd; ++d) {
         td[d] = par[d] >= 0 && par[d] < n ? V.tau.g[par[d]] : 0.0;
-        if (td[d] != 0.0) for (int v = 0; v < nb; ++v) if (pr.tan[(size_t)d * nb + v] < 0) return false;
+        if (td[d] != 0.0 && !dirCarried(d)) return false;
       }
       lgKeep = sp.out;
       struct Back { lsAdjSp &s; std::vector<double> &k; ~Back() { s.out = k; } } back{sp, lgKeep};
@@ -3121,6 +3140,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         perT(U, &Q.rec, Q.tab, Q.pc.data(), ssPper, e.data(), NULL, NULL, false);
         double *mm = xk.M.data();
         for (int i = 0; i < n; ++i) for (int a = 0; a < n; ++a) mm[(size_t)i * n + a] = (i == a ? 1.0 : 0.0) - e[(size_t)a * n + i];
+        lsUnitPrunedDiag(mm, n);
         rxMemAssign(adjointSweep, Q.Mi, (size_t)n * n, 0.0);
         if (lsAdjSp::inv(mm, Q.Mi.data(), n)) Q.st = 1;
       };
