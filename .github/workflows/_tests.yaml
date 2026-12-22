@@ -32,6 +32,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       NOT_CRAN: 'true'
+      TESTTHAT_MAX_FAILS: 'Inf'
     steps:
       - uses: actions/checkout@v6
         with:

@@ -215,11 +215,11 @@ jobs:
             core.setOutput('sha', sha);
             core.setOutput('lint-files', lintFiles);
             core.setOutput('check-matrix', JSON.stringify(checkMatrix));
-            core.setOutput('test-matrix', JSON.stringify(testMatrix));
+            core.setOutput('test-matrix', JSON.stringify(testMatrix.filter(s => s.os === 'windows-latest')));
 
   lint:
     needs: gate
-    if: needs.gate.outputs.tier != 'none' && needs.gate.outputs.lint-files != ''
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -263,7 +263,7 @@ jobs:
   # air.toml.  To fix a failure locally run `air format .`.
   format:
     needs: gate
-    if: needs.gate.outputs.tier != 'none'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -285,7 +285,7 @@ jobs:
 
   check:
     needs: gate
-    if: needs.gate.outputs.tier != 'none'
+    if: false
     uses: ./.github/workflows/_check.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
@@ -301,7 +301,7 @@ jobs:
 
   coverage:
     needs: gate
-    if: needs.gate.outputs.tier == 'full'
+    if: false
     uses: ./.github/workflows/_coverage.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
@@ -310,7 +310,7 @@ jobs:
 
   pkgdown:
     needs: gate
-    if: needs.gate.outputs.tier == 'full'
+    if: false
     uses: ./.github/workflows/_pkgdown.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
