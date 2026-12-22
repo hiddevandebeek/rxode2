@@ -2372,6 +2372,47 @@ static inline void _esSSForce(rx_solving_options_ind *ind, int id, int cmt, doub
   free(B); free(FB);
 }
 
+// The forcing d(rate)/dp, at every order, of a modeled rate() held constant while
+// solveSSinf integrates to steady state (AMT = 0, RATE = -1, SS = 1), rate() read
+// at tR: added before that solve (sgn = 1) and removed after it (sgn = -1)
+static inline void _esSSInfRate1(int id, int cmt, double tR, double *yp, double *IR, double sgn) {
+  int ns = _rxEsNState, np = _rxEsNParam;
+  double *b = (double*) rxMemCalloc(fixed, (size_t)ns * np, sizeof(double));
+  if (b == NULL) return;
+  dRateEs(id, tR, yp, b);
+  for (int p = 0; p < np; p++) IR[ns + p * ns + cmt] += sgn * b[cmt * np + p];
+  free(b);
+}
+static inline void _esSSInfRate2(int id, int cmt, double tR, double *yp, double *IR, int neq, double sgn) {
+  int ns = _rxEsNState, np = _rxEsNParam, np2 = _rxEsNParam2;
+  if (d2RateEs == NULL || np2 <= 0 || _esNeed2(ns, np, np2) > neq) return;
+  double *b = (double*) rxMemCalloc(fixed, (size_t)ns * np * np2, sizeof(double));
+  if (b == NULL) return;
+  d2RateEs(id, tR, yp, b);
+  for (int i = 0; i < np * np2; i++) {
+    int c2 = _esIdx2(ns, np, np2, i / np2, i % np2, cmt);
+    if (c2 >= 0) IR[c2] += sgn * b[(size_t)cmt * np * np2 + i];
+  }
+  free(b);
+}
+static inline void _esSSInfRate3(int id, int cmt, double tR, double *yp, double *IR, int neq, double sgn) {
+  _esEv3Tr tr;
+  if (!_esEv3Load(&tr, id, tR, yp, neq)) return;
+  for (int s = 0; s < tr.n3; s++) {
+    const double *sl = _esEv3Sl(&tr, s);
+    double Q[8];
+    _esEv3Q(&tr, sl, s, cmt, NULL, NULL, tr.buf, 2, Q);
+    IR[_esEv3C(&tr, sl, 7, cmt)] += sgn * Q[7];
+  }
+  _esEv3Free(&tr);
+}
+static inline void _esSSInfRate(int id, int cmt, double tR, double *yp, double *IR, int neq, double sgn) {
+  if (!_esOn() || _rxEsNParam <= 0 || cmt >= _rxEsNState || !_esDense(neq) || dRateEs == NULL) return;
+  _esSSInfRate1(id, cmt, tR, yp, IR, sgn);
+  _esSSInfRate2(id, cmt, tR, yp, IR, neq, sgn);
+  _esSSInfRate3(id, cmt, tR, yp, IR, neq, sgn);
+}
+
 // A steady-state infusion re-expressed as pushed fixed-rate stops arms one
 // marker (cmt) for _esSSOffN stops; disarm after the last.
 static inline void _esSSOffDone(int *marker) {

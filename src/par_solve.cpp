@@ -6549,6 +6549,13 @@ void handleSS(int *neq,
           return;
         }
       }
+      // a modeled rate() held constant (AMT = 0): its sensitivity forcing, at every
+      // order, is on while the solve reaches steady state, as the rate itself is
+      double ssRateT = NA_REAL;
+      if (doSSinf && ind->whI == EVIDF_MODEL_RATE_ON) {
+        ssRateT = getAllTimes(ind, ind->idose[infBixds]);
+        _esSSInfRate(id, ind->cmt, ssRateT, yp, ind->InfusionRate, neq[0], 1.0);
+      }
       handleSSinf8(neq,
                    BadDose,
                    InfusionRate,
@@ -6568,6 +6575,7 @@ void handleSS(int *neq,
                    &xout2,
                    &xp2,
                    &canBreak);
+      if (ssRateT != NA_REAL) _esSSInfRate(id, ind->cmt, ssRateT, yp, ind->InfusionRate, neq[0], -1.0);
       if (isSameTimeOp(curIi, dur) && !isSameTimeOp(dur, 0.0)) {
         ind->InfusionRate[ind->cmt] = rateOn;
         // the last dose stops one interval after its lagged start; a modeled
