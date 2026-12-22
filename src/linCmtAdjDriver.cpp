@@ -414,9 +414,13 @@ extern "C" SEXP _rxTestLinCmtAdjResult(void) {
   for (size_t i = 0; i < tr.dump2.size(); i++) REAL(dm2)[i] = tr.dump2[i];
   SET_VECTOR_ELT(ret, 5, dm2);
   // what this driver's request struct serves, so a caller can tell an older driver (whose struct lacks the fields)
-  SEXP caps = PROTECT(Rf_allocVector(STRSXP, 2));
+  SEXP caps = PROTECT(Rf_allocVector(STRSXP, 4));
   SET_STRING_ELT(caps, 0, Rf_mkChar("nSet"));
   SET_STRING_ELT(caps, 1, Rf_mkChar("d2slot"));
+  // what this driver gets right, for callers that must not use an older one: rxode2lincmt's entry points are bound on
+  // the calling thread, and an observation at the first record time keeps its direct volume term
+  SET_STRING_ELT(caps, 2, Rf_mkChar("mainBind"));
+  SET_STRING_ELT(caps, 3, Rf_mkChar("firstObs"));
   SET_VECTOR_ELT(ret, 6, caps);
   SEXP nm = PROTECT(Rf_allocVector(STRSXP, 7));
   const char *n[] = {"grad", "why", "msg", "nCalls", "tape", "recs", "caps"};
