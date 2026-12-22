@@ -24,6 +24,11 @@
   do not cover yet is declined with a reason: with an eta in a modifier, steady-state doses, second-order rows, an `f()`
   that changes in time next to a lag, and two lagged infusions whose forward sensitivities are not right.
 
+- `method = "dop853s"`, `"ros4s"` and `"radauiia5s"`: a seeded adjoint reverses the dosing records with the same rule as
+  `"liblsodaadj"`, so tangent states `rx_as_<state>_<eta>` move at the doses with the event sensitivities there too and
+  need no dosed copies.  Records these methods refused or got wrong are served for the states' own gradients as well: a
+  compartment-off record with a modeled `f()`, `alag()`, `rate()` or `dur()`, and an infusion that a reset cancels.
+
 - `method = "liblsodaadj"`: an `alag()` that reads the dose history (`podo()`, `dose()`, `dosenum()`, ...) has the right
   gradient: its derivatives are read with the history from before the dose, as the solve and the event sensitivities
   read it.  They were read after it, without a warning.  For an infusion, a steady-state dose or a dose that another

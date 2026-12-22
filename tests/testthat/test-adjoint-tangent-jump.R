@@ -495,6 +495,15 @@ rxTest({
         expect_lt(.r$err, 1e-7, label = paste(.h, .n))
       }
     }
+    # with the lag's eta among the tangents (the one-step methods refuse such a model)
+    .tjExpect(
+      "tangents",
+      paste0(.tjOne, "\nalag(cent) <- exp(tlag + eta.lag + 0.002 * dose0())"),
+      "eta.lag",
+      c("tcl", "tlag", "eta.lag"),
+      .tjEv(et(amt = 100, cmt = "cent") |> et(amt = 60, time = 5, cmt = "cent")),
+      me = "liblsodaadj"
+    )
     # not known at the read of the lag: an infusion's stop, a dose that another one overtakes, a steady-state dose
     rxSetSilentErr(0L)
     on.exit(rxSetSilentErr(1L))
