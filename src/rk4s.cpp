@@ -500,10 +500,10 @@ static inline void rk4sIniOnlyFill(rx_solving_options *op, rx_solving_options_in
   }
 }
 
-// d(F amt)/dt of a bolus, replace or multiply record landing at t (state y), when f() reads a covariate.
+// d(F amt)/dt of a bolus, replace or multiply record landing at t (state y), when f() reads time or a covariate.
 static void rk4sDoseAmtFt(rx_solve *rx, rx_solving_options *op, rx_solving_options_ind *ind, rk4s_dose &d,
                           double t, double *y) {
-  if ((d.type != 0 && d.type != 5 && d.type != 6) || op->adjDfOff < 0 || op->ncov <= 0) return;
+  if ((d.type != 0 && d.type != 5 && d.type != 6) || op->adjDfOff < 0) return;
   d.amtFt = lsAdjDoseAmtFt(rx, ind, d.ni, d.cmt, d.type == 0 ? d.amt : d.raw, t, y);
 }
 

@@ -1421,7 +1421,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   int fxOff = op->adjFxOff, fpOff = op->adjFpOff, sensOff = op->adjSensOff;
   // layout adjoint = 2: every derivative block is a row set of the Jacobian companion; the offsets (past the model's
   // lhs) say where their dense readers find them in the buffer that stands in for ind->lhs during the reversal
-  const bool virt = op->adjoint == 2;
+  const bool virt = (op->adjoint & 3) == 2;
   const int fxV = fxOff, fpV = fpOff;
   if (virt) fxOff = fpOff = -1;
 
@@ -1446,7 +1446,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
   T.passes = lsSeeded || lsForce;
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a compartment on)
-  const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0);   // (the eta tangents the event sensitivities jump, adjTanJump.h)
+  const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);   // (the eta tangents the event sensitivities jump, adjTanJump.h)
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0 ||
     (op->adjDfOff >= 0 && tanL.on() && rxAdjHasMult(ind));
   T.preT.clear(); T.preI.clear(); T.preY.clear(); T.preR.clear(); T.preOn.clear();
@@ -1590,7 +1590,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         double amt = getDose(ind, ind->ix[i]);
         int ni = 2 - (i == _first);
         evs.push_back({0, _cmt, 1.0, amt, lsAdjDoseAmtF(ind, ni, _cmt, amt, t, _y.data()), ni, 0.0, false, i});
-        if (op->adjDfOff >= 0 && op->adjDlagOff >= 0 && op->ncov > 0) {
+        if (op->adjDfOff >= 0 && op->adjDlagOff >= 0) {
           evs.back().amtFt = lsAdjDoseAmtFt(rx, ind, ni, _cmt, amt, t, _y.data());
         }
         evs.back().ss2 = _wh0 == EVID0_SS2 || _wh0 == EVID0_SS20;
@@ -1605,7 +1605,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         evs.push_back({6, _cmt, getAmt(ind, ind->id, _cmt, raw, t, _y.data()), raw, 0.0}); evs.back().rec = i;
       }
       // d(F raw)/dt of a replace's value / a multiply's factor, for its dlag term
-      if ((_whI == EVIDF_REPLACE || _whI == EVIDF_MULT) && op->adjDfOff >= 0 && op->adjDlagOff >= 0 && op->ncov > 0)
+      if ((_whI == EVIDF_REPLACE || _whI == EVIDF_MULT) && op->adjDfOff >= 0 && op->adjDlagOff >= 0)
         evs.back().amtFt = lsAdjDoseAmtFt(rx, ind, 2 - (i == _first), _cmt, evs.back().amt, t, _y.data());
       // (modeled rate/dur infusion on/off open a segment but are not a state jump;
       //  their dR/dp dual is reconstructed as windows below, not here.)
@@ -2438,7 +2438,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   }
   // window w's dR/dp (k = 0) or dF/dp (k = 1) row
   auto winRow = [&](int w, int k) -> const double * { return &lsWinRows[((size_t)w * 2 + k) * np]; };
-  if (tanL.on() && dosMod && (!winOn || op->adjDlagOff >= 0)) {
+  if (tanL.nP > 0 && dosMod && (!winOn || op->adjDlagOff >= 0)) {
     // whether an eta is in a dosing modifier, so that a dose moves the tangents
     const double *y0 = LSg[0].y0.data();
     const double *fxT, *fpT;
@@ -3623,7 +3623,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         if (op->adjDfOff < 0) return;
         const double *dF = (E.ni == 1 && dFb != NULL) ? dFb : &lhs[op->adjDfOff];
         addC(P, V, E.cmt, dF, E.amt, muK);
-        for (int a = 0; E.cmt < tanL.ns && a < tanL.nA; ++a) addC(P, V, tanL.T(a, E.cmt), dF, E.amt, muK);
+        for (int a = 0; E.cmt < tanL.ns && a < tanL.nP; ++a) addC(P, V, tanL.T(a, E.cmt), dF, E.amt, muK);
       };
       // the infusions' terms, added up per set (adjTanJump.h)
       for (int w : tanLive) tanW[w].clear(tanL, nSet);
@@ -3635,7 +3635,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           for (int k = 0; k < nSet; ++k) {
             const size_t i = (size_t)k * (tanL.nA + 1);
             w.q[i + tanL.nA] += h * valZ(P, wv, k, w.c);
-            for (int a = 0; w.c < tanL.ns && a < tanL.nA; ++a) w.q[i + a] += h * valZ(P, wv, k, tanL.T(a, w.c));
+            for (int a = 0; w.c < tanL.ns && a < tanL.nP; ++a) w.q[i + a] += h * valZ(P, wv, k, tanL.T(a, w.c));
           }
         }
       };
@@ -3655,7 +3655,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         auto F1 = [&](int p) { return dF == NULL ? 0.0 : dF[(size_t)c * np + p]; };
         auto L1 = [&](int p) { return dlag == NULL ? 0.0 : dlag[(size_t)c * np + p]; };
         bool mv = false;
-        for (int a = 0; a < nA && dlag != NULL; ++a) {
+        for (int a = 0; a < tanL.nP && dlag != NULL; ++a) {
           mv = mv || L1(tanL.pa(a)) != 0.0;
           for (int p = 0; p < np; ++p) mv = mv || dlag[(size_t)tanL.T(a, c) * np + p] != 0.0;
         }
@@ -3696,7 +3696,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (mult) {   // G_x moves with F: raw F_a x-_c in T_a, raw F_p T-_a and (with the lag) raw F_p f-_c
             for (int a = 0; a < nA; ++a) {
               const double x = valZ(P, V, k, tanL.T(a, c));
-              g[c] += E.amt * F1(tanL.pa(a)) * x; sT += x * ym[tanL.T(a, c)];
+              if (a < tanL.nP) g[c] += E.amt * F1(tanL.pa(a)) * x;
+              sT += x * ym[tanL.T(a, c)];
             }
             sT = E.amt * (sT + v[c] * fm[c]);
           }
@@ -3724,7 +3725,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       auto winRead = [&](const XPlan &P, const double *V, const lsAdjEv &E, double tBack, const double *yBack) {
         rxAdjTanWin &w = tanW[E.win];
         std::vector<double> &S = E.type == 22 ? w.s0 : w.s1, &SJ = E.type == 22 ? w.j0 : w.j1;
-        const int c = E.cmt, nT = c < tanL.ns ? tanL.nA : 0;
+        const int c = E.cmt, nT = c < tanL.ns ? tanL.nP : 0;
         for (int k = 0; k < nSet; ++k) S[(size_t)k * (tanL.nA + 1) + tanL.nA] += valZ(P, V, k, c);
         if (nT == 0) return;
         const bool own = !std::equal(yEv.begin(), yEv.begin() + tanL.ns, yBack);
@@ -3851,7 +3852,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             if (dFm != NULL) {
               const double b = (E.type == 6 ? E.pre : 1.0) * E.amt;
               addC(P, V, E.cmt, dFm, b, muK);
-              for (int a = 0; E.cmt < tanL.ns && a < tanL.nA; ++a) addC(P, V, tanL.T(a, E.cmt), dFm, b, muK);
+              for (int a = 0; E.cmt < tanL.ns && a < tanL.nP; ++a) addC(P, V, tanL.T(a, E.cmt), dFm, b, muK);
             }
             if (tanL.on()) tanJump(P, V, E, lagMv ? dlE.data() : NULL, dFm, tBack, yEv, yPost, dfEv);
             mapX(P, V, E.cmt, E.type == 5 ? 0.0 : E.factor);

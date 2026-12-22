@@ -100,6 +100,15 @@ rxTest({
     expect_lt(.tjErr(.r$grad, .r$ref), 1e-8, label = nm)
     if (fd) expect_lt(.tjErr(.r$grad, .r$fd), 1e-7, label = paste(nm, "(differences)"))
   }
+  # ok = 0 and the reason is printed, never a value
+  .tjDeclined <- function(..., why) {
+    rxSetSilentErr(0L)
+    on.exit(rxSetSilentErr(1L))
+    .o <- utils::capture.output(.r <- .tjBoth(...))
+    expect_equal(as.integer(.r$ok), 0L)
+    expect_true(all(is.na(.r$grad)))
+    expect_true(any(grepl(why, .o, fixed = TRUE)), label = why)
+  }
   .tjEv <- function(e, tobs = .tjObs) et(e, tobs)
   .t0 <- c("tcl", "tvm")
   .E <- c("eta.cl", "eta.F")
@@ -116,6 +125,17 @@ rxTest({
     # a dosed copy: the model moves the tangents itself
     expect_null(.rxEventSensTangents(.mv$state, .mv$params, paste0(rxNorm(.z), "\nf(rx_as_cent_eta.F)=1")))
     expect_true(.rxAdjointDoseFixes()[["tanJump"]])
+  })
+
+  test_that("an eta of a tangent state that a modifier reads must be a parameter of the gradient", {
+    expect_error(
+      .rxAdjointExpand(.tjText(paste0(.tjOne, .tjF), .E), c("tcl", "tF"), slots = FALSE),
+      "need it in 'calcSens'"
+    )
+    expect_error(
+      .rxAdjointExpand(.tjText(paste0(.tjOne, .tjF), .E), c(.E, "tcl", "tF"), slots = FALSE),
+      "must be the last"
+    )
   })
 
   test_that("bolus and infusions, fixed and modeled, with f() and alag()", {
@@ -333,14 +353,12 @@ rxTest({
       expect_equal(as.integer(.g$ok), 1L, info = .me)
       expect_lt(.tjErr(.g$grad[[1]][1, ], unname(.fd)), 1e-7, label = .me)
     }
-    expect_warning(.r <- .tjBoth(paste0(.tjOne, .ft, .tjL), .EL, .FL, .mix), "changes in time")
-    expect_equal(as.integer(.r$ok), 0L)
+    .tjDeclined(paste0(.tjOne, .ft, .tjL), .EL, .FL, .mix, why = "changes in time")
   })
 
   test_that("steady state: declined with an eta in a modifier, unchanged without one", {
     .ss <- .tjEv(et(amt = 30, cmt = "cent", ss = 1, ii = 6))
-    expect_warning(.r <- .tjBoth(paste0(.tjOne, .tjF), .E, c(.t0, "tF", .E), .ss), "steady-state")
-    expect_equal(as.integer(.r$ok), 0L)
+    .tjDeclined(paste0(.tjOne, .tjF), .E, c(.t0, "tF", .E), .ss, why = "steady-state")
     .tjExpect("theta in f()", paste0(.tjOne, "\nf(cent) <- exp(tF)"), "eta.cl", c(.t0, "tF", "eta.cl"), .ss)
     .tjExpect("no modifier", .tjOne, "eta.cl", c(.t0, "eta.cl"), .ss)
   })

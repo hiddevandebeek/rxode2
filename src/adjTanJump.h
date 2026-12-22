@@ -20,10 +20,11 @@ enum { rxTanFixRate = 0, rxTanFixDur, rxTanModRate, rxTanModDur };
 
 // the tangent layout of the solved model: ns states, then nA blocks of ns tangents (off: nA = 0)
 struct rxAdjTanLay {
-  int ns = 0, nA = 0, np = 0;
-  rxAdjTanLay(int nBase, int np_) : np(np_) {
+  int ns = 0, nA = 0, np = 0, nP = 0;   // nP: nA when the etas are the last parameters, else 0 (no modifier has one)
+  rxAdjTanLay(int nBase, int np_, bool etaPar) : np(np_) {
     if (_rxEsActive && !_rxEsForeign && _rxEsPrOff == NULL && _rxEsNState > 0 && _rxEsNParam > 0 &&
-        np_ >= _rxEsNParam && _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; }
+        np_ > 0 && _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; }
+    if (etaPar) nP = nA;
   }
   bool on() const { return nA > 0; }
   int T(int a, int c) const { return ns + a * ns + c; }
@@ -52,7 +53,7 @@ struct rxAdjTanWin {
   }
   // first (p) and mixed (eta, p) derivatives of R and D from the rows of F and of rate() or 1/dur() (NULL: no block)
   void derivs(const rxAdjTanLay &L, const double *dF, const double *dW) {
-    const int np = L.np, nT = c < L.ns ? L.nA : 0;
+    const int np = L.np, nT = c < L.ns ? L.nP : 0;
     rxMemAssign(adjointSweep, R1, np, 0.0); rxMemAssign(adjointSweep, D1, np, 0.0);
     rxMemAssign(adjointSweep, R2, (size_t)L.nA * np, 0.0); rxMemAssign(adjointSweep, D2, (size_t)L.nA * np, 0.0);
     const bool md = kind == rxTanModRate || kind == rxTanModDur;
@@ -79,7 +80,7 @@ struct rxAdjTanWin {
   void lagRows(const rxAdjTanLay &L, const double *dL) {
     rxMemAssign(adjointSweep, L1, dL + (size_t)c * L.np, dL + (size_t)(c + 1) * L.np);
     rxMemAssign(adjointSweep, L2, (size_t)L.nA * L.np, 0.0);
-    for (int a = 0; c < L.ns && a < L.nA; ++a)
+    for (int a = 0; c < L.ns && a < L.nP; ++a)
       std::copy_n(dL + (size_t)L.T(a, c) * L.np, L.np, L2.begin() + (size_t)a * L.np);
   }
   // F is read where the infusion lands, which moves with the lag (first order; the mixed terms are not formed)
@@ -98,7 +99,7 @@ struct rxAdjTanWin {
     auto l1 = [&](int p) { return L1.empty() ? 0.0 : L1[p]; };
     const size_t i = (size_t)k * (L.nA + 1), x = i + L.nA;
     for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (l1(p) + D1[p]) - s0[x] * l1(p));
-    for (int a = 0; c < L.ns && a < L.nA; ++a) {
+    for (int a = 0; c < L.ns && a < L.nP; ++a) {
       const size_t r = (size_t)a * np, ia = i + a;
       const double La = l1(L.pa(a)), Ta = La + D1[L.pa(a)], Ra = R1[L.pa(a)];
       const double c0 = R * La * j0[ia] - Ra * s0[ia], c1 = Ra * s1[ia] - R * Ta * j1[ia];

@@ -402,8 +402,9 @@
 ## modifier) or a function(p) with the text of its derivative; kind "idur" is 1 / dur().
 ## A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has no modifier of its own: its rows
 ## are the mixed second derivatives of its state's modifier, which the reverse of a jump reads there.
-.rxAdjointModifierRows <- function(model, st, calcSens, text) {
-  .tan <- .rxEventSensTangents(st, calcSens, text)
+.rxAdjointModifierRows <- function(model, st, calcSens, mv) {
+  .text <- mv$model[["normModel"]]
+  .tan <- .rxEventSensTangents(st, calcSens, .text)
   .has <- function(.k) any(startsWith(ls(model), paste0("rx_", .k, "_")))
   if (
     !is.null(.tan) &&
@@ -416,7 +417,20 @@
       call. = FALSE
     )
   }
-  function(kind, state) {
+  .all <- if (is.null(.tan)) .rxEventSensTangents(st, .rxSensNameSE(union(mv$params, calcSens)), .text)
+  for (.k in unique(.all$param)) {
+    for (.w in c("f", "lag", "rate", "dur")) {
+      for (.s in unique(.all$state)) {
+        if (.rxAdjointDStr(.rxAdjointGet(model, "rx_", .w, "_", .s, "_"), .k) != "0") {
+          stop(
+            sprintf("the tangent states of '%s', which is in a dosing modifier, need it in 'calcSens'", .k),
+            call. = FALSE
+          )
+        }
+      }
+    }
+  }
+  .ret <- function(kind, state) {
     .i <- match(state, .tan$sens)
     .c <- if (is.na(.i)) state else .tan$state[.i]
     .e <- .rxAdjointGet(model, "rx_", if (kind == "idur") "dur" else kind, "_", .c, "_")
@@ -440,6 +454,8 @@
       rxode2::rxFromSE(.r)
     }
   }
+  attr(.ret, "tangents") <- !is.null(.tan)
+  .ret
 }
 
 ## The adjoint jumps take f/alag/rate/dur as functions of the parameters only;
@@ -821,7 +837,8 @@
   }
   # dF/dtheta of per-compartment bioavailability F, as lhs (rx__adjdF_k_p__), for
   # the adjoint contribution mu += amt*dF/dtheta*lambda[c].
-  .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object)$model[["normModel"]])
+  .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object))
+  .tanLine <- if (attr(.mod, "tangents")) "rx__adjTan__=0"
   .dfLines <- character(0)
   for (k in seq_len(.ns)) {
     .fSE <- .mod("f", .st[k])
@@ -1104,7 +1121,8 @@
       .dtauLines,
       .dlagLines,
       .drateLines,
-      .dx0Lines
+      .dx0Lines,
+      .tanLine
     ),
     unique(c(rxode2::rxModelVars(object)$params, calcSens))
   )
@@ -2216,7 +2234,9 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
   .hit <- get0(.key, envir = .rxAdjointModelCache, inherits = FALSE)
   if (is.null(.hit)) {
     .ex <- .rxAdjointExpand(object, calcSens, stiff = .stiff, slots = FALSE)
-    .hit <- list(model = .rxAdjointCompile(.ex$text, .jump), np = .ex$np)
+    # (tangent states jump at the doses only where the engine transposes that)
+    .m <- if (.jump) .rxAdjointCompile(.ex$text) else .rxAdjointCompile(.ex$text, tanJump = FALSE)
+    .hit <- list(model = .m, np = .ex$np)
     assign(.key, .hit, envir = .rxAdjointModelCache)
   }
   .r <- .rxAdjointSeeded(
