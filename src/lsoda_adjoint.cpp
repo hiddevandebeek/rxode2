@@ -3653,8 +3653,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         if (own) sp.out = jacKeep;
       };
       jl.clear(nSet);
-      auto quadL = [&](int seg, double h, const double *w) {   // a step's input quadrature (weights w on P1)
-        jl.quad(LSg[seg].t0, h, nSet, [&](int k, int s) { return valZ(P1, w, k, s); });
+      auto quadL = [&](const XPlan &P, int seg, double h, const double *w) {   // a step's input quadrature (weights w)
+        jl.quad(LSg[seg].t0, h, nSet, [&](int k, int s) { return valZ(P, w, k, s); });
       };
       // sgi: the segment of the events; head: they open it (else an observation at an event time inside it)
       auto eventsX = [&](const XPlan &P, double *V, const std::vector<lsAdjEv> &evs, const double *dFb, int sgi, bool head, bool inner, double tBack, const double *yBack) -> bool {
@@ -3940,7 +3940,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
             else if (k > 0) { for (int c = 0; c < T; ++c) a[c] = el1 * exG[c]; }
           }
           if (inf) infX(Sw, h, exWs.data());
-          if (!jl.live.empty()) quadL(st.seg, h, exWs.data());
+          if (!jl.live.empty()) quadL(P1, st.seg, h, exWs.data());
           if (prOn) pairF(P1, exWs.data(), h, st.seg);
           lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs[ns - 1].hNext, c0, T);
           return;
@@ -3954,7 +3954,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         quadX(P1, h, w, Jv, muK);
         if (prOn) { pr.setW(st.y.data()); pairQ(P1, w, h, 0, pr.e1, 0, sp.H2()); pairF(P1, w, h, st.seg); }
         if (inf) infX(Sw, h, w);
-        if (!jl.live.empty()) quadL(st.seg, h, w);
+        if (!jl.live.empty()) quadL(P1, st.seg, h, w);
         if (tlagOn(st.seg)) tlagX(P1, st.seg, st.tn, st.y.data(), w, h);
         lsAdjRowsOut(st, (ns == Sw.stepBegin) ? Sw.h0 : LSs[ns - 1].hNext, c0, T);
       };

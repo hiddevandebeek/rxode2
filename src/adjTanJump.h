@@ -471,13 +471,14 @@ struct rxAdjRecList {
       rxMemAssign(adjointSweep, v, L.ns, 0.0);
       const double vJ = mv ? etaPart(eng, r, i, k, l, g) : 0.0, sT = mult ? multPart(eng, r, k, D, g) : 0.0;
       for (int s = 0; s < L.ns; ++s) gf += g[s] * fm[s];
-      if (l != NULL) addRow(eng.mu(k), l, r.c, gf);
-      if (D != NULL) addRow(eng.mu(k), D, r.c, sT - vJ * b);
+      addRow(eng.mu(k), l, r.c, gf);
+      addRow(eng.mu(k), D, r.c, sT - vJ * b);
     }
     return true;
   }
+  // mu += x times row s of the block B (NULL: none)
   void addRow(double *mu, const double *B, int s, double x) const {
-    for (int p = 0; p < L.np; ++p) mu[p] += x * B[(size_t)s * L.np + p];
+    if (B != NULL) for (int p = 0; p < L.np; ++p) mu[p] += x * B[(size_t)s * L.np + p];
   }
   // the lag rows of record r (NULL: no parameter moves it)
   template <class E> const double *lagOf(E &eng, const rxAdjRec &r, int i) {
