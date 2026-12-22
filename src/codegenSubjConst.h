@@ -340,9 +340,17 @@ static inline void scCgWriteMarks(void) {
           _scNCand, _scNKey, 2 * _scNKey);
 }
 
+// Where the key lines may be cut apart (a function that is cut gets a block break there)
+static inline void scCgNoteBreak(cslVec *brk, int u) {
+  if (u % 128 == 127) cslVecPush(brk, sbOut.o);
+}
+
 // _rxSubjConst(): fill the subject's slice.
 static inline void scCgWriteFn(void) {
   if (!_scOn) return;
+  _ckFnAt = sbOut.o;
+  _ckBodyAt = _ckEnd = -1;
+  cslVec brk = {NULL, 0, 0};  // where the key lines may be cut (for ckApply)
   sAppend(&sbOut, "// subject-level model lines (#1726)\n"
           "static void _rxSubjConst(int _cSub, double *_sc, int *_si, const char *_ch) {\n"
           "  int _itwhile = 0;\n  (void)_itwhile;\n  double t = 0.0;\n  (void)t;\n"
@@ -364,8 +372,10 @@ static inline void scCgWriteFn(void) {
   prnt_vars(print_populateParameters, 1, "", "\n", ode_subjConst);
   _cgUse = NULL;
   scCgWriteMarks();
+  _ckBodyAt = sbOut.o;
   for (int u = 0; u < scInfo.nUnit; ++u) {
     if (_scK[u] < 0) continue;
+    scCgNoteBreak(&brk, u);
     int ok = 2 * _scNKey + _scK[u];
     sAppend(&sbOut, "  if (_sc[%d] != 0.0) {\n    if (_rf[%d]) {\n", ok, _scK[u]);
     for (int l = scInfo.uStart[u]; l <= scInfo.uEnd[u]; ++l) {
@@ -381,9 +391,12 @@ static inline void scCgWriteFn(void) {
     scCgAssignOuts(u, " = _sc[%d];\n");
     sAppend(&sbOut, "    }\n  }\n");
   }
+  _ckEnd = sbOut.o;
+  ckBreakBlocks(&brk);
   sAppend(&sbOut, "  if (_ch != NULL) return;\n"
           "  _si[3] = _ind->subjConstEpoch;\n"
           "  _si[2] = _all;\n  _si[1] = _nKey;\n  _si[0] = _cSub + 1;\n}\n");
+  ckApply("subj", 0);
 }
 
 #endif // __CODEGENSUBJCONST_H__
