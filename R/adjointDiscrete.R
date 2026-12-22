@@ -422,7 +422,7 @@
   for (.k in unique(.all$param)) {
     for (.w in c("f", "lag", "rate", "dur")) {
       for (.s in unique(.all$state)) {
-        if (.rxAdjointDStr(.rxAdjointGet(model, "rx_", .w, "_", .s, "_"), .k) != "0") {
+        if (.rxAdjointDStr(.rxAdjointGet(model, "rx_", .w, "_", .s, "_"), .rxSEres(.k)) != "0") {
           stop(
             sprintf("the tangent states of '%s', which is in a dosing modifier, need it in 'calcSens'", .k),
             call. = FALSE
