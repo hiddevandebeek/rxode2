@@ -22,22 +22,28 @@ enum { rxTanFixRate = 0, rxTanFixDur, rxTanModRate, rxTanModDur };
 struct rxAdjTanLay {
   int ns = 0, nA = 0, np = 0;
   rxAdjTanLay(int nBase, int np_) : np(np_) {
-    if (_rxEsActive && !_rxEsForeign && _rxEsPrOff == NULL && _rxEsNState > 0 && _rxEsNParam > 0 && np_ >= _rxEsNParam &&
-        _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; }
+    if (_rxEsActive && !_rxEsForeign && _rxEsPrOff == NULL && _rxEsNState > 0 && _rxEsNParam > 0 &&
+        np_ >= _rxEsNParam && _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; }
   }
   bool on() const { return nA > 0; }
   int T(int a, int c) const { return ns + a * ns + c; }
   int pa(int a) const { return np - nA + a; }
+  int of(int i) const { return i < ns || i >= T(nA, 0) ? i : (i - ns) % ns; }   // the state a tangent belongs to
+  // whether an eta is in one of nBlk derivative blocks (every state x parameter)
+  bool inRows(const double *D, int nBlk) const {
+    for (size_t q = 0; D != NULL && q < (size_t)nBlk * T(nA, 0) * np; ++q)
+      if (D[q] != 0.0 && (int)(q % np) >= pa(0)) return true;
+    return false;
+  }
 };
 
-// one infusion into c: rate R = R0 [F] over [t0, t0 + D), D = D0 [F], and what the sweep adds up of it, per set for each
-// eta and then for x itself: q the input quadrature, s0 / j0 the costate and S_a'J[, c] at its start, s1 / j1 at its stop
+// one infusion into c: rate R = R0 [F] over [t0, t0 + D), D = D0 [F], and what the sweep adds up of it, per set for
+// each eta and then for x itself: q the input quadrature, s0 / j0 the costate and S_a'J[, c] at its start, s1 / j1 at its stop
 // (nothing is added when no stop is applied)
 struct rxAdjTanWin {
   int c = -1, kind = 0, rec = -1;
-  bool ready = false, live = false;  // tables formed; a parameter moves it
   double t0 = 0.0, t1 = R_PosInf;   // the times the input runs between (t1: also a record that cancels it)
-  double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0;
+  double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0, Ft = 0.0;   // Ft: dF/dt where it lands, with a lag
   std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2, L1, L2;   // R, D and the lag L: first and mixed derivatives
   void clear(const rxAdjTanLay &L, int nSet) {
     rxMemAssign(adjointSweep, q, (size_t)nSet * (L.nA + 1), 0.0);
@@ -63,13 +69,23 @@ struct rxAdjTanWin {
     const double yR = md ? 1.0 : 0.0;
     for (int p = 0; p < np; ++p) {
       R1[p] = R0 * one(xR, yR, p); D1[p] = D0 * one(!xR, -yR, p);
-      for (int a = 0; a < nT; ++a) { R2[(size_t)a * np + p] = R0 * two(xR, yR, a, p); D2[(size_t)a * np + p] = D0 * two(!xR, -yR, a, p); }
+      for (int a = 0; a < nT; ++a) {
+        R2[(size_t)a * np + p] = R0 * two(xR, yR, a, p);
+        D2[(size_t)a * np + p] = D0 * two(!xR, -yR, a, p);
+      }
     }
   }
   void lagRows(const rxAdjTanLay &L, const double *dL) {
     rxMemAssign(adjointSweep, L1, dL + (size_t)c * L.np, dL + (size_t)(c + 1) * L.np);
     rxMemAssign(adjointSweep, L2, (size_t)L.nA * L.np, 0.0);
-    for (int a = 0; c < L.ns && a < L.nA; ++a) std::copy(dL + (size_t)L.T(a, c) * L.np, dL + (size_t)(L.T(a, c) + 1) * L.np, L2.begin() + (size_t)a * L.np);
+    for (int a = 0; c < L.ns && a < L.nA; ++a)
+      std::copy_n(dL + (size_t)L.T(a, c) * L.np, L.np, L2.begin() + (size_t)a * L.np);
+  }
+  // F is read where the infusion lands, which moves with the lag (first order; the mixed terms are not formed)
+  void landing(const rxAdjTanLay &L, double Ft_) {
+    Ft = Ft_;
+    const bool xR = kind == rxTanFixDur || kind == rxTanModDur;
+    if (Ft != 0.0) for (int p = 0; p < L.np; ++p) (xR ? R1 : D1)[p] += (xR ? R0 : D0) * Ft * L1[p];
   }
   bool moves() const {
     for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2}) for (double z : *v) if (z != 0.0) return true;

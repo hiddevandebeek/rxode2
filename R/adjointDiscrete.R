@@ -398,6 +398,50 @@
   )
 }
 
+## The derivatives of the dosing modifiers the dose blocks hold: function(kind, state) gives NULL (no such
+## modifier) or a function(p) with the text of its derivative; kind "idur" is 1 / dur().
+## A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has no modifier of its own: its rows
+## are the mixed second derivatives of its state's modifier, which the reverse of a jump reads there.
+.rxAdjointModifierRows <- function(model, st, calcSens, text) {
+  .tan <- .rxEventSensTangents(st, calcSens, text)
+  .has <- function(.k) any(startsWith(ls(model), paste0("rx_", .k, "_")))
+  if (
+    !is.null(.tan) &&
+      !identical(utils::tail(calcSens, length(unique(.tan$param))), unique(.tan$param)) &&
+      any(vapply(c("f", "lag", "rate", "dur"), .has, NA))
+  ) {
+    # the engine finds an eta's column by its place (src/adjTanJump.h)
+    stop(
+      "the parameters of the tangent states 'rx_as_*' must be the last of 'calcSens', in the states' order",
+      call. = FALSE
+    )
+  }
+  function(kind, state) {
+    .i <- match(state, .tan$sens)
+    .c <- if (is.na(.i)) state else .tan$state[.i]
+    .e <- .rxAdjointGet(model, "rx_", if (kind == "idur") "dur" else kind, "_", .c, "_")
+    if (is.null(.e)) {
+      return(NULL)
+    }
+    .inv <- if (kind == "idur") -1 / (.e * .e)
+    .d <- function(.x, .p, .inv = NULL) {
+      .r <- symengine::D(.x, .rxSEres(.p))
+      if (is.null(.inv)) .r else .inv * .r
+    }
+    if (is.na(.i)) {
+      return(function(p) {
+        .r <- .d(.e, p, .inv)
+        rxode2::rxFromSE(.r)
+      })
+    }
+    .g <- .d(.e, .tan$param[.i], .inv)
+    function(p) {
+      .r <- .d(.g, p)
+      rxode2::rxFromSE(.r)
+    }
+  }
+}
+
 ## The adjoint jumps take f/alag/rate/dur as functions of the parameters only;
 ## refuse one that reads a state, which would need a d/dstate term.
 .rxAdjointAssertModifiers <- function(model, st) {
@@ -777,30 +821,12 @@
   }
   # dF/dtheta of per-compartment bioavailability F, as lhs (rx__adjdF_k_p__), for
   # the adjoint contribution mu += amt*dF/dtheta*lambda[c].
-  # A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has the eta derivative of its
-  # state's modifier in its rows: the reverse of a jump reads the mixed second derivatives there
-  .tanOf <- .rxEventSensTangents(.st, calcSens, rxode2::rxModelVars(object)$model[["normModel"]])
-  if (
-    !is.null(.tanOf) &&
-      !identical(utils::tail(calcSens, length(unique(.tanOf$param))), unique(.tanOf$param)) &&
-      any(vapply(c("f", "lag", "rate", "dur"), function(.k) any(startsWith(ls(.model), paste0("rx_", .k, "_"))), NA))
-  ) {
-    # the engine finds an eta's column by its place (src/adjTanJump.h)
-    stop("the parameters of the tangent states 'rx_as_*' must be the last of 'calcSens', in the states' order", call. = FALSE)
-  }
-  .mod <- function(kind, st) {
-    .i <- match(st, .tanOf$sens)
-    if (is.na(.i)) {
-      return(.rxAdjointGet(.model, "rx_", kind, "_", st, "_"))
-    }
-    .e <- .rxAdjointGet(.model, "rx_", kind, "_", .tanOf$state[.i], "_")
-    if (is.null(.e)) NULL else symengine::D(.e, .rxSEres(.tanOf$param[.i]))
-  }
+  .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object)$model[["normModel"]])
   .dfLines <- character(0)
   for (k in seq_len(.ns)) {
     .fSE <- .mod("f", .st[k])
     for (p in seq_len(.np)) {
-      .dfLines <- c(.dfLines, sprintf("rx__adjdF_%d_%d__=%s", k - 1L, p - 1L, .rxAdjointDStr(.fSE, calcSens[p])))
+      .dfLines <- c(.dfLines, sprintf("rx__adjdF_%d_%d__=%s", k - 1L, p - 1L, if (is.null(.fSE)) "0" else .fSE(calcSens[p])))
     }
   }
   # a companion-only expansion without a modeled F has no use for the all-zero block (the stiff and
@@ -828,52 +854,41 @@
       for (p in seq_len(.np)) {
         .dlagLines <- c(
           .dlagLines,
-          sprintf("rx__adjDlag_%d_%d__=%s", k - 1L, p - 1L, .rxAdjointDStr(.lSE, calcSens[p]))
+          sprintf("rx__adjDlag_%d_%d__=%s", k - 1L, p - 1L, if (is.null(.lSE)) "0" else .lSE(calcSens[p]))
         )
       }
     }
   }
   # dR/dtheta of a per-compartment modeled infusion, as lhs (rx__adjDrate_k_p__),
-  # for the infusion forcing quadrature and off-boundary transversality duals.  A
-  # rate() cmt emits d(rate)/dtheta; a dur() cmt emits d(1/dur)/dtheta (runtime
-  # multiplies by amt).  NB: rxFromSE is NSE, so assign the derivative to .d first.
+  # for the infusion forcing quadrature and off-boundary transversality duals: d(rate)/dtheta in the first .ns
+  # rows, d(1/dur)/dtheta in the next .ns (runtime multiplies by amt).  A dose reads the row of its own kind
+  # (rxAdjDrateRow(), src/adjRecCtx.h); a compartment with only one of the two has it in both.
   .drateLines <- character(0)
-  .hasRateAdj <- FALSE
-  for (k in seq_len(.ns)) {
-    if (
-      !is.null(.rxAdjointGet(.model, "rx_rate_", .st[k], "_")) ||
-        !is.null(.rxAdjointGet(.model, "rx_dur_", .st[k], "_"))
-    ) {
-      .hasRateAdj <- TRUE
-    }
-  }
+  .rateOf <- lapply(.st, function(.k) .mod("rate", .k))
+  .idurOf <- lapply(.st, function(.k) .mod("idur", .k))
+  .noRate <- vapply(.rateOf, is.null, NA)
+  .noDur <- vapply(.idurOf, is.null, NA)
+  .hasRateAdj <- !all(.noRate & .noDur)
   if (.hasRateAdj) {
-    for (k in seq_len(.ns)) {
-      .rSE <- .mod("rate", .st[k])
-      .dSE <- .rxAdjointGet(.model, "rx_dur_", .st[k], "_")
-      .tanD <- if (is.null(.rSE) && .st[k] %in% .tanOf$sens) {
-        # a tangent's row of a dur(): the derivatives of d(1/dur)/deta
-        .i <- match(.st[k], .tanOf$sens)
-        .dSE <- .rxAdjointGet(.model, "rx_dur_", .tanOf$state[.i], "_")
-        if (!is.null(.dSE)) -symengine::D(.dSE, .rxSEres(.tanOf$param[.i])) / (.dSE * .dSE)
-      }
+    # (an infusion copy of an adjoint tangent declares both: the dummy
+    # rate() = 1 / dur() = 1 marks it, the other is the real one)
+    .dummy <- function(.w) {
+      vapply(.st, function(.k) {
+        .e <- if (startsWith(.k, "rx_as_")) .rxAdjointGet(.model, "rx_", .w, "_", .k, "_")
+        !is.null(.e) && identical(rxode2::rxFromSE(.e), "1")
+      }, NA)
+    }
+    .useDur <- .noRate | (!.noDur & .dummy("rate"))
+    .useRate <- .noDur | (!.noRate & !.useDur & .dummy("dur"))
+    .rateOf[.useDur] <- .idurOf[.useDur]
+    .idurOf[.useRate] <- .rateOf[.useRate]
+    .se <- c(.rateOf, .idurOf)
+    for (k in seq_along(.se)) {
       for (p in seq_len(.np)) {
-        # (an infusion copy of an adjoint tangent declares both: the dummy
-        # rate() = 1 / dur() = 1 marks it, the other is the real one)
-        .useRate <- !is.null(.rSE) && !(!is.null(.dSE) && identical(rxode2::rxFromSE(.rSE), "1"))
-        .expr <- if (!is.null(.tanD)) {
-          .rxAdjointDStr(.tanD, calcSens[p])
-        } else if (.useRate) {
-          # rate(): d(rate)/dtheta
-          .rxAdjointDStr(.rSE, calcSens[p])
-        } else if (!is.null(.dSE)) {
-          # dur(): d(1/dur)/dtheta = -dur'/dur^2
-          .d <- -symengine::D(.dSE, .rxSEres(calcSens[p])) / (.dSE * .dSE)
-          rxode2::rxFromSE(.d)
-        } else {
-          "0"
-        }
-        .drateLines <- c(.drateLines, sprintf("rx__adjDrate_%d_%d__=%s", k - 1L, p - 1L, .expr))
+        .drateLines <- c(
+          .drateLines,
+          sprintf("rx__adjDrate_%d_%d__=%s", k - 1L, p - 1L, if (is.null(.se[[k]])) "0" else .se[[k]](calcSens[p]))
+        )
       }
     }
   }
@@ -1007,7 +1022,7 @@
   # dlag block is appended last (after the DDE blocks) so it shifts no offset
   .afterDelay <- .afterStiff + (if (.hasDelayAdj) 2L * .ns * .ns + .ns * .ns * .np else 0L)
   .dlagLen <- if (.hasLagAdj) .ns * .np else 0L
-  .drateLen <- if (.hasRateAdj) .ns * .np else 0L
+  .drateLen <- if (.hasRateAdj) 2L * .ns * .np else 0L
   .vjpOn <- isTRUE(vjp) && !.hasDelayAdj
   if (is.numeric(hess) && (length(hess) != 1L || is.na(hess) || hess != round(hess) || hess < 1 || hess > .ns)) {
     stop("'hess' must be TRUE/FALSE or a whole number of states in 1..", .ns, call. = FALSE)
@@ -2072,6 +2087,10 @@
 #'   time and has its lag term; `liblsodaadj` and the one-step methods),
 #'   `lagSsInf` (a steady-state constant infusion, `amt = 0, rate = R, ss = 1`,
 #'   moved by a modeled `alag()` has its lag term; both engines)
+#'   `tanJump` (`liblsodaadj`, seeded: tangent states `rx_as_<state>_<eta>` of a model
+#'   built with `eventSens = "jump"` are moved by the event sensitivities and need no
+#'   dosed copies; not at steady state), `tanJumpRateDur` (also with `rate()` and
+#'   `dur()` on one compartment)
 #' @noRd
 .rxAdjointDoseFixes <- function() {
   c(
@@ -2093,6 +2112,8 @@
     etaRateDurSs2 = TRUE,
     ssInfusionThreads = TRUE,
     cmtOff = TRUE,
+    tanJump = TRUE,
+    tanJumpRateDur = TRUE,
     lagSsClassic = TRUE,
     lagSsInf = TRUE
   )
