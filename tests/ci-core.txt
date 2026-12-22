@@ -84,3 +84,11 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-infusion-overlap
+adjoint-infusion-weight
+adjoint-running-infusion-reset
+adjoint-ss2-modeled-rate
+adjoint-ss2-regimens
+adjoint-ss-covariate
+adjoint-ss-long-infusion
+adjoint-ss-overlap
