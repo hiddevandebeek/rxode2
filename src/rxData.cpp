@@ -10749,7 +10749,11 @@ static int rxAdjCompanionLayout(int method, int mask, int nLhs, int nBase, int n
   int _o = nLhs;
   lay[3] = _o; _o += nBase * nBase;
   lay[4] = _o; _o += nBase * np;
-  for (int b = 0; b < 4; ++b) if (mask & (1 << b)) { lay[_slot[b]] = _o; _o += (b == 2 ? 2 : 1) * nBase * np; }   // (drate: rate() and dur() rows)
+  for (int b = 0; b < 4; ++b) {
+    if (!(mask & (1 << b))) continue;
+    lay[_slot[b]] = _o;
+    _o += (b == 2 ? 2 : 1) * nBase * np;   // (drate: rate() and dur() rows)
+  }
   lay[0] = 2;
   return 0;
 }

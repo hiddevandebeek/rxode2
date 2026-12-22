@@ -826,7 +826,10 @@
   for (k in seq_len(.ns)) {
     .fSE <- .mod("f", .st[k])
     for (p in seq_len(.np)) {
-      .dfLines <- c(.dfLines, sprintf("rx__adjdF_%d_%d__=%s", k - 1L, p - 1L, if (is.null(.fSE)) "0" else .fSE(calcSens[p])))
+      .dfLines <- c(
+        .dfLines,
+        sprintf("rx__adjdF_%d_%d__=%s", k - 1L, p - 1L, if (is.null(.fSE)) "0" else .fSE(calcSens[p]))
+      )
     }
   }
   # a companion-only expansion without a modeled F has no use for the all-zero block (the stiff and
@@ -873,10 +876,14 @@
     # (an infusion copy of an adjoint tangent declares both: the dummy
     # rate() = 1 / dur() = 1 marks it, the other is the real one)
     .dummy <- function(.w) {
-      vapply(.st, function(.k) {
-        .e <- if (startsWith(.k, "rx_as_")) .rxAdjointGet(.model, "rx_", .w, "_", .k, "_")
-        !is.null(.e) && identical(rxode2::rxFromSE(.e), "1")
-      }, NA)
+      vapply(
+        .st,
+        function(.k) {
+          .e <- if (startsWith(.k, "rx_as_")) .rxAdjointGet(.model, "rx_", .w, "_", .k, "_")
+          !is.null(.e) && identical(rxode2::rxFromSE(.e), "1")
+        },
+        NA
+      )
     }
     .useDur <- .noRate | (!.noDur & .dummy("rate"))
     .useRate <- .noDur | (!.noRate & !.useDur & .dummy("dur"))
