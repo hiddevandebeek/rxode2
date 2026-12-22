@@ -285,6 +285,33 @@ rxTest({
     )
   })
 
+  test_that("a start or stop within rounding of an observation counts on the side the solve puts it", {
+    .lag <- exp(sum(.tjP[c("tlag", "eta.lag")]))
+    .dur <- exp(sum(.tjP[c("tdur", "eta.d")]))
+    for (.d in c(0, -1e-10, 1e-10, -5e-9, 5e-9)) {
+      .o <- c(0.25, .lag + .d, 7.6)
+      .e <- et(et(amt = 100, cmt = "cent", rate = 40), .o)
+      .tjExpect(
+        paste("start", .d),
+        paste0(.tjOne, .tjL),
+        c("eta.cl", "eta.lag"),
+        c("tcl", "tlag", "eta.cl", "eta.lag"),
+        .e,
+        .o
+      )
+      .o <- c(0.25, 1.3, 2 + .dur + .d)
+      .e <- et(et(amt = 100, cmt = "cent", rate = -2, time = 2), .o)
+      .tjExpect(
+        paste("stop", .d),
+        paste0(.tjOne, .tjD),
+        c("eta.cl", "eta.d"),
+        c("tcl", "tdur", "eta.cl", "eta.d"),
+        .e,
+        .o
+      )
+    }
+  })
+
   test_that("zero amounts and a bioavailability of zero", {
     .tjExpect("zero amount", .m, .EL, .FL, .tjEv(et(amt = 100, cmt = "cent") |> et(amt = 0, time = 5, cmt = "cent")))
     .p <- .tjP
@@ -432,6 +459,24 @@ rxTest({
     .tjDeclined(paste0(.tjOne, .tjF), .E, c(.t0, "tF", .E), .ss, why = "steady-state")
     .tjExpect("theta in f()", paste0(.tjOne, "\nf(cent) <- exp(tF)"), "eta.cl", c(.t0, "tF", "eta.cl"), .ss)
     .tjExpect("no modifier", .tjOne, "eta.cl", c(.t0, "eta.cl"), .ss)
+  })
+
+  test_that("dosed copies of the tangents: a modeled steady-state infusion as long as ii is declined", {
+    .b <- "cl <- exp(tcl + eta.cl); v <- exp(tv); d/dt(cent) <- -cl / v * cent; dur(cent) <- exp(tdur + eta.d)"
+    .z <- .adjDoseZText(.b, "eta.d", "infusion")$txt
+    .o <- c(3, 9, 14, 24)
+    .ev <- as.data.frame(et(et(amt = 100, time = 6, cmt = "cent", rate = -2, ii = 12, ss = 2), .o))
+    .ev$id <- 1L
+    .C <- matrix(1, length(.o), length(rxModelVars(rxode2(.z))$state))
+    .ok <- function(dur) {
+      .p <- .tjP
+      .p["tdur"] <- log(dur) - .p["eta.d"]
+      .g <- NULL
+      utils::capture.output(.g <- do.call(rxSolveAdjointSeeded, c(list(.z, .ev, .p, "tdur", list(list(.C))), .tjCtl)))
+      as.integer(.g$ok)
+    }
+    expect_equal(.ok(3), 1L)
+    expect_equal(.ok(15), 0L)
   })
 
   test_that("a model without a dosing modifier: plain doses, and records that still move the tangents", {

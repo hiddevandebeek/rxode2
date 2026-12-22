@@ -3053,7 +3053,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     if (O.seg < 0 || LSg[O.seg].t0 < ti - 1e-9) {
       // the state before the events at ti: the end of the step before the next segment opens
       const size_t nBefore = (O.seg + 1 < (int)LSg.size()) ? LSg[O.seg + 1].stepBegin : LSs.size();
-      O.evAt = lsEventsAt(ti, i, out, preAt(ti, nBefore));
+      // (a record just before ti that opened the segment is transposed there)
+      O.evAt = lsEventsAt(ti, i, out, preAt(ti, nBefore), O.seg >= 0 ? LSg[O.seg].t0 : R_NegInf);
       bool has8 = false;
       for (size_t k = 0; k < O.evAt.size(); ++k) has8 = has8 || O.evAt[k].type == (_lsSsIs2 ? 9 : 8);
       if (ssAtLast && !has8 && fabs(ti - _lsSsT) < 1e-8 && !ss2Only(ti)) O.evAt.insert(O.evAt.begin(), lsAdjEv{_lsSsIs2 ? 9 : 8, -1, 1.0, 0.0, 0.0});
