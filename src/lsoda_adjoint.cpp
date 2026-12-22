@@ -1404,7 +1404,7 @@ struct lsWinScan {
   bool run(int eff) {
     const int n = ind->n_all_times;
     rxMemAssign(adjointSweep, winEv, n, 0);
-    pos.assign(n, -1); y.assign(eff, 0.0);
+    rxMemAssign(adjointSweep, pos, n, -1); rxMemAssign(adjointSweep, y, eff, 0.0);
     for (int i = 0; i < n; ++i) pos[ind->ix[i]] = i;
     for (int i = 0; i < n; ++i) if (!record(i)) return false;
     return true;
