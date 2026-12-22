@@ -1500,6 +1500,8 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   if (ind->rc[0] < 0 || ind->err != 0) return true;
   if (stash) lsKeepPut(KS, T, rx, op, ind, nBase);
   return stash;
+}
+
 // ---- a multiply record whose bioavailability reads a direction (the reversal's multPrep) ---------------------
 // A multiply record x_c+ = m(p) x_c, m = raw F_c(p), whose F reads a direction.  With X = x_c-, S_d the recorded
 // tangent of c along d, T_de the second-order tangent of it (recorded states of the state before the record),
