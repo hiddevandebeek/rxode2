@@ -1461,10 +1461,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   const char *lsDbg = getenv("RX_LSADJ_SELFCHECK");   // debugging; "converged" / "executed" force one transpose form
   const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
   T.passes = lsSeeded || lsForce;
-  const bool dosMod = op->adjDfOff >= 0 || op->adjDlagOff >= 0 || op->adjDrateOff >= 0;
+  const bool tanPlain = (op->adjoint & 8) != 0;   // tangents, and no dosing modifier (the f() rows are zeros)
+  const bool dosMod = !tanPlain && (op->adjDfOff >= 0 || op->adjDlagOff >= 0 || op->adjDrateOff >= 0);
   // the eta tangents the event sensitivities jump (adjTanJump.h); off for this solve when nothing jumps them
-  const rxAdjTanQuiet tanQuiet(lsSeeded && (op->adjoint & 4) != 0 && !dosMod && rx->nMtime == 0 &&
-                               rxAdjPlainDoses(ind));
+  const rxAdjTanQuiet tanQuiet(lsSeeded && tanPlain && rx->nMtime == 0 && rxAdjPlainDoses(ind));
   const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a
   // compartment on)

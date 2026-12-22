@@ -839,7 +839,9 @@
   # dF/dtheta of per-compartment bioavailability F, as lhs (rx__adjdF_k_p__), for
   # the adjoint contribution mu += amt*dF/dtheta*lambda[c].
   .mod <- .rxAdjointModifierRows(.model, .st, calcSens, rxode2::rxModelVars(object), pairs = !is.null(hvp))
-  .tanLine <- if (attr(.mod, "tangents")) "rx__adjTan__=0"
+  # tells the engine that the last parameters are the tangents' etas ("Plain": no f(), alag(), rate() or dur())
+  .plain <- bitwAnd(as.integer(rxode2::rxModelVars(object)$needSort), 15L) == 0L
+  .tanLine <- if (attr(.mod, "tangents")) paste0("rx__adjTan", if (.plain) "Plain", "__=0")
   .dfLines <- character(0)
   for (k in seq_len(.ns)) {
     .fSE <- .mod("f", .st[k])
