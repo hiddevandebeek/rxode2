@@ -1,6 +1,7 @@
 # The eta tangents rx_as_<state>_<eta> of a seeded liblsodaadj solve are moved at the dosing records by the event
 # sensitivities (eventSens = "jump"), without dosed copies, and the sweep transposes those jumps.
 rxTest({
+  .tjM <- "liblsodaadj"
   .tjCtl <- list(atol = 1e-12, rtol = 1e-12, maxsteps = 500000L)
 
   .tjOne <- "
@@ -54,7 +55,7 @@ rxTest({
     withr::with_seed(11, .C <- matrix(rnorm(length(tobs) * length(.st)), length(tobs)))
     .ev <- ev
     .ev$id <- 1L
-    .g <- do.call(rxSolveAdjointSeeded, c(list(.txt, .ev, p, cs, list(list(.C)), ...), .tjCtl))
+    .g <- do.call(rxSolveAdjointSeeded, c(list(.txt, .ev, p, cs, list(list(.C)), method = .tjM, ...), .tjCtl))
     .r <- list(ok = .g$ok, grad = .g$grad[[1]][1, ])
     if (fwd2) {
       .s2 <- .tjSolve(rxode2(base, calcSens = cs, calcSens2 = cs), p, ev)

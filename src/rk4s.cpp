@@ -104,10 +104,22 @@ struct rk4s_dose { size_t step; int cmt; double amt; int type; double amtF = 0.0
                    double amtFt = 0.0;   // d(F amt)/dt at the landing time (a covariate f() reads moves in time)
                    double jy = NA_REAL;  // the record's jump of its compartment (bolus, replace, multiply)
                    bool ssLag = false;   // an ss = 1 / ss = 2 record (type 8 / 10) in classic EVID form, which lands at its lagged time as a whole (type 0: its dose)
+                   size_t n0 = 0;        // type 13: where the entries of its record begin
                    rxAdjVec xm, xp, ir;
                    rxAdjVec fxT; };   // type 11 with no step after it: J[:,cmt] at its own state
 // d(F amt)/dt of a dose landing at t (lsoda_adjoint.cpp), the same term liblsodaadj adds to the lag
 double lsAdjDoseAmtFt(rx_solve *rx, rx_solving_options_ind *ind, int ni, int cmt, double amt, double t, double *y);
+// type 13: the place of record src among the events of its step, for the record list (rk4sTan); what the list does
+// not take stays in the record's own entries, and the entries of what it takes have type -1.
+struct rk4sTan {
+  virtual ~rk4sTan() {}
+  virtual void reverse(int rec, std::vector<double> &lam, std::vector<double> &mu) = 0;   // record rec
+  virtual bool forces(size_t n) const = 0;   // an infusion that a parameter moves runs in step n
+  virtual void quad(size_t n, const double *w, std::vector<double> &mu) = 0;   // ... its terms, w the stage's weights
+  virtual void close(std::vector<double> &mu) = 0;   // the end of the sweep that fills mu
+  // an infusion the engine's own records cannot describe is left to the list (false: it has none)
+  virtual bool leave() = 0;
+};
 // type 12: a compartment switched off (x_c := its initial value, a constant): lambda[c] := 0.
 // type 11: the stop of a tangent copy of a moving infusion window (an adjoint tangent for an eta in a dosing modifier).  The state jumps by amtF
 // (a net-zero copy: -F amt; a copy over the source's window: f(T) A less what it infused; a stop-only bolus: f(T) A) at the stop, whose time moves
@@ -125,13 +137,16 @@ struct rk4s_doseBlocks {
   std::vector<double> dlag, dRate;
   bool haveDf = false, haveLag = false, haveRate = false;
   size_t len = 0;
+  rk4sTan *tan = NULL;
   void fill(int cSub, rx_solving_options_ind *ind, rx_solving_options *op, double t,
             double *A, const std::vector<rk4s_dose> &doses, int dfOff, int len_) {
     len = (size_t)len_;
     bool stopJ = false;   // a type 11 jump is recorded
     for (size_t di = 0; di < doses.size(); ++di) if (doses[di].type == 11) stopJ = true;
-    haveDf = (dfOff >= 0) && !doses.empty();
-    haveLag = (op->adjDlagOff >= 0) && !doses.empty();
+    const bool own = std::any_of(doses.begin(), doses.end(), [](const rk4s_dose &d) {
+      return d.type >= 0 && d.type != 13; });
+    haveDf = (dfOff >= 0) && own;
+    haveLag = (op->adjDlagOff >= 0) && own;
     haveRate = stopJ && op->adjDrateOff >= 0;
     if (!haveDf && !haveLag && !haveRate) return;
     int ni0 = ind->_newind;
@@ -368,14 +383,17 @@ static inline bool rk4sStopIgnored(rx_solving_options_ind *ind, int raw) {
 
 // The stop record of a modeled infusion: closes its window and pushes the stop jump.  A stop the solve ignored
 // (its infusion was cancelled by a reset record, see rk4sCutModeledWindows) has neither; a window still open then
-// is one the sweep cannot end correctly: the solve fails instead of returning a wrong gradient.
+// is one the sweep cannot end correctly: the solve fails instead of returning a wrong gradient, unless the
+// record list has the infusion.
 static void rk4sModeledStop(std::vector<rk4s_dose> &doseRec, std::vector<rk4s_infus> &infus,
                             rx_solving_options_ind *ind, int cmt, int whI, int raw, double xout, double *yp,
-                            size_t step, int &bad) {
+                            size_t step, int &bad, rk4sTan &tan) {
   const int key = rk4sInfusionStartKey(ind, raw);
   int w = rk4sInfusionCloseIdx(infus, cmt, false, key);
   if (rk4sStopIgnored(ind, raw) && !(w >= 0 && infus[w].own)) {
-    if (w >= 0 && infus[w].key == key) { rxSolverFail(ind); if (ind->rc[0] == 0) ind->rc[0] = -2020; bad = 1; }
+    if (w >= 0 && infus[w].key == key && !tan.leave()) {
+      rxSolverFail(ind); if (ind->rc[0] == 0) ind->rc[0] = -2020; bad = 1;
+    }
     return;
   }
   if (w >= 0) infus[w].offStep = step;   // close its window
@@ -692,6 +710,9 @@ static inline bool rk4sApplyEventJumps(size_t n, std::vector<double> &lamR,
       if (dlag && d.ssLag) rk4sLagJump(di, d, lamR, muR, nBase, np, (const double *)NULL, dlag, lagDf);
       if (S2K && d.ss2 >= 0 && (size_t)d.ss2 < S2K->size() && !(*S2K)[d.ss2].empty())
         rk4sMuAddSs2(muR, lamR, (*S2K)[d.ss2].data(), nBase, np);
+      break;
+    case 13:
+      if (db.tan != NULL) db.tan->reverse(d.src, lamR, muR);
       break;
     case 11:   // the stop of a tangent copy of a moving window (see rk4s_dose)
       rk4sStopJumpTranspose(di, d, lamR, muR, db, nBase, np, fx0);
@@ -7910,6 +7931,7 @@ static rksTableau rksGetTableau(int method) {
 
 struct rk4s_rec {
   int s = 0;                 // stages per step (homogeneous methods); composite uses per-step
+  rk4sTan *tan = NULL;       // the record list of the solve's dosing records (NULL: none)
   int nq = 0;                // base states recorded per stage
   std::vector<double> h;     // realized dt per step
   std::vector<double> t0;    // step start time per step
@@ -9568,6 +9590,7 @@ struct rk4sInfusMaps {
   rxAdjHeapVec dRateV, dFV;                      // nBlk*nBase*np, nBlk = windows: the heap kind
   std::vector<rk4sInfusTerm, rxAdjAlloc<rk4sInfusTerm, true> > terms;
   rk4sInfusIdx fPtr, fIdx, oPtr, oIdx;
+  rk4sTan *tan = NULL;                           // the record list's infusions
   // mu += (a dR_c + b dF_c) * w[c] from term T's block
   void add(const rk4sInfusTerm &T, double a, double b, const double *w, std::vector<double> &mu) const {
     size_t o = (size_t)T.k * nBase * np + (size_t)T.c * np;
@@ -9575,9 +9598,12 @@ struct rk4sInfusMaps {
     if (dF && b != 0.0) for (int p = 0; p < np; ++p) mu[p] += b * dF[o + p] * w[T.c];
   }
   // whether a term forces step n
-  bool forces(size_t n) const { return !fPtr.empty() && fPtr[n + 1] > fPtr[n]; }
+  bool forces(size_t n) const {
+    return (!fPtr.empty() && fPtr[n + 1] > fPtr[n]) || (tan != NULL && tan->forces(n));
+  }
   // mu += sum of the terms forcing step n, w the stage's costate weight
   void forcing(size_t n, const double *w, std::vector<double> &mu) const {
+    if (tan != NULL) tan->quad(n, w, mu);
     if (fPtr.empty()) return;
     for (size_t q = fPtr[n]; q < fPtr[n + 1]; ++q) { const rk4sInfusTerm &T = terms[fIdx[q]]; add(T, T.fm, T.fd, w, mu); }
   }
@@ -9637,7 +9663,7 @@ static inline bool rk4sHasOff(const rk4s_infus &F, size_t nStep) {
 static void rk4sBuildInfusMaps(rx_solving_options *op, rx_solving_options_ind *ind,
     int cSub, rk4s_rec &rec, const std::vector<rk4s_infus> &infus, int nBase, int np,
     size_t nStep, std::vector<double> &Ascratch, rk4sInfusMaps &M) {
-  M.nBase = nBase; M.np = np; M.nBlk = 1; M.dRate = NULL; M.dF = NULL;
+  M.nBase = nBase; M.np = np; M.nBlk = 1; M.dRate = NULL; M.dF = NULL; M.tan = rec.tan;
   M.terms.clear(); M.fPtr.clear(); M.fIdx.clear(); M.oPtr.clear(); M.oIdx.clear();
   bool haveRate = (op->adjDrateOff >= 0);
   bool haveDf = (op->adjDfOff >= 0);
@@ -10412,6 +10438,8 @@ struct rk4sSsIc {
 // seeded adjoint core: seed callback, per-thread state, refusal (shared by every engine)
 #include "adjSeed.h"
 #include "adjEvRec.h"
+#include "adjTanJump.h"
+#include "rk4sTanJump.h"
 
 bool rxAdjSeedActive(void) { return rk4sSeedActive(); }
 
@@ -10457,6 +10485,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   std::vector<double> Ascratch(eff, 0.0);
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, nBase*np);
+  db.tan = rec.tan;
   rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, nBase, np, doses, db.lag());
   const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
   const rk4sBlkLay blk = rk4sBlkDetect(nBase, spH != NULL);
@@ -10807,6 +10836,7 @@ static void ros_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_o
   };
   auto interior = [&](size_t nn, std::vector<double> &lam, std::vector<double> &mu) { if (ssic) ssic->applyInterior(nn, lam, mu); };
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
+    if (rec.tan != NULL) rec.tan->close(mu);
     if (ssic) ssic->applyWindowIC(lam, mu);               // window-start monodromy / continuous IC
     if (!(ssic && ssic->fromSteadyState())) rk4sAddIni(dx0P, lam.data(), mu.data(), nBase, np);
   };
@@ -10873,6 +10903,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   };
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
+  db.tan = rec.tan;
   rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, n, np, doses, db.lag());
   const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
   // Block form (src/rk4sBlk.h): M^T z = r is block upper triangular in the sensitivity blocks with one
@@ -11066,6 +11097,7 @@ static void radau_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving
   };
   auto interior = [&](size_t nn, std::vector<double> &lam, std::vector<double> &mu) { if (ssic) ssic->applyInterior(nn, lam, mu); };
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
+    if (rec.tan != NULL) rec.tan->close(mu);
     if (ssic) ssic->applyWindowIC(lam, mu);               // window-start monodromy / continuous IC
     if (!(ssic && ssic->fromSteadyState())) rk4sAddIni(dx0P, lam.data(), mu.data(), n, np);
   };
@@ -11131,6 +11163,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   }
   rk4s_doseBlocks db;   // dF/dtheta + modeled-alag transversality blocks
   db.fill(cSub, ind, op, rec.t0.empty()?0.0:rec.t0[0], Ascratch.data(), doses, dfOff, n*np);
+  db.tan = rec.tan;
   rxAdjVec lagDfV = rk4sLagDf(ind, cSub, eff, n, np, doses, db.lag());
   const double *lagDf = lagDfV.empty() ? NULL : lagDfV.data();
   rxAdjVec dx0V;                                           // parameter-dependent initial conditions
@@ -11219,6 +11252,7 @@ static void composite_backward_fill(rx_solve *rx, rx_solving_options *op, rx_sol
   };
   auto interior = [&](size_t nn, std::vector<double> &lam, std::vector<double> &mu) { if (ssic) ssic->applyInterior(nn, lam, mu); };
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
+    if (rec.tan != NULL) rec.tan->close(mu);
     if (ssic) ssic->applyWindowIC(lam, mu);               // window-start monodromy / continuous IC
     if (!(ssic && ssic->fromSteadyState())) rk4sAddIni(dx0P, lam.data(), mu.data(), n, np);
   };
@@ -11311,6 +11345,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   std::vector<double> Ascratch(eff, 0.0);
   rk4s_doseBlocks db;
   db.fill(cSub, ind, op, rec.t0.empty() ? 0.0 : rec.t0[0], Ascratch.data(), doses, dfOff, nBase * np);
+  db.tan = rec.tan;
   const rk4sBlkLay blk = rk4sBlkLayOf(nBase, spH);
   // a modeled lag reads the dense F_X at the jump; a compartment switched off in the record takes the dense path,
   // which zeroes its rows; so do the delay() terms (rk4s_dde)
@@ -11562,6 +11597,7 @@ static void rk4s_backward_fill(rx_solve *rx, rx_solving_options *op, rx_solving_
   auto interior = [&](size_t n, std::vector<double> &lam, std::vector<double> &mu) { ssInt.applyInterior(n, lam, mu); };
   // the window-start initial condition
   auto fin = [&](std::vector<double> &lam, std::vector<double> &mu) {
+    if (rec.tan != NULL) rec.tan->close(mu);
     if (ssN > 0) {                       // monodromy IC term (bolus / periodic infusion)
       std::vector<double> nu = lam, muAdd(np, 0.0);
       ssInt.addFTerm(0, ssInt.wsFCmt, ssInt.wsFAmt, nu, muAdd);
@@ -11628,7 +11664,15 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   double xout;
   int localBadSolve = 0;
 
+  // the dosing records and the eta tangents they move (adjTanJump.h): not with pair rows or delay()
+  const bool useTan = op->adjoint != 0 && rk4sSeedActive() && rk4sAdj().pairNDir <= 0 && !op->hasDelay;
+  const rxAdjTanUse tanUse(rx, op, ind);
+  const rxAdjTanQuiet tanQuiet(useTan && tanUse.plain);
+  const rxAdjTanLay tanL(op->adjNbase, useTan ? op->adjNp : 0, (op->adjoint & 4) != 0);
+  const char *tanWhy = useTan ? tanUse.noJump(op, ind, tanL) : NULL;
+
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
+  rk4sTanEng tan(rx, op, ind, neq[1], eff, c_dydt, useTan && tanUse.dosMod, tanL);
   rk4sSpGuard spGuard;
   if ((op->adjoint & 3) == 2) {
     spGuard.h = rk4sSpOpen(op, ind, neq[1], op->adjNbase, op->adjNp, eff);
@@ -11879,7 +11923,9 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
               // keep), and the record ends an infusion whose modeled rate, duration or
               // bioavailability windows these methods do not reconstruct (the infusion's own stop record is still applied
               // afterwards, as a negative rate, and moves with the parameters): an error, not wrong sensitivities.
-              if (op->adjDlagOff >= 0 || ((op->adjDfOff >= 0 || op->adjDrateOff >= 0) && infSeen[_cmtD])) {
+              // (the record list has both)
+              if ((op->adjDlagOff >= 0 || ((op->adjDfOff >= 0 || op->adjDrateOff >= 0) && infSeen[_cmtD])) &&
+                  !tan.leave()) {
                 rxErrSetExt(ind, rxExtErrAdjRecord); if (ind->rc[0] == 0) ind->rc[0] = -2021; localBadSolve = 1;
 #pragma omp atomic write
                 op->badSolve = 1;
@@ -11949,7 +11995,8 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
               bool _ssOn = _wh0 == EVID0_SS || _wh0 == EVID0_SS2 || _wh0 == EVID0_SS0 || _wh0 == EVID0_SS20 || _wh0 == EVID0_SSINF;
               _infusOnPre = _ssOn ? 0.0 : ind->InfusionRate[_cmtD]; _infusOnSs = _ssOn;
             } else if ((_whI == EVIDF_MODEL_RATE_OFF || _whI == EVIDF_MODEL_DUR_OFF) && op->adjDrateOff >= 0) {
-              rk4sModeledStop(doseRec, infusRec, ind, _cmtD, _whI, ind->ix[i], xout, yp, rec.nStep(), localBadSolve);
+              rk4sModeledStop(doseRec, infusRec, ind, _cmtD, _whI, ind->ix[i], xout, yp, rec.nStep(),
+                              localBadSolve, tan);
             }
           }
         } else if (!isObs(_evCur) && op->adjDrateOff >= 0) {
@@ -11957,7 +12004,8 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
           int _wh, _cmtD, _wh100, _whI, _wh0;
           getWh(_evCur, &_wh, &_cmtD, &_wh100, &_whI, &_wh0);
           if ((_whI == EVIDF_MODEL_RATE_OFF || _whI == EVIDF_MODEL_DUR_OFF) && _cmtD >= 0 && _cmtD < op->adjNbase) {
-            rk4sModeledStop(doseRec, infusRec, ind, _cmtD, _whI, ind->ix[i], xout, yp, rec.nStep(), localBadSolve);
+            rk4sModeledStop(doseRec, infusRec, ind, _cmtD, _whI, ind->ix[i], xout, yp, rec.nStep(),
+                              localBadSolve, tan);
           }
         }
       }
@@ -11972,6 +12020,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
       if (_lagRec) rxAdjAssign(_lagXm, yp, yp + op->adjNbase);
       const bool _isEvid3 = getEvid(ind, ind->ix[i]) == 3;
       bool _hEvid1 = false;
+      tan.before(i, yp);
       if (_isEvid3) {
         handleEvid3(ind, op, rx, neq, &xp, &xout, yp, &(istate), u_inis);
       } else {
@@ -12185,6 +12234,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
         }
         _lagRateCmt = -1;
       }
+      tan.after(i, doseRec, _lagN0, rec.nStep());
       int _mtime_requeued = rxRetimeAfterRecord(rx, ind, yp, i, xout);
       updateSolve(ind, op, neq, xout, i, ind->n_all_times);
       if (_mtime_requeued) i--;
@@ -12343,7 +12393,11 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
       }
 
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
-  if (adj && !localBadSolve && ind->err == 0) {
+  const bool backward = adj && !localBadSolve && ind->err == 0;
+  if (backward && tanWhy == NULL) tanWhy = tan.finish(boundary, doseRec, infusRec);
+  if (backward && tanWhy != NULL) rk4sRefuse(op, ind, op->adjNbase, op->adjNp, op->adjSensOff, tanWhy);
+  else if (backward) {
+    if (tan.on) rec.tan = &tan;
     _rxAdjLagDydt = c_dydt;
     rk4s_backward_fill(rx, op, ind, neq[1], rec, T, op->adjNbase, op->adjNp,
                        op->adjFxOff, op->adjFpOff, op->adjDfOff, op->adjSensOff,
