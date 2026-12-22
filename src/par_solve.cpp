@@ -4944,6 +4944,8 @@ static thread_local int _adjSSOverIi = 0;   // a lagged ss dose: how many whole 
 RX_TLS_OBJ(static, std::vector<double>, _adjSS2peak);   // (declared here for the snapshot below; documented at its uses)
 // what the ss = 2 dose added to the state (the saved state before it): the added regimen's own state is the state after minus this
 RX_TLS_OBJ(static, std::vector<double>, _adjSS2add);
+// the state the search of the ss dose being handled starts from
+RX_TLS_OBJ(static, std::vector<double>, _adjSSstart);
 // Two-phase steady-state infusion period: rate _adjSSinfRate for _adjSSinfDur,
 // then rate _adjSSinfRate2 for _adjSSinfDur2.  Fixed-rate periodic (dur<ii) uses
 // (R, dur) then (0, ii-dur); large-duration (dur>=ii, overlapping infusions)
@@ -5021,7 +5023,7 @@ struct lsSsSnap {
   int kind = 0, cmt = -1, idx = -1, ni = 2, dcmt = -1;
   bool ss2 = false;
   double bolusIi = 0.0, dur = 0.0, dur2 = 0.0, rate = 0.0, rate2 = 0.0, t = 0.0, amt = 0.0, lag = -1.0;
-  std::vector<double> y, y0;
+  std::vector<double> y, y0, start;   // start: the state its search started from
   lsSsReg reg;
 };
 RX_TLS_OBJ(static, std::vector<lsSsSnap>, _lsSsAll);
@@ -5082,6 +5084,7 @@ static inline void lsSsKeepLast(double t, const double *yp, int n) {
   if (_lsSsAll.empty() || _lsSsAll.back().t != t) return;
   lsSsRegSave(_lsSsAll.back().reg);
   lsSsPeak(_lsSsAll.back().y0, yp, n);
+  if ((int)_adjSSstart.size() >= n) rxMemAssign(adjointSsState, _lsSsAll.back().start, _adjSSstart.data(), _adjSSstart.data() + n);
 }
 static inline void lsAdjSnapshotSs(double t, int rec, int ni, const double *yp, int n, double ii2 = 0.0, int dcmt = -1,
                                    double amt = 0.0) {
@@ -6554,6 +6557,7 @@ void handleSS(int *neq,
       u_inis(neq[1], yp); // Update initial conditions @ current time
       rxDrawKeyClear(ind);
     }
+    if (op->adjoint) rxMemAssign(adjointSsState, _adjSSstart, yp, yp + neq[0]);
     // the state was reset, so the integrator restarts
     *istate = 1;
     int k;
