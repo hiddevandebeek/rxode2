@@ -1543,6 +1543,10 @@
 - Adjoint sensitivities (`liblsodaadj` and the one-step `s` methods): a fixed-duration infusion with a modeled
   `f()` that a reset (`evid = 3`/`4`) or a steady-state dose cancelled kept its bioavailability term after that
   record, so the sensitivity to the parameters of `f()` was wrong without a message.
+- Adjoint sensitivities (`liblsodaadj` and the one-step `s` methods): a steady-state infusion longer than `ii`
+  into a compartment with a lag time was reversed as an unlagged one, so its sensitivities were wrong without a
+  message.  They are now exact for a fixed rate or duration; with a modeled `f()` such a dose stops with the named
+  lagged steady-state reason, as a shorter one does.
 - A pruned first-order sensitivity build (`.rxSens(prune = TRUE)`, nlmixr2est's
   default `sensPrune` with `fast = TRUE`) of a model with a modeled
   `alag()`/`f()`/`rate()`/`dur()` or `mtime()` again keeps the equations of every
