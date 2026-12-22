@@ -2079,13 +2079,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     if (E.cmt < 0 || E.cmt >= nBase) return;
     if (E.type == 0) y[E.cmt] -= E.amtF; else if (E.type == 5 || E.type == 6) y[E.cmt] = E.pre;
   };
-  // A bolus whose landing time moves with the parameters (a modeled lag): the state after it moves by
-  // (g'(y-) f(y-) - f(y+)) dlag/dp.  df = g'(y-) f(y-) - f(y+) of the right-hand side of segment sgi (-F amt J[:, c] only
-  // where it is linear in the dosed state); g' is 1 for a bolus, 0 at a replaced component and the factor at a multiplied
-  // one.  y: the state after the event in, before it out.  hB, hA: the dose history before and after it (NULL: the
-  // segment's on both sides)
-  // f (and J) evaluated on a segment have the input rates and on flags after all records at its start.  ownF: f with those
-  // in force just before record rec (into c), or (post) its on flags just after it; offAt: state s is switched off then
+  // f (and J) evaluated on a segment have the input rates and on flags after all records at its start.  ownF: f with
+  // those in force just before record rec (into c), or (post) its on flags just after it; offAt: state s is off then
   auto preOf = [&](int rec) -> int {
     for (size_t q = 0; q < T.preI.size() && rec >= 0; ++q)
       if (T.preI[q] == rec && (int)T.preOn[q].size() == nBase) return (int)q;
@@ -2105,6 +2100,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       if (offAt(q, c, s, post)) f[s] = 0.0;
     }
   };
+  // A bolus whose landing time moves with the parameters (a modeled lag): the state after it moves by
+  // (g'(y-) f(y-) - f(y+)) dlag/dp.  df = g'(y-) f(y-) - f(y+) of the right-hand side of segment sgi (-F amt J[:, c] only
+  // where it is linear in the dosed state); g' is 1 for a bolus, 0 at a replaced component and the factor at a multiplied
+  // one.  y: the state after the event in, before it out.  hB, hA: the dose history before and after it (NULL: the
+  // segment's on both sides)
   auto bolusJump = [&](int sgi, const lsAdjEv &E, double t, std::vector<double> &y, std::vector<double> &df, const double *hB = NULL, const double *hA = NULL) {
     std::vector<double> fP(nBase, 0.0);
     rxMemAssign(adjointSweep, df, nBase, 0.0);
@@ -2408,9 +2408,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     }
     envBack();
   }
-  if (lsSeeded && (op->adjoint & 4) != 0 && !tanPlain && !tanL.on() && rk4sAdj().pairNDir <= 0 && rxAdjHasMult(ind, true)) {
-    rk4sRefuse(op, ind, nBase, np, sensOff, "a replace, multiply or compartment-off record moves the eta tangents: every "
-               "state needs one, in a model built with eventSens = \"jump\"");
+  if (lsSeeded && (op->adjoint & 4) != 0 && !tanPlain && !tanL.on() && rk4sAdj().pairNDir <= 0 &&
+      rxAdjHasMult(ind, true)) {
+    rk4sRefuse(op, ind, nBase, np, sensOff, "a replace, multiply or compartment-off record moves the eta tangents: "
+               "every state needs one, in a model built with eventSens = \"jump\"");
     return;
   }
   if (dosMod && lsSeeded && np > 0) {
