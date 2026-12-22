@@ -21,6 +21,8 @@
   for names, constant folds and `Subs()` texts.  The generated code is unchanged.
 - Shorter C compile of generated models: the subject-level constants function tests its lines' parameters in one loop over
   a table instead of one written-out condition per line.  The values are the same.
+- The liblsoda adjoint's step record is smaller (its coefficients are one shared table, no copy per step) and written with
+  fewer instructions, so a solve that keeps its record costs less.  Results are bit-identical.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
