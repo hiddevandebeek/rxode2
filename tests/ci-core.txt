@@ -84,3 +84,8 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-keep-ctl
+adjoint-seed-core
+rxMemoryEstimate
+step-record-failed-solve
+thread-local-dtor
