@@ -140,6 +140,43 @@ rxTest({
       expect_identical(.rep$grad, .ref$grad)
     }
   })
+  test_that("a kept solve with other states than the gradient's model is contracted with its parameters", {
+    .ready()
+    # sig = 2 * w * s with s of the kept solve; w = 0.5 makes the two solves the same numbers, so the gradient is
+    # identical() only if the factor, the parameter and the copied states are all read right
+    .par <- function(i) c(.oral$par(i), w = 0.5)
+    .with <- function(eq) c(modifyList(.models$theo, list(txt = paste0(.oral$txt, "\n", eq), par = .par)))
+    .G <- .setup(.with("d/dt(sig) <- 2*w*depot - 0.3*sig*sig"), 4L)
+    .K <- .setup(.with("d/dt(s) <- depot - 0.3*s*s\nwUsed <- w"), 4L)
+    expect_identical(rxModelVars(.G$m)$params, rxModelVars(.K$m)$params)
+    .n <- length(.G$ids)
+    .w <- match("w", rxModelVars(.G$m)$params) - 1L
+    .lay <- .Call(`_rxode2_rxAdjLayoutOf`, rxModelVars(.G$m), 202L, PACKAGE = "rxode2")$lay
+    .ref <- .grad(.G)
+    withr::defer({
+      .ctl(0L, 0L)
+      .ctl(1L, 0L, NULL)
+    })
+    .done <- function() vapply(seq_len(.n) - 1L, function(i) .ctl(7L, i), 0L)
+    .run <- function(factor) {
+      .ctl(0L, .n)
+      .ctl(1L, 0L, .lay)
+      # states in, states out, copies, terms; the copies (to, from); the terms (to, from, parameter, factor)
+      expect_identical(.ctl(8L, 0L, c(3L, 3L, 2L, 1L, 0L, 0L, 1L, 1L, 2L, 2L, .w, factor)), 0L)
+      .inner(.K)
+      for (.i in seq_len(.n) - 1L) {
+        .ctl(3L, .i, 1L)
+      }
+      .grad(.G)
+    }
+    .rep <- .run(2L)
+    expect_identical(.done(), rep(1L, .n))
+    expect_identical(.rep$grad, .ref$grad)
+    # another factor is another record: the map is what the gradient reads (sig enters its equation squared)
+    .other <- .run(4L)
+    expect_identical(.done(), rep(1L, .n))
+    expect_false(identical(.other$grad, .ref$grad))
+  })
   test_that("keeping on leaves a linCmt() model's solve alone", {
     .ready()
     withr::local_options(rxode2.useLinCmt = TRUE)
