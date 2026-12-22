@@ -195,8 +195,8 @@ struct rk4sSpPat {
   std::vector<int> fxA, fxJ, fxK, cpRow, cpJ, cpK, cpB, fpRow, fpP, fpK, fpB;
   // row a's entries are cpRS[a] .. cpRS[a + 1] of the cp lists; rows ascend
   std::vector<int> cpRS;
-  // F_p by parameter: block r, parameter p has the entries fqS[r * np + p] .. fqS[r * np + p + 1] of fqA (row within the
-  // block) and fqK (value slot), rows ascending; none when p's column is the one of an earlier parameter, fpSame[p]
+  // F_p by parameter: block r, parameter p has the entries fqS[r * np + p] .. fqS[r * np + p + 1] of fqA (row within
+  // the block) and fqK (value slot), rows ascending; none when p's column is the one of an earlier parameter, fpSame[p]
   std::vector<int> fqS, fqA, fqK, fpSame;
   // diagonal-block entries of blocks >= 1 that sit in another slot than block 0's equal entry (dgK[i] against dgK0[i]):
   // the sweep uses block 0's slot for every block, so the values are compared when the stage Jacobians are read
@@ -260,7 +260,8 @@ struct rk4sFx0 {
       if (i >= 0) sc += lam[i] * jv[sp->fxK[e]];
     }
     if (r == 0) {
-      for (size_t e = 0; e < sp->cpRow.size(); ++e) if (sp->cpJ[e] == j) sc += lam[sp->at[sp->cpRow[e]]] * jv[sp->cpK[e]];
+      for (size_t e = 0; e < sp->cpRow.size(); ++e)
+        if (sp->cpJ[e] == j) sc += lam[sp->at[sp->cpRow[e]]] * jv[sp->cpK[e]];
     }
     return sc;
   }
@@ -292,7 +293,8 @@ static const double rk4sLaneTol = 1e-14;   // proportional: max |v - c ref| <= t
 // the lanes of the active flags act (S x nb, block 0 of an active set is on): setOf, classes and members filled; the
 // number of lanes returned, A the number of active sets
 // the class of the vector v of block r of set k among the classes so far (a new one when none fits): its factor in c
-static inline int rk4sLaneClass(int n, int r, int k, const double *v, const double *const *lamS, rk4sLaneScr &w, double &c) {
+static inline int rk4sLaneClass(int n, int r, int k, const double *v, const double *const *lamS, rk4sLaneScr &w,
+                                double &c) {
   double vmax = 0.0;
   for (int j = 0; j < n; ++j) vmax = std::max(vmax, std::fabs(v[j]));
   for (int q = 0; q < (int)w.clsSet.size(); ++q) {

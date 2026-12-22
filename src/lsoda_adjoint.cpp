@@ -4536,8 +4536,8 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int r, int a, const std::vector<int>
   for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0 && P.at[(size_t)r * n + b] >= 0;
   return nd == n0;
 }
-// F_p by block and parameter (rows ascending).  Parameters with the same column in the same value slots (a theta and the
-// eta it is added to) are one: fpSame names the first of them, the others have no entries.
+// F_p by block and parameter (rows ascending).  Parameters with the same column in the same value slots (a theta and
+// the eta it is added to) are one: fpSame names the first of them, the others have no entries.
 static void rk4sSpFpCols(rk4sSpPat &P) {
   const int np = P.np;
   std::vector<std::vector<std::pair<int, int> > > col((size_t)np);   // (row, slot)

@@ -1,4 +1,4 @@
-# dop853s with .rxOneStepCtl() on: the declared blocks of the base states (jac$blk) may lack states (a pruned tangent) and
+# dop853s with .rxOneStepCtl() on: the declared blocks of the base states (jac$blk) may lack states (pruned tangents) and
 # stand in any order; the sweep on the model's own n x n Jacobian gives the gradients of the undeclared, dense one.
 test_that("dop853s: declared blocks that lack states reverse to the dense sweep's gradients", {
   skip_on_cran()
@@ -71,9 +71,16 @@ test_that("dop853s: declared blocks that lack states reverse to the dense sweep'
       .m2[, !(.st %in% names(.x))] <- 0
       .run <- function(jac) {
         .rxAdjointSeeded(
-          .mod, .p, .ev, NULL, .e$np,
+          .mod,
+          .p,
+          .ev,
+          NULL,
+          .e$np,
           passes = list(list(list(.m), list(.m2))),
-          method = "dop853s", atol = 1e-9, rtol = 1e-9, jac = jac
+          method = "dop853s",
+          atol = 1e-9,
+          rtol = 1e-9,
+          jac = jac
         )
       }
       .d <- .run(.jl)
