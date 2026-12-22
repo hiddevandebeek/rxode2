@@ -21,61 +21,64 @@ enum { rxTanFixRate = 0, rxTanFixDur, rxTanModRate, rxTanModDur };
 // the tangent layout of the solved model: ns states, then nA blocks of ns tangents (off: nA = 0)
 struct rxAdjTanLay {
   int ns = 0, nA = 0, np = 0;
-  rxAdjTanLay(int nBase, int np_) {
+  rxAdjTanLay(int nBase, int np_) : np(np_) {
     if (_rxEsActive && !_rxEsForeign && _rxEsPrOff == NULL && _rxEsNState > 0 && _rxEsNParam > 0 && np_ >= _rxEsNParam &&
-        _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; np = np_; }
+        _rxEsNState * (1 + _rxEsNParam) == nBase) { ns = _rxEsNState; nA = _rxEsNParam; }
   }
   bool on() const { return nA > 0; }
   int T(int a, int c) const { return ns + a * ns + c; }
   int pa(int a) const { return np - nA + a; }
 };
 
-// one infusion: its table terms and what the sweep collects between its stop and its start, per set and eta
+// one infusion into c: rate R = R0 [F] over [t0, t0 + D), D = D0 [F], and what the sweep adds up of it, per set for each
+// eta and then for x itself: q the input quadrature, s0 / j0 the costate and S_a'J[, c] at its start, s1 / j1 at its stop
+// (nothing is added when no stop is applied)
 struct rxAdjTanWin {
-  int c = -1, kind = 0, rec = -1, on = 0, off = -1;   // on/off: the segments that start at its start and stop (-1: none)
-  bool cut = false;                                   // ended by a record that does not move
-  double R = 0.0, D = 0.0, F = 1.0;
-  std::vector<double> q, sS, sJ;                      // int S_a[c] dt; S_a[c] and S_a'J[, c] at the stop
-  std::vector<double> R1, D1, R2, D2;
-  // derivatives of R and D from the rows of F and of rate() or 1/dur() (dF, dW: NULL without a block)
+  int c = -1, kind = 0, rec = -1;
+  double t0 = 0.0, t1 = R_PosInf;   // the times the input runs between (t1: also a record that cancels it)
+  double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0;
+  std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2;
+  void clear(const rxAdjTanLay &L, int nSet) {
+    rxMemAssign(adjointSweep, q, (size_t)nSet * (L.nA + 1), 0.0);
+    s0 = q; j0 = q; s1 = q; j1 = q;
+  }
+  // first (p) and mixed (eta, p) derivatives of R and D from the rows of F and of rate() or 1/dur() (NULL: no block)
   void derivs(const rxAdjTanLay &L, const double *dF, const double *dW) {
-    const int np = L.np, nA = L.nA;
+    const int np = L.np, nT = c < L.ns ? L.nA : 0;
     rxMemAssign(adjointSweep, R1, np, 0.0); rxMemAssign(adjointSweep, D1, np, 0.0);
-    rxMemAssign(adjointSweep, R2, (size_t)nA * np, 0.0); rxMemAssign(adjointSweep, D2, (size_t)nA * np, 0.0);
-    auto f = [&](int s, int p) { return dF == NULL ? 0.0 : dF[(size_t)s * np + p] / F; };
-    auto w = [&](int s, int p) { return dW == NULL ? 0.0 : dW[(size_t)s * np + p]; };
-    // R = R0 F^i W^j, D = D0 F^k W^-l: the relative derivatives of F and W (rate or 1/dur) combine
+    rxMemAssign(adjointSweep, R2, (size_t)L.nA * np, 0.0); rxMemAssign(adjointSweep, D2, (size_t)L.nA * np, 0.0);
     const bool md = kind == rxTanModRate || kind == rxTanModDur;
     const double iW = !md ? 0.0 : kind == rxTanModRate ? 1.0 / R : D;
-    const double rF = (kind == rxTanFixDur || kind == rxTanModDur) ? 1.0 : 0.0, rW = md ? 1.0 : 0.0;
-    const double dFx = (kind == rxTanFixRate || kind == rxTanModRate) ? 1.0 : 0.0, dWx = md ? -1.0 : 0.0;
-    auto one = [&](double x, double y, int p) { return x * f(c, p) + y * iW * w(c, p); };
-    auto two = [&](double x, double y, int a, int p) {   // g_ap / g of g = F^x W^y, x in {0, 1}, y in {-1, 0, 1}
+    auto f = [&](int s, int p) { return dF == NULL ? 0.0 : dF[(size_t)s * np + p]; };
+    auto w = [&](int s, int p) { return dW == NULL || !md ? 0.0 : iW * dW[(size_t)s * np + p]; };
+    // g = g0 F^x W^y (x 0 or 1; W is rate() or 1/dur()): R has x = 1 for a duration, y = 1 when modeled; D the others
+    auto one = [&](bool x, double y, int p) { return (x ? f(c, p) + F * y * w(c, p) : y * w(c, p)); };
+    auto two = [&](bool x, double y, int a, int p) {
       const int s = L.T(a, c), pa = L.pa(a);
-      const double fa = f(c, pa), fp = f(c, p), wa = iW * w(c, pa), wp = iW * w(c, p);
-      return x * f(s, p) + y * iW * w(s, p) + x * y * (fa * wp + fp * wa) + y * (y - 1.0) * wa * wp;
+      const double ww = y * w(s, p) + y * (y - 1.0) * w(c, pa) * w(c, p);
+      return x ? f(s, p) + y * (f(c, pa) * w(c, p) + f(c, p) * w(c, pa)) + F * ww : ww;
     };
+    const bool xR = kind == rxTanFixDur || kind == rxTanModDur;
+    const double yR = md ? 1.0 : 0.0;
     for (int p = 0; p < np; ++p) {
-      R1[p] = R * one(rF, rW, p); D1[p] = D * one(dFx, dWx, p);
-      for (int a = 0; a < nA; ++a) { R2[(size_t)a * np + p] = R * two(rF, rW, a, p); D2[(size_t)a * np + p] = D * two(dFx, dWx, a, p); }
+      R1[p] = R0 * one(xR, yR, p); D1[p] = D0 * one(!xR, -yR, p);
+      for (int a = 0; a < nT; ++a) { R2[(size_t)a * np + p] = R0 * two(xR, yR, a, p); D2[(size_t)a * np + p] = D0 * two(!xR, -yR, a, p); }
     }
   }
-  // the infusion's terms of set k into mu, at its start: dL its lag rows (NULL: none), s0 / j0 (nA) S_a[c] and
-  // S_a'J[, c] there
-  void close(const rxAdjTanLay &L, int k, const double *dL, const double *s0, const double *j0, double *mu) const {
+  // set k's terms into mu; dL: the lag rows (NULL: no lag)
+  void close(const rxAdjTanLay &L, int k, const double *dL, double *mu) const {
     const int np = L.np;
     auto l = [&](int s, int p) { return dL == NULL ? 0.0 : dL[(size_t)s * np + p]; };
-    const bool stop = off >= 0 && !cut;
-    for (int a = 0; a < L.nA; ++a) {
-      const size_t i = (size_t)k * L.nA + a, r = (size_t)a * np;
-      const int pa = L.pa(a);
-      const double La = l(c, pa), Ta = La + D1[pa], Ra = R1[pa];
-      const double qa = q.empty() ? 0.0 : q[i], ss = stop ? sS[i] : 0.0, sj = stop ? sJ[i] : 0.0;
-      const double c0 = R * La * j0[a] - Ra * s0[a], c1 = Ra * ss - R * Ta * sj;
+    const size_t i = (size_t)k * (L.nA + 1), x = i + L.nA;
+    for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (l(c, p) + D1[p]) - s0[x] * l(c, p));
+    for (int a = 0; c < L.ns && a < L.nA; ++a) {
+      const size_t r = (size_t)a * np, ia = i + a;
+      const double La = l(c, L.pa(a)), Ta = La + D1[L.pa(a)], Ra = R1[L.pa(a)];
+      const double c0 = R * La * j0[ia] - Ra * s0[ia], c1 = Ra * s1[ia] - R * Ta * j1[ia];
       for (int p = 0; p < np; ++p) {
         const double Lp = l(c, p), Lap = l(L.T(a, c), p);
-        mu[p] += qa * R2[r + p] - s0[a] * (R1[p] * La + R * Lap) + Lp * c0 +
-          ss * (R1[p] * Ta + R * (Lap + D2[r + p])) + (Lp + D1[p]) * c1;
+        mu[p] += q[ia] * R2[r + p] - s0[ia] * (R1[p] * La + R * Lap) + Lp * c0 +
+          s1[ia] * (R1[p] * Ta + R * (Lap + D2[r + p])) + (Lp + D1[p]) * c1;
       }
     }
   }
