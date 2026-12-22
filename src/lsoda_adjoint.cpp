@@ -559,8 +559,9 @@ struct lsAdjSp {
     for (int i = k + 1; i < N; ++i) { const double v = fabs(M[i * N + k]); if (v > mx) { mx = v; p = i; } }
     return p;
   }
-  static bool inv(double *M, double *Mi, int N) {
-    if (N <= 2) return invSmall(M, Mi, N);
+  // Gauss-Jordan with row pivoting; NN > 0: the size at compile time (the loops unroll), 0: n at run time
+  template <int NN> static bool invGJ(double *M, double *Mi, int n) {
+    const int N = NN > 0 ? NN : n;
     for (int i = 0; i < N * N; ++i) Mi[i] = 0.0;
     for (int i = 0; i < N; ++i) Mi[i * N + i] = 1.0;
     for (int k = 0; k < N; ++k) {
@@ -579,6 +580,14 @@ struct lsAdjSp {
       }
     }
     return true;
+  }
+  static bool inv(double *M, double *Mi, int N) {
+    switch (N) {
+    case 1: case 2: return invSmall(M, Mi, N);
+    case 3: return invGJ<3>(M, Mi, N);
+    case 4: return invGJ<4>(M, Mi, N);
+    default: return invGJ<0>(M, Mi, N);
+    }
   }
 };
 
