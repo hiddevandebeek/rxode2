@@ -2287,6 +2287,8 @@ static inline double _esInfDurStart(rx_solving_options_ind *ind, double xout) {
 #define _ES_WIN_DDUR 2
 #define _ES_WIN_MRATE 3
 #define _ES_WIN_MDUR 4
+// the stop of a modeled rate() held to steady state (AMT = 0): only alag() moves it
+#define _ES_WIN_SSRATE 5
 // Forcing d(rate)/dp one pushed steady-state window (rate R) adds at its start and
 // removes at its stop (sgn = +1/-1) in the sensitivity compartments of `cmt`: a
 // fixed duration (R/F)*dF/dp, a modeled dur() Q (amt*dF/dp - R*dQ/dp)/Q, a
@@ -2406,8 +2408,11 @@ static inline void _esSSInfRate3(int id, int cmt, double tR, double *yp, double 
   }
   _esEv3Free(&tr);
 }
+static inline int _esSSInfOn(int cmt, int neq) {
+  return _esOn() && _rxEsNParam > 0 && cmt < _rxEsNState && _esDense(neq);
+}
 static inline void _esSSInfRate(int id, int cmt, double tR, double *yp, double *IR, int neq, double sgn) {
-  if (!_esOn() || _rxEsNParam <= 0 || cmt >= _rxEsNState || !_esDense(neq) || dRateEs == NULL) return;
+  if (!_esSSInfOn(cmt, neq) || dRateEs == NULL) return;
   _esSSInfRate1(id, cmt, tR, yp, IR, sgn);
   _esSSInfRate2(id, cmt, tR, yp, IR, neq, sgn);
   _esSSInfRate3(id, cmt, tR, yp, IR, neq, sgn);
@@ -2458,6 +2463,9 @@ static inline void _esEv3WinKind(int kind, int stop, int m, double a, const doub
     r[m] = Qv[m];
     if (stop) tau[m] += a * h[m];
     break;
+  case _ES_WIN_SSRATE:
+    r[m] = Qv[m];
+    break;
   case _ES_WIN_MDUR:
     r[m] = a * h[m];
     if (stop) tau[m] += Qv[m];
@@ -2467,6 +2475,7 @@ static inline void _esEv3WinKind(int kind, int stop, int m, double a, const doub
 
 // the kind K of a window's rate()/dur() table (2 rate, 3 dur; -1 for a fixed rate or duration)
 static inline int _esWinKindK(int kind) {
+  if (kind == _ES_WIN_SSRATE) return 2;
   return (kind == _ES_WIN_MRATE) ? 2 : ((kind == _ES_WIN_MDUR) ? 3 : -1);
 }
 // the time a window's alag() and rate()/dur() read t at: the start record's for a
@@ -2616,6 +2625,9 @@ static inline void _esWin2First(int kind, int stop, double a, double af, double 
     *r = Q1;
     if (stop) *t += a * F1 / Q - af * Q1 / (Q * Q);
     break;
+  case _ES_WIN_SSRATE:
+    *r = Q1;
+    break;
   case _ES_WIN_MDUR:
     *r = a * F1 / Q - af * Q1 / (Q * Q);
     if (stop) *t += Q1;
@@ -2645,6 +2657,9 @@ static inline void _esWin2Second(int kind, int stop, double a, double af, double
   case _ES_WIN_MRATE:
     *rpq = Q2;
     if (stop) *tpq += g2;
+    break;
+  case _ES_WIN_SSRATE:
+    *rpq = Q2;
     break;
   case _ES_WIN_MDUR:
     *rpq = g2;
@@ -2825,6 +2840,35 @@ static inline double *_esInfusionDydtPre(int id, double xout, double *yp, int ne
     }
   }
   return _pre;
+}
+
+// The end of that constant infusion (rate R) at its lagged record time tau: the
+// state leaves steady state there, so alag() moves it as it moves a stop, S += R *
+// d(alag)/dp in cmt, with the second and third order of a window's stop.  Called
+// with the rate and its forcing still on; turns both off.
+static inline void _esSSInfStop(rx_solving_options_ind *ind, int id, int cmt, double tR, double tau,
+                                double *yp, double *IR, int neq, int modeled, double R) {
+  int ns = _rxEsNState, np = _rxEsNParam;
+  double *pre = _esInfusionDydtPre(id, tau, yp, neq, IR), *L = NULL;
+  IR[cmt] = 0.0;
+  if (_esSSInfOn(cmt, neq) && dLagEs != NULL) L = (double*) rxMemCalloc(fixed, (size_t)ns * np, sizeof(double));
+  if (L != NULL) rxEsLag(dLagEs, id, tR, yp, L);
+  // _esWindow2() removes the second and third order forcing itself
+  int kind = modeled ? _ES_WIN_SSRATE : _ES_WIN_DRATE;
+  int win2 = L != NULL && _esWindow2On(cmt, neq, kind, R, 0.0, pre);
+  if (modeled && _esSSInfOn(cmt, neq) && dRateEs != NULL) {
+    _esSSInfRate1(id, cmt, tR, yp, IR, -1.0);
+    if (!win2) {
+      _esSSInfRate2(id, cmt, tR, yp, IR, neq, -1.0);
+      _esSSInfRate3(id, cmt, tR, yp, IR, neq, -1.0);
+    }
+  }
+  if (L != NULL) {
+    for (int p = 0; p < np; p++) yp[ns + p * ns + cmt] += R * L[cmt * np + p];
+    _esWindow2(id, tau, yp, IR, cmt, neq, kind, 1, R, 0.0, 0.0, pre, tR, ind);
+  }
+  free(L);
+  free(pre);
 }
 
 // F*amt of a fixed-duration infusion record, read at its start's record
