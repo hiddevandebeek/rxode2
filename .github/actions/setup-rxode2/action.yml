@@ -69,7 +69,7 @@ runs:
           nlmixr2/dparser-R
           nlmixr2/lotri
           nlmixr2/rxode2ll
-          nlmixr2/rxode2lincmt
+          hiddevandebeek/rxode2lincmt@fix/lincmt-event-hess
           nlmixr2/PreciseSums
           ${{ runner.os == 'Windows' && 'OpenCL=?ignore' || '' }}
           ${{ inputs.extra-packages }}
