@@ -84,3 +84,13 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+ab-delay
+adjoint-dde-order
+adjoint-s-dde-exact
+dde-ini
+dde-past
+dde-sens
+dde-ss
+dde-tau-forward-sens
+s3-delayed-register
+tte-sim-delay
