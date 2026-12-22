@@ -434,6 +434,17 @@ rxTest({
     .tjExpect("no modifier", .tjOne, "eta.cl", c(.t0, "eta.cl"), .ss)
   })
 
+  test_that("a model without a dosing modifier: plain doses, and records that still move the tangents", {
+    .cs <- c(.t0, "eta.cl")
+    .plain <- et(amt = 100, cmt = "cent") |> et(amt = 60, time = 5, cmt = "cent", rate = 35)
+    .tjExpect("plain", .tjOne, "eta.cl", .cs, .tjEv(.plain))
+    .tjExpect("steady state", .tjOne, "eta.cl", .cs, .tjEv(et(amt = 30, cmt = "cent", ss = 1, ii = 6)))
+    .tjExpect("replace", .tjOne, "eta.cl", .cs, .tjEv(et(.plain, amt = 20, time = 4, cmt = "cent", evid = 5)))
+    .tjExpect("multiply", .tjOne, "eta.cl", .cs, .tjEv(et(.plain, amt = 0.4, time = 4, cmt = "cent", evid = 6)))
+    .tjExpect("off", .tjOne, "eta.cl", .cs, .tjEv(et(.plain, amt = 0, time = 4, cmt = "-cent", evid = 2)))
+    .tjExpect("reset", .tjOne, "eta.cl", .cs, .tjEv(et(.plain, time = 4, evid = 3)))
+  })
+
   test_that("threads and repeated solves give identical gradients", {
     .txt <- .tjText(paste0(.m, .tjR), c(.EL, "eta.r"))
     .cs <- c(.t0, "tF", "tlag", "trate", .EL, "eta.r")

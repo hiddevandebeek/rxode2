@@ -1328,6 +1328,17 @@ static bool rxAdjHasMult(rx_solving_options_ind *ind) {
   }
   return false;
 }
+// whether every record is an observation, a bolus or a fixed infusion: without a dosing modifier no tangent jumps there
+static bool rxAdjPlainDoses(rx_solving_options_ind *ind) {
+  for (int i = 0; i < ind->n_all_times; ++i) {
+    int ev = getEvid(ind, ind->ix[i]), wh, c, wh100, whI, wh0;
+    if (isObs(ev)) continue;
+    if (!isDose(ev)) return false;
+    getWh(ev, &wh, &c, &wh100, &whI, &wh0);
+    if (wh0 == EVID0_OFF || (whI != 0 && whI != EVIDF_INF_RATE && whI != EVIDF_INF_DUR)) return false;
+  }
+  return true;
+}
 // The infusions of a subject into states below nBase in record order (adjTanJump.h), each stop found as the forward
 // solve finds it.  A stop the solve ignored: the infusion ends, without a stop, at the reset or compartment-off record
 // that cancelled it.
@@ -1450,9 +1461,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   const char *lsDbg = getenv("RX_LSADJ_SELFCHECK");   // debugging; "converged" / "executed" force one transpose form
   const bool lsForce = lsDbg != NULL && (!strcmp(lsDbg, "converged") || !strcmp(lsDbg, "executed"));
   T.passes = lsSeeded || lsForce;
-  // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a compartment on)
-  // the eta tangents the event sensitivities jump (adjTanJump.h)
+  const bool dosMod = op->adjDfOff >= 0 || op->adjDlagOff >= 0 || op->adjDrateOff >= 0;
+  // the eta tangents the event sensitivities jump (adjTanJump.h); off for this solve when nothing jumps them
+  const rxAdjTanQuiet tanQuiet(lsSeeded && (op->adjoint & 4) != 0 && !dosMod && rx->nMtime == 0 && rxAdjPlainDoses(ind));
   const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);
+  // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a
+  // compartment on)
   T.keepPre = (lsSeeded && rk4sAdj().h2Dep == 3) || op->adjDlagOff >= 0 ||
     (op->adjDfOff >= 0 && tanL.on() && rxAdjHasMult(ind));
   T.preT.clear(); T.preI.clear(); T.preY.clear(); T.preR.clear(); T.preOn.clear();
@@ -1499,7 +1513,6 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // The infusions, paired as the forward solve pairs them; their starts and stops are events 22 / 23 of the records
   // (adjTanJump.h).  Not with steady-state doses, pushed doses, pair rows or tangent copies: the segment terms below;
   // nor without a dosing modifier, where no infusion has a term
-  const bool dosMod = op->adjDfOff >= 0 || op->adjDlagOff >= 0 || op->adjDrateOff >= 0;
   std::vector<rxAdjTanWin> tanW;
   std::vector<int> winEv;
   const bool winOn = dosMod && lsSeeded && rk4sAdj().pairNDir <= 0 && ind->extraDoseN[0] == 0 &&
@@ -2480,7 +2493,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     }
     const char *why = !moves ? NULL : inflow ?
       "an eta in the alag() of an infusion that switches on a compartment with inflow has no jump of the tangents yet" :
-      lagSplit ? "an eta in an alag() that reads a covariate changing before the stop of a fixed-rate infusion with an f(): "
+      lagSplit ? "an eta in an alag() that reads a covariate changing before a fixed-rate infusion with an f() stops: "
         "the event sensitivities move that stop by another lag than the solve" :
       !winOn ?
       "an eta in a dosing modifier with a steady-state dose or second-order rows needs dosed copies of the tangents" :

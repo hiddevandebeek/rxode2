@@ -38,6 +38,14 @@ struct rxAdjTanLay {
   }
 };
 
+// the event sensitivities off on this thread for one solve
+struct rxAdjTanQuiet {
+  const int prev = _rxEsForeign;
+  rxAdjTanQuiet(bool quiet) { if (quiet) _rxEsForeign = 1; }
+  rxAdjTanQuiet(const rxAdjTanQuiet &) = delete;
+  ~rxAdjTanQuiet() { _rxEsForeign = prev; }
+};
+
 // one infusion into c: rate R = R0 [F] over [t0, t0 + D), D = D0 [F], and what the sweep adds up of it, per set for
 // each eta and then for x itself: q the input quadrature, s0 / j0 the costate and S_a'J[, c] at its start, s1 / j1 at
 // its stop
