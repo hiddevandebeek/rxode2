@@ -53,6 +53,15 @@
   (steady-state superposition) infusion whose rate or duration is modeled
   (`rate()`/`dur()`, a periodic infusion shorter than `ii`), which used to stop
   with an unsupported steady-state error (#2330).
+- The one-step adjoints (`rk4s`, `dop853s`, `ros4s`, `radauiia5s` and the
+  composite) support an `ss = 1` or `ss = 2` infusion whose rate or duration is
+  modeled (`rate()`/`dur()`) and that lasts as long as `ii` or longer: the
+  earlier periods' infusions still running at the dose each carry their
+  `dR/dp` forcing and moving stop.  It used to stop with an unsupported
+  steady-state error.  `liblsodaadj` supports it too, except for an infusion
+  lasting exactly a multiple of `ii`, which it still declines (#2371).  It also
+  ends a modeled `rate()`/`dur()` ss infusion's window at a later reset (`evid =
+  3`) that cancels it, which it used to keep forcing until the infusion's end.
 - The `liblsodaadj` adjoint supports `ss = 2` (steady-state superposition)
   bolus and fixed-rate infusion doses, which used to stop with an unsupported
   steady-state error.  A subject with `ss = 2` doses of different regimens is
@@ -1618,6 +1627,13 @@
   lag itself is read, for each infusion stop of the cycle and for the starts,
   stops and boluses pushed after the record; it was read at the stop record or
   the pushed time and was off by several percent (#2476).
+- The one-step adjoints now give an observation at the time of an infusion stop
+  that moves with the parameters (a fixed rate stretched by `f()`, a modeled
+  `rate()`/`dur()`) the sensitivity after the stop, as the forward event
+  sensitivities and `liblsodaadj` do; it read the one before the stop.  A
+  reset, replace or multiply at the time of such a stop is now transposed in
+  record order with it, and `liblsodaadj` no longer carries a stop's
+  sensitivity through a reset or `ss = 1` dose at its time (#2388).
 - With `alag()` exactly 0, the lag sensitivity column of a dose whose `f()` reads
   a linearly interpolated covariate now carries the covariate's time slope, as
   the one-sided (right) derivative at that kink, for a bolus, an infusion with a
