@@ -1333,7 +1333,7 @@ static bool rxAdjPlainDoses(rx_solving_options_ind *ind) {
   for (int i = 0; i < ind->n_all_times; ++i) {
     int ev = getEvid(ind, ind->ix[i]), wh, c, wh100, whI, wh0;
     if (isObs(ev)) continue;
-    if (!isDose(ev)) return false;
+    if (!isCmtDose(ev)) return false;
     getWh(ev, &wh, &c, &wh100, &whI, &wh0);
     if (wh0 == EVID0_OFF || (whI != 0 && whI != EVIDF_INF_RATE && whI != EVIDF_INF_DUR)) return false;
   }
@@ -1463,7 +1463,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   T.passes = lsSeeded || lsForce;
   const bool dosMod = op->adjDfOff >= 0 || op->adjDlagOff >= 0 || op->adjDrateOff >= 0;
   // the eta tangents the event sensitivities jump (adjTanJump.h); off for this solve when nothing jumps them
-  const rxAdjTanQuiet tanQuiet(lsSeeded && (op->adjoint & 4) != 0 && !dosMod && rx->nMtime == 0 && rxAdjPlainDoses(ind));
+  const rxAdjTanQuiet tanQuiet(lsSeeded && (op->adjoint & 4) != 0 && !dosMod && rx->nMtime == 0 &&
+                               rxAdjPlainDoses(ind));
   const rxAdjTanLay tanL(nBase, lsSeeded ? np : 0, (op->adjoint & 4) != 0);
   // (the state before each record: kept for a lag time that reads a direction, and for a lagged dose that switches a
   // compartment on)
