@@ -1540,6 +1540,9 @@
   THETA/ETA counts.
 
 ### Sensitivities
+- Adjoint sensitivities (`liblsodaadj` and the one-step `s` methods): a fixed-duration infusion with a modeled
+  `f()` that a reset (`evid = 3`/`4`) or a steady-state dose cancelled kept its bioavailability term after that
+  record, so the sensitivity to the parameters of `f()` was wrong without a message.
 - A pruned first-order sensitivity build (`.rxSens(prune = TRUE)`, nlmixr2est's
   default `sensPrune` with `fast = TRUE`) of a model with a modeled
   `alag()`/`f()`/`rate()`/`dur()` or `mtime()` again keeps the equations of every
