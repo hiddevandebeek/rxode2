@@ -12394,7 +12394,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
 
   // ---- backward reverse-mode sweep -> fill rx__sens_* output slots ----
   const bool backward = adj && !localBadSolve && ind->err == 0;
-  if (backward && tanWhy == NULL) tanWhy = tan.finish(boundary, doseRec, infusRec);
+  if (backward && tanWhy == NULL) tanWhy = tan.finish(rec, boundary, doseRec, infusRec);
   if (backward && tanWhy != NULL) rk4sRefuse(op, ind, op->adjNbase, op->adjNp, op->adjSensOff, tanWhy);
   else if (backward) {
     if (tan.on) rec.tan = &tan;

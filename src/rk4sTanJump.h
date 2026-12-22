@@ -61,8 +61,11 @@ struct rk4sTanEng : rk4sTan {
     doses.push_back(d);
   }
   // the end of the solve: the list, and out of the engine's own records what it takes.  Returns why it cannot be served
-  const char *finish(const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
+  const char *finish(rk4s_rec &R, const std::vector<size_t> &boundary, std::vector<rk4s_dose> &doses,
                      std::vector<rk4s_infus> &infus) {
+    // a compartment that is off holds its tangents too: the steps' Jacobian rows of both are zero
+    for (size_t k = 0; R.cxOff && jl.L.on() && k < R.cxStep.size(); ++k)
+      for (int s = jl.L.ns; s < jl.L.T(jl.L.nA, 0); ++s) R.cxOn[k * nBase + s] = R.cxOn[k * nBase + jl.L.of(s)];
     if (!on) return NULL;
     const int n = ind->n_all_times;
     rec.resize(n);
