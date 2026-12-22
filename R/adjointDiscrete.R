@@ -398,6 +398,17 @@
   )
 }
 
+## Stop when `eta`, along which there are tangent states, is in a dosing modifier of one of `states`.
+.rxAdjointEtaInModifier <- function(model, states, eta, need) {
+  for (.w in c("f", "lag", "rate", "dur")) {
+    for (.s in unique(states)) {
+      if (.rxAdjointDStr(.rxAdjointGet(model, "rx_", .w, "_", .s, "_"), eta) != "0") {
+        stop(sprintf("the tangent states of '%s', which is in a dosing modifier, %s", eta, need), call. = FALSE)
+      }
+    }
+  }
+}
+
 ## The derivatives of the dosing modifiers the dose blocks hold: function(kind, state) gives NULL (no such
 ## modifier) or a function(p) with the text of its derivative; kind "idur" is 1 / dur().
 ## A tangent state dx_c/deta that the event jumps move (.rxEventSensTangents()) has no modifier of its own: its rows
@@ -420,16 +431,7 @@
   # (a model with pair rows runs on the forward model's own second-order states: its tangents are not jumped here)
   .all <- if (is.null(.tan) && !pairs) .rxEventSensTangents(st, .rxSensNameSE(union(mv$params, calcSens)), .text)
   for (.k in unique(.all$param)) {
-    for (.w in c("f", "lag", "rate", "dur")) {
-      for (.s in unique(.all$state)) {
-        if (.rxAdjointDStr(.rxAdjointGet(model, "rx_", .w, "_", .s, "_"), .k) != "0") {
-          stop(
-            sprintf("the tangent states of '%s', which is in a dosing modifier, need it in 'calcSens'", .k),
-            call. = FALSE
-          )
-        }
-      }
-    }
+    .rxAdjointEtaInModifier(model, .all$state, .k, "need it in 'calcSens'")
   }
   .ret <- function(kind, state) {
     .i <- match(state, .tan$sens)
@@ -453,6 +455,13 @@
     function(p) {
       .r <- .d(.g, p)
       rxode2::rxFromSE(.r)
+    }
+  }
+  # (the event sensitivities move the tangents only when every state has one along each eta)
+  .full <- is.null(.tan) || nrow(.tan) == length(unique(.tan$param)) * (length(st) - nrow(.tan))
+  if (!.full && !pairs) {
+    for (.k in unique(.tan$param)) {
+      .rxAdjointEtaInModifier(model, setdiff(st, .tan$sens), .k, "need a tangent state of every state")
     }
   }
   attr(.ret, "tangents") <- !is.null(.tan)

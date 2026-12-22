@@ -461,6 +461,34 @@ rxTest({
     .tjExpect("no modifier", .tjOne, "eta.cl", c(.t0, "eta.cl"), .ss)
   })
 
+  test_that("a tangent state left out: declined where a dose moves the tangents, right elsewhere", {
+    # (depot does not depend on eta.cl, so its tangent is zero)
+    .less <- function(base, dirs) {
+      .l <- strsplit(.tjText(base, dirs), "\n", fixed = TRUE)[[1]]
+      .l <- .l[!startsWith(.l, "d/dt(rx_as_depot_eta.cl)")]
+      gsub("rx_as_depot_eta.cl", "0", paste(.l, collapse = "\n"), fixed = TRUE)
+    }
+    .run <- function(txt, ev, cs, n) {
+      .ev <- as.data.frame(ev)
+      .ev$id <- 1L
+      .C <- matrix(1, length(.tjObs), n)
+      .g <- NULL
+      utils::capture.output(.g <- do.call(rxSolveAdjointSeeded, c(list(txt, .ev, .tjP, cs, list(list(.C))), .tjCtl)))
+      .g
+    }
+    .cs <- c(.t0, "eta.cl")
+    .b <- et(amt = 100, cmt = "depot") |> et(amt = 30, time = 2, cmt = "cent")
+    .a <- .run(.less(.tjOral, "eta.cl"), .tjEv(.b), .cs, 3)
+    expect_equal(as.integer(.a$ok), 1L)
+    expect_equal(.a$grad, .run(.tjText(.tjOral, "eta.cl"), .tjEv(.b), .cs, 4)$grad, tolerance = 1e-9)
+    .r <- .tjEv(et(.b, amt = 20, time = 4, cmt = "cent", evid = 5))
+    expect_equal(as.integer(.run(.less(.tjOral, "eta.cl"), .r, .cs, 3)$ok), 0L)
+    expect_error(
+      .run(.less(paste0(.tjOral, .tjF), .E), .tjEv(.b), c(.t0, "tF", .E), 5),
+      "need a tangent state of every state"
+    )
+  })
+
   test_that("dosed copies of the tangents: a modeled steady-state infusion as long as ii is declined", {
     .b <- "cl <- exp(tcl + eta.cl); v <- exp(tv); d/dt(cent) <- -cl / v * cent; dur(cent) <- exp(tdur + eta.d)"
     .z <- .adjDoseZText(.b, "eta.d", "infusion")$txt

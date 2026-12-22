@@ -1321,18 +1321,19 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
   return ok;
 }
 
-// a multiply record in the subject's data
-static bool rxAdjHasMult(rx_solving_options_ind *ind) {
+// (these two run before the solve sorts the records: raw order)
+// a multiply record in the subject's data (any: or a replace or compartment-off record)
+static bool rxAdjHasMult(rx_solving_options_ind *ind, bool any = false) {
   for (int i = 0; i < ind->n_all_times; ++i) {
-    int ev = getEvid(ind, ind->ix[i]), wh, c, wh100, whI, wh0; getWh(ev, &wh, &c, &wh100, &whI, &wh0);
-    if (isDose(ev) && whI == EVIDF_MULT) return true;
+    int ev = getEvid(ind, i), wh, c, wh100, whI, wh0; getWh(ev, &wh, &c, &wh100, &whI, &wh0);
+    if (isDose(ev) && (whI == EVIDF_MULT || (any && (whI == EVIDF_REPLACE || wh0 == EVID0_OFF)))) return true;
   }
   return false;
 }
 // whether every record is an observation, a bolus or a fixed infusion: without a dosing modifier no tangent jumps there
 static bool rxAdjPlainDoses(rx_solving_options_ind *ind) {
   for (int i = 0; i < ind->n_all_times; ++i) {
-    int ev = getEvid(ind, ind->ix[i]), wh, c, wh100, whI, wh0;
+    int ev = getEvid(ind, i), wh, c, wh100, whI, wh0;
     if (isObs(ev)) continue;
     if (!isCmtDose(ev)) return false;
     getWh(ev, &wh, &c, &wh100, &whI, &wh0);
@@ -2083,41 +2084,51 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // where it is linear in the dosed state); g' is 1 for a bolus, 0 at a replaced component and the factor at a multiplied
   // one.  y: the state after the event in, before it out.  hB, hA: the dose history before and after it (NULL: the
   // segment's on both sides)
+  // f (and J) evaluated on a segment have the input rates and on flags after all records at its start.  ownF: f with those
+  // in force just before record rec (into c), or (post) its on flags just after it; offAt: state s is switched off then
+  auto preOf = [&](int rec) -> int {
+    for (size_t q = 0; q < T.preI.size() && rec >= 0; ++q)
+      if (T.preI[q] == rec && (int)T.preOn[q].size() == nBase) return (int)q;
+    return -1;
+  };
+  auto offAt = [&](int q, int c, int s, bool post) {
+    const int b = tanL.of(s);   // (a tangent goes with its state)
+    return q >= 0 && !T.preOn[q][b] && !(post && b == c);
+  };
+  auto ownF = [&](int sg, int rec, int c, double *f, bool post) {
+    const int q = preOf(rec);
+    const auto &ir = LSg[sg].infRate;
+    if (q < 0) return;
+    const bool rates = (int)ir.size() == nBase && (int)T.preR[q].size() == nBase;
+    for (int s = 0; s < nBase; ++s) {
+      if (rates) f[s] += T.preR[q][s] - ir[s];
+      if (offAt(q, c, s, post)) f[s] = 0.0;
+    }
+  };
   auto bolusJump = [&](int sgi, const lsAdjEv &E, double t, std::vector<double> &y, std::vector<double> &df, const double *hB = NULL, const double *hA = NULL) {
     std::vector<double> fP(nBase, 0.0);
     rxMemAssign(adjointSweep, df, nBase, 0.0);
     lsRhs(sgi, t, y.data(), fP.data(), -1, 0.0, hA);
     preState(E, y);
     lsRhs(sgi, t, y.data(), df.data(), -1, 0.0, hB);
+    if (E.type == 0 || E.type == 5 || E.type == 6) {
+      ownF(sgi, E.rec, E.cmt, fP.data(), true);
+      ownF(sgi, E.rec, E.cmt, df.data(), false);
+    }
     if (E.type == 5) df[E.cmt] = 0.0;
     else if (E.type == 6) df[E.cmt] *= E.factor;
     else if (E.type == 8) std::fill(df.begin(), df.end(), 0.0);   // (an ss = 1 record replaces every state: g' = 0)
     for (int i = 0; i < nBase; ++i) df[i] -= fP[i];
   };
-  // the engine side of the record list.  f (and J) evaluated on a segment have the input rates and on flags after all
-  // records at its start: those in force just before / after record i replace them
+  // the engine side of the record list
   lsAdjEng eng{&sp};
   int engSeg = 0;                            // the segment of the record
   const double *engHb = NULL, *engHa = NULL;   // the dose history before and after it (NULL: the segment's)
-  auto preOf = [&](int i) -> int {
-    for (size_t q = 0; q < T.preI.size(); ++q) if (T.preI[q] == i && (int)T.preOn[q].size() == nBase) return (int)q;
-    return -1;
-  };
   for (int i = tanL.ns; i < tanL.T(tanL.nA, 0) && !sp.rowBase.empty(); ++i) sp.rowBase[i] = tanL.of(i);
-  eng.isOff = [&](int i, int s, bool post) {
-    const int q = preOf(i), b = tanL.of(s);   // (a tangent goes with its state)
-    return q >= 0 && !T.preOn[q][b] && !(post && b == jl.R[i].c);
-  };
+  eng.isOff = [&](int i, int s, bool post) { return offAt(preOf(i), jl.R[i].c, s, post); };
   eng.f = [&](int i, bool post, double t, const double *y, double *out) {
     lsRhs(engSeg, t, y, out, -1, 0.0, post ? engHa : engHb);
-    const int q = preOf(i);
-    const auto &ir = LSg[engSeg].infRate;
-    if (q < 0) return;
-    const bool rates = (int)ir.size() == nBase && (int)T.preR[q].size() == nBase;
-    for (int s = 0; s < nBase; ++s) {
-      if (rates) out[s] += T.preR[q][s] - ir[s];
-      if (eng.isOff(i, s, post)) out[s] = 0.0;
-    }
+    ownF(engSeg, i, jl.R[i].c, out, post);
   };
   auto segBy = [&](double t) {   // the last segment that starts by t
     int s = 0;
@@ -2396,6 +2407,11 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       if (op->adjDfOff >= 0) std::copy(lhs + op->adjDfOff + (size_t)W.cmt * np, lhs + op->adjDfOff + (size_t)(W.cmt + 1) * np, r + np);
     }
     envBack();
+  }
+  if (lsSeeded && (op->adjoint & 4) != 0 && !tanPlain && !tanL.on() && rk4sAdj().pairNDir <= 0 && rxAdjHasMult(ind, true)) {
+    rk4sRefuse(op, ind, nBase, np, sensOff, "a replace, multiply or compartment-off record moves the eta tangents: every "
+               "state needs one, in a model built with eventSens = \"jump\"");
+    return;
   }
   if (dosMod && lsSeeded && np > 0) {
     if (!jl.R.empty()) jl.read(eng);
