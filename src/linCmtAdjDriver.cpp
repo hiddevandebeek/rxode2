@@ -510,7 +510,7 @@ int testCb(struct rx_solving_options_ind_s *ind, int, void *) {
     int raw = ind->ix[i], ev = getEvid(ind, raw);
     tr.dump2.push_back(i); tr.dump2.push_back(ev); tr.dump2.push_back(getTime(raw, ind));
     if (ev == 0) tr.obsRow.push_back(i);
-    else if (ev >= 10000) {
+    else if (ev >= 10000 && (ev / 10000) % 10 != EVIDF_REPLACE && (ev / 10000) % 10 != EVIDF_MULT) {
       if (recDose(ind, raw) > 0.0) { tr.doseRec.push_back(i); tr.doseInf.push_back(1); }
     } else if (ev >= 100) { tr.doseRec.push_back(i); tr.doseInf.push_back(0); }
   }
