@@ -2134,6 +2134,9 @@
   time could read the state of an earlier record.
 
 ### Steady state
+- Every `splitBolus()` target of a steady-state bolus now gets the same number
+  of doses; all but one got one too few, which changed the result when
+  `minSS == maxSS` or `maxSS` was reached (#2891).
 - `rxSolve(ssReset = TRUE)` with an `ss = 1` bolus now gives as many doses as
   `ssReset = FALSE`; the reset erased the first one, which changed the result
   when `minSS == maxSS` or `maxSS` was reached (#2891).
