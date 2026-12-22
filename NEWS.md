@@ -26,6 +26,9 @@
   up to rounding (bit-identical for up to 4 states).
 - The liblsoda adjoint's step record is smaller (its coefficients are one shared table, no copy per step) and written with
   fewer instructions, so a solve that keeps its record costs less.  Results are bit-identical.
+- `rxode2EventSensThreadShape()` (C): one thread solves under its own event-sensitivity shape (saved with
+  `rxode2EventSensShapeSave()`) while the other threads keep the installed one, so a package can solve two models with
+  different dose-event sensitivities inside one parallel loop.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
