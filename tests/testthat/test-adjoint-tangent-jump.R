@@ -36,7 +36,7 @@ rxTest({
   )
   .tjObs <- c(0.25, 0.9, 1.3, 2.45, 3.1, 4.7, 6.3, 7.6, 9.1, 12.3)
 
-  .tjSolve <- function(m, p, ev) as.data.frame(do.call(rxSolve, c(list(m, p, ev), .tjCtl)))
+  .tjSolve <- function(m, p, ev, ...) as.data.frame(do.call(rxSolve, c(list(m, p, ev, ...), .tjCtl)))
 
   # `base` with the tangents of `dirs` as ordinary states
   .tjText <- function(base, dirs) {
@@ -48,37 +48,40 @@ rxTest({
 
   # the adjoint gradient of sum(C * (states, tangents)) and the forward second-order sensitivities' one;
   # `fd`: also central differences (not at an observation tied with a stop: a kink)
-  .tjBoth <- function(base, dirs, cs, ev, tobs = .tjObs, p = .tjP, fd = FALSE, ...) {
+  .tjBoth <- function(base, dirs, cs, ev, tobs = .tjObs, p = .tjP, fd = FALSE, fwd2 = TRUE, ...) {
     .txt <- .tjText(base, dirs)
     .st <- rxModelVars(rxode2(.txt))$state
     withr::with_seed(11, .C <- matrix(rnorm(length(tobs) * length(.st)), length(tobs)))
     .ev <- ev
     .ev$id <- 1L
     .g <- do.call(rxSolveAdjointSeeded, c(list(.txt, .ev, p, cs, list(list(.C)), ...), .tjCtl))
-    .s2 <- .tjSolve(rxode2(base, calcSens = cs, calcSens2 = cs), p, ev)
-    .s2 <- .s2[.s2$time %in% tobs, ]
-    .col <- function(x, n) {
-      if (!startsWith(x, "rx_as_")) {
-        return(sprintf("rx__sens_%s_BY_%s__", x, n))
+    .r <- list(ok = .g$ok, grad = .g$grad[[1]][1, ])
+    if (fwd2) {
+      .s2 <- .tjSolve(rxode2(base, calcSens = cs, calcSens2 = cs), p, ev)
+      .s2 <- .s2[.s2$time %in% tobs, ]
+      .col <- function(x, n) {
+        if (!startsWith(x, "rx_as_")) {
+          return(sprintf("rx__sens_%s_BY_%s__", x, n))
+        }
+        .k <- dirs[vapply(dirs, function(d) endsWith(x, paste0("_", d)), NA)]
+        .j <- substr(x, 7L, nchar(x) - nchar(.k) - 1L)
+        .n <- c(sprintf("rx__sens_%s_BY_%s_BY_%s__", .j, .k, n), sprintf("rx__sens_%s_BY_%s_BY_%s__", .j, n, .k))
+        .n[.n %in% names(.s2)][1]
       }
-      .k <- dirs[vapply(dirs, function(d) endsWith(x, paste0("_", d)), NA)]
-      .j <- substr(x, 7L, nchar(x) - nchar(.k) - 1L)
-      .n <- c(sprintf("rx__sens_%s_BY_%s_BY_%s__", .j, .k, n), sprintf("rx__sens_%s_BY_%s_BY_%s__", .j, n, .k))
-      .n[.n %in% names(.s2)][1]
+      .ref <- vapply(
+        cs,
+        function(n) {
+          sum(vapply(seq_along(.st), function(i) sum(.C[, i] * .s2[[.col(.st[i], n)]]), 0))
+        },
+        0
+      )
+      .r$ref <- unname(.ref)
     }
-    .ref <- vapply(
-      cs,
-      function(n) {
-        sum(vapply(seq_along(.st), function(i) sum(.C[, i] * .s2[[.col(.st[i], n)]]), 0))
-      },
-      0
-    )
-    .r <- list(ok = .g$ok, grad = .g$grad[[1]][1, ], ref = unname(.ref))
     if (fd) {
       .m <- rxode2(.rxAdjointExpand(.txt, cs, slots = FALSE)$text)
       .y <- function(n, d) {
         p[n] <- p[n] + d
-        .s <- .tjSolve(.m, p, ev)
+        .s <- .tjSolve(.m, p, ev, ...)
         sum(.C * as.matrix(.s[.s$time %in% tobs, .st]))
       }
       .h <- 2e-3
@@ -222,6 +225,21 @@ rxTest({
     )
   })
 
+  test_that("a lagged infusion that switches on a compartment with inflow is declined, a bolus is not", {
+    .ev <- function(rate) {
+      et(amt = 100, cmt = "depot") |>
+        et(amt = 0, time = 0.5, cmt = "-cent", evid = 2) |>
+        et(amt = 60, time = 3, cmt = "cent", rate = rate) |>
+        .tjEv()
+    }
+    .b <- paste0(.tjOral, .tjL)
+    .cs <- c("tka", .t0, "tlag", "eta.lag")
+    .tjDeclined(.b, "eta.lag", .cs, .ev(20), why = "with inflow")
+    .r <- .tjBoth(.b, "eta.lag", .cs, .ev(0))
+    expect_equal(as.integer(.r$ok), 1L)
+    expect_lt(max(abs(.r$grad - .r$ref)) / max(abs(.r$ref)), 1e-8)
+  })
+
   test_that("ties: stops, doses and resets at one time and at the first and last observation", {
     .p <- .tjP
     .p[c("tF", "eta.F")] <- 0 # (an infusion of 100 at rate 25 stops at 4)
@@ -294,6 +312,19 @@ rxTest({
     )
     expect_equal(as.integer(.g$ok), 1L)
     expect_equal(unname(.g$grad[[1]][1, ]), 0, tolerance = 1e-10)
+  })
+
+  test_that("an alag() with a covariate that changes between the start and the stop of an infusion", {
+    .b <- paste0(.tjOne, .tjF, "\nalag(cent) = exp(tlag + eta.lag)*(1 + 0.05*WT)")
+    for (.rate in c(0, 40)) {
+      .ev <- as.data.frame(.tjEv(et(amt = 100, cmt = "cent", rate = .rate)))
+      .ev$WT <- ifelse(.ev$time < 1, 6, 9)
+      for (.rec in c(FALSE, TRUE)) {
+        .r <- .tjBoth(.b, .EL, .FL, .ev, fd = TRUE, fwd2 = FALSE, doseAtRecord = .rec)
+        expect_equal(as.integer(.r$ok), 1L)
+        expect_lt(max(abs(.r$grad - .r$fd)) / max(abs(.r$fd)), 1e-7, label = paste(.rate, .rec))
+      }
+    }
   })
 
   test_that("rate() and dur() on one compartment have their own derivatives in every engine", {

@@ -1196,11 +1196,11 @@ static inline double lsAdjDoseAmtF(rx_solving_options_ind *ind, int ni, int cmt,
   return ret;
 }
 
-// d(F*amt)/dt at time t through the time and covariates f() reads (fourth order: Richardson over central
-// differences).  A // modeled lag moves the landing time, where f() is read.  0 when f() does not move
-// around t and no covariate does (locf / nocb / midpoint, or flat); otherwise the stencil stays inside the interval of
-// t (record times and their midpoints are
-// the breakpoints of every interpolation), one-sided to the right at a breakpoint, as the interpolation reads it.
+// d(F*amt)/dt at time t through the time and covariates f() reads (fourth order: Richardson over central differences).
+// A modeled lag moves the landing time, where f() is read.  0 when f() does not move around t and no covariate does
+// (locf / nocb / midpoint, or flat); otherwise the stencil stays inside the interval of t (record times and their
+// midpoints are the breakpoints of every interpolation), one-sided to the right at a breakpoint, as the interpolation
+// reads it.
 double lsAdjDoseAmtFt(rx_solve *rx, rx_solving_options_ind *ind, int ni, int cmt, double amt,
                                     double t, double *y) {
   rx_solving_options *op = rx->op;
@@ -1383,7 +1383,9 @@ struct lsWinScan {
     w.F = getAmt(ind, ind->id, c, 1.0, w.t0, y.data());
     setSize(w, raw, stop, d);
     winEv[i] = (int)W.size() + 1;
-    if (stop >= 0 && !isIgnoredDoseRecord(ind, stop)) { winEv[pos[stop]] = -winEv[i]; w.t1 = ind->timeThread[stop]; }
+    if (stop >= 0 && !isIgnoredDoseRecord(ind, stop)) {
+      w.recOff = pos[stop]; winEv[w.recOff] = -winEv[i]; w.t1 = ind->timeThread[stop];
+    }
     W.push_back(w); stopOf.push_back(stop);
     return true;
   }
@@ -2421,7 +2423,14 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
                 op->adjDrateOff >= 0 ? rxAdjDrateRow(op, lhs, nBase, np, 0, tw.kind == rxTanModDur) : NULL);
       if (op->adjDlagOff >= 0) {   // (no time, as the forward solve reads alag(): the record's covariates)
         readLhs(NA_REAL);
-        tw.lagRows(tanL, &lhs[op->adjDlagOff]);
+        tw.lagRows(tanL, &lhs[op->adjDlagOff], false);
+        tw.M1 = tw.L1; tw.M2 = tw.L2;
+        if (op->ncov > 0 && !rx->doseAtRecord && tw.recOff >= 0) {   // (the stop reads it at its own record)
+          ind->idx = tw.recOff; ind->_newind = 2;
+          readLhs(NA_REAL);
+          tw.lagRows(tanL, &lhs[op->adjDlagOff], true);
+          ind->idx = W.rec; ind->_newind = W.ni;
+        }
         for (int q = 0; q < nBase; ++q) A[q] = y0[q];
         tw.landing(tanL, lsAdjDoseAmtFt(rx, ind, W.ni, W.cmt, 1.0, W.t, A.data()));
       }
@@ -2450,7 +2459,19 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     bool timeF = false;
     for (const lsAdjSeg &Sg : LSg) for (const lsAdjEv &E : Sg.ev) timeF = timeF || E.amtFt != 0.0;
     for (const rxAdjTanWin &w : tanW) timeF = timeF || w.Ft != 0.0;
-    const char *why = !moves ? NULL : !winOn ?
+    // an infusion with an eta in its lag that switches on a compartment with inflow: the forward solve's own tangents
+    // miss the inflow's part of the jump
+    bool inflow = false;
+    for (size_t sg = 0; sg < LSg.size() && winOn; ++sg) for (const lsAdjEv &E : LSg[sg].ev) {
+      if (!switchesOn(E) || !tanW[E.win].etaLag(tanL)) continue;
+      std::vector<double> f(nBase, 0.0);
+      lsRhs((int)sg, LSg[sg].t0, LSg[sg].y0.data(), f.data());
+      ownF((int)sg, E, f.data(), true);
+      inflow = inflow || f[E.cmt] != 0.0;
+    }
+    const char *why = !moves ? NULL : inflow ?
+      "an eta in the alag() of an infusion that switches on a compartment with inflow has no jump of the tangents yet" :
+      !winOn ?
       "an eta in a dosing modifier with a steady-state dose or second-order rows needs dosed copies of the tangents" :
       timeF ? "an eta in a dosing modifier with an alag() and an f() that changes in time has no term yet" : NULL;
     if (why != NULL) { rk4sRefuse(op, ind, nBase, np, sensOff, why); return; }

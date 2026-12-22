@@ -43,10 +43,11 @@ struct rxAdjTanLay {
 // its stop
 // (nothing is added when no stop is applied)
 struct rxAdjTanWin {
-  int c = -1, kind = 0, rec = -1;
+  int c = -1, kind = 0, rec = -1, recOff = -1;   // the records of its start and its stop (-1: no stop is applied)
   double t0 = 0.0, t1 = R_PosInf;   // the times the input runs between (t1: also a record that cancels it)
   double R = 0.0, D = 0.0, F = 1.0, R0 = 0.0, D0 = 0.0, Ft = 0.0;   // Ft: dF/dt where it lands, with a lag
-  std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2, L1, L2;   // R, D and the lag L: first and mixed derivatives
+  // R, D and the lag (L at the start, M at the stop, whose record alag() may be read at): first and mixed derivatives
+  std::vector<double> q, s0, j0, s1, j1, R1, D1, R2, D2, L1, L2, M1, M2;
   void clear(const rxAdjTanLay &L, int nSet) {
     rxMemAssign(adjointSweep, q, (size_t)nSet * (L.nA + 1), 0.0);
     s0 = q; j0 = q; s1 = q; j1 = q;
@@ -77,11 +78,12 @@ struct rxAdjTanWin {
       }
     }
   }
-  void lagRows(const rxAdjTanLay &L, const double *dL) {
-    rxMemAssign(adjointSweep, L1, dL + (size_t)c * L.np, dL + (size_t)(c + 1) * L.np);
-    rxMemAssign(adjointSweep, L2, (size_t)L.nA * L.np, 0.0);
+  void lagRows(const rxAdjTanLay &L, const double *dL, bool stop) {
+    std::vector<double> &l1 = stop ? M1 : L1, &l2 = stop ? M2 : L2;
+    rxMemAssign(adjointSweep, l1, dL + (size_t)c * L.np, dL + (size_t)(c + 1) * L.np);
+    rxMemAssign(adjointSweep, l2, (size_t)L.nA * L.np, 0.0);
     for (int a = 0; c < L.ns && a < L.nP; ++a)
-      std::copy_n(dL + (size_t)L.T(a, c) * L.np, L.np, L2.begin() + (size_t)a * L.np);
+      std::copy_n(dL + (size_t)L.T(a, c) * L.np, L.np, l2.begin() + (size_t)a * L.np);
   }
   // F is read where the infusion lands, which moves with the lag (first order; the mixed terms are not formed)
   void landing(const rxAdjTanLay &L, double Ft_) {
@@ -89,24 +91,30 @@ struct rxAdjTanWin {
     const bool xR = kind == rxTanFixDur || kind == rxTanModDur;
     if (Ft != 0.0) for (int p = 0; p < L.np; ++p) (xR ? R1 : D1)[p] += (xR ? R0 : D0) * Ft * L1[p];
   }
+  // an eta moves its start
+  bool etaLag(const rxAdjTanLay &L) const {
+    for (int a = 0; a < L.nP && !L1.empty(); ++a) if (L1[L.pa(a)] != 0.0) return true;
+    return false;
+  }
   bool moves() const {
-    for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2}) for (double z : *v) if (z != 0.0) return true;
+    for (const std::vector<double> *v : {&R1, &D1, &R2, &D2, &L1, &L2, &M1, &M2}) for (double z : *v) if (z != 0.0) return true;
     return false;
   }
   // set k's terms into mu
   void close(const rxAdjTanLay &L, int k, double *mu) const {
     const int np = L.np;
     auto l1 = [&](int p) { return L1.empty() ? 0.0 : L1[p]; };
+    auto m1 = [&](int p) { return M1.empty() ? 0.0 : M1[p]; };
     const size_t i = (size_t)k * (L.nA + 1), x = i + L.nA;
-    for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (l1(p) + D1[p]) - s0[x] * l1(p));
+    for (int p = 0; p < np; ++p) mu[p] += q[x] * R1[p] + R * (s1[x] * (m1(p) + D1[p]) - s0[x] * l1(p));
     for (int a = 0; c < L.ns && a < L.nP; ++a) {
       const size_t r = (size_t)a * np, ia = i + a;
-      const double La = l1(L.pa(a)), Ta = La + D1[L.pa(a)], Ra = R1[L.pa(a)];
+      const double La = l1(L.pa(a)), Ta = m1(L.pa(a)) + D1[L.pa(a)], Ra = R1[L.pa(a)];
       const double c0 = R * La * j0[ia] - Ra * s0[ia], c1 = Ra * s1[ia] - R * Ta * j1[ia];
       for (int p = 0; p < np; ++p) {
-        const double Lp = l1(p), Lap = L2.empty() ? 0.0 : L2[r + p];
-        mu[p] += q[ia] * R2[r + p] - s0[ia] * (R1[p] * La + R * Lap) + Lp * c0 +
-          s1[ia] * (R1[p] * Ta + R * (Lap + D2[r + p])) + (Lp + D1[p]) * c1;
+        const double Lap = L2.empty() ? 0.0 : L2[r + p], Map = M2.empty() ? 0.0 : M2[r + p];
+        mu[p] += q[ia] * R2[r + p] - s0[ia] * (R1[p] * La + R * Lap) + l1(p) * c0 +
+          s1[ia] * (R1[p] * Ta + R * (Map + D2[r + p])) + (m1(p) + D1[p]) * c1;
       }
     }
   }
