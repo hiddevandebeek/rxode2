@@ -190,6 +190,25 @@ struct lsKeepSlot {
 static std::vector<lsKeepSlot> lsKeepStore;
 static std::vector<char> lsKeepAllow;               // the subjects whose next adjoint solve may replay
 static std::vector<char> lsKeepDone;                // the subjects whose last adjoint solve replayed its record
+// A kept record of a solve with more states than the gradient's model (what = 8): the states of the gradient's model are
+// states of that solve or sums of them weighted by the gradient solve's parameters (a contracted second-order state,
+// sum_kl W_kl S_kl).  The step map is linear in those states given the others, and so is every corrector pass: the
+// contracted record is the record the gradient's model leaves on the same steps.
+struct lsKeepMapT {
+  int nIn = 0, nOut = 0;       // states of the kept solve, of the gradient's model
+  std::vector<int> cp;         // (to, from): a copied state
+  std::vector<int> tm;         // (to, from, parameter, factor): += factor * par[parameter] * from
+  void row(const double *par, const double *in, double *out) const {
+    std::fill(out, out + nOut, 0.0);
+    for (size_t k = 0; k < cp.size(); k += 2) out[cp[k]] = in[cp[k + 1]];
+    for (size_t k = 0; k < tm.size(); k += 4) out[tm[k]] += tm[k + 3] * par[tm[k + 2]] * in[tm[k + 1]];
+  }
+  bool isPar(int j) const {
+    for (size_t k = 0; k < tm.size(); k += 4) if (tm[k + 2] == j) return true;
+    return false;
+  }
+};
+static lsKeepMapT lsKeepMap;
 static int lsKeepLay[RXADJ_LAY_N] = {0};
 static bool lsKeepLayOn = false;
 static thread_local bool lsKeepStashNow = false;    // the inner solve now running keeps its record (no sweep)
@@ -238,10 +257,13 @@ static bool lsKeepKey(std::vector<double> &key, bool write, rx_solve *rx, const 
   bool eq = true;
   auto at = [&](size_t i, double v) { if (write) key[i] = v; else eq = eq && key[i] == v; };
   at(0, (double)(op->neq + op->extraCmt));
-  at(1, (double)rxEffNeq(ind, op));   // (a narrower pred-model solve under setIndNeqOverride)
+  // (a narrower pred-model solve under setIndNeqOverride; with a map the replaying solve's width is its nOut)
+  const int eff = rxEffNeq(ind, op);
+  at(1, (double)(!write && lsKeepMap.nIn > 0 && eff == lsKeepMap.nOut ? lsKeepMap.nIn : eff));
   for (int j = 0; j < npar; ++j) {
     bool cov = false;   // (a covariate's value is the last record's: not a key)
     for (int k = 0; k < op->ncov && !cov; ++k) cov = op->par_cov[k] - 1 == j;
+    cov = cov || (lsKeepMap.nIn > 0 && lsKeepMap.isPar(j));   // (a weight of the map: the kept model reads none)
     at((size_t)(2 + j), cov || ind->par_ptr == NULL ? 0.0 : ind->par_ptr[j]);
   }
   // the subject's tolerances as iniSubject makes them (its sticky tolFactor)
@@ -296,6 +318,51 @@ extern "C" double rxAdjKeptBytes(void) {
   for (const lsKeepSlot &K : lsKeepStore) b += (double)lsKeepSlotBytes(K);
   return b;
 }
+// rows of nIn values as rows of nOut, in place (a row moves down)
+template <class V>
+static void lsKeepMapRows(V &v, const double *par, std::vector<double> &tmp) {
+  const lsKeepMapT &M = lsKeepMap;
+  const size_t n = v.size() / (size_t)M.nIn;
+  for (size_t r = 0; r < n; ++r) {
+    M.row(par, v.data() + r * M.nIn, tmp.data());
+    std::copy(tmp.begin(), tmp.end(), v.data() + r * M.nOut);
+  }
+  v.resize(n * (size_t)M.nOut);
+}
+// flags or rates per state: a contracted state has the value none
+template <class V, class T>
+static void lsKeepMapFlags(V &v, T none) {
+  if (v.empty()) return;
+  const V in = v;
+  v.assign((size_t)lsKeepMap.nOut, none);
+  for (size_t k = 0; k < lsKeepMap.cp.size(); k += 2) v[(size_t)lsKeepMap.cp[k]] = in[(size_t)lsKeepMap.cp[k + 1]];
+}
+// the kept record K as the record of the gradient's model (lsKeepMap), with the weights in the parameters par
+static void lsKeepContract(lsKeepSlot &K, const double *par) {
+  const size_t nIn = (size_t)lsKeepMap.nIn, nOut = (size_t)lsKeepMap.nOut;
+  std::vector<double> tmp(nOut);
+  lsKeepMapRows(K.yArena, par, tmp); lsKeepMapRows(K.itArena, par, tmp); lsKeepMapRows(K.solve, par, tmp);
+  K.itCommitted = K.itCommitted / nIn * nOut;
+  for (lsAdjStep &st : K.steps) {
+    st.yOff = st.yOff / nIn * nOut; st.itOff = st.itOff / nIn * nOut; st.it.n = (size_t)st.nIt * nOut;
+  }
+  for (lsAdjP &P : K.ps) lsKeepMapRows(P.y, par, tmp);
+  for (lsAdjSeg &g : K.segs) {
+    lsKeepMapRows(g.y0, par, tmp);
+    lsKeepMapFlags(g.infRate, 0.0); lsKeepMapFlags(g.onS, 1.0);
+  }
+  lsKeepMapFlags(K.infRate, 0.0); lsKeepMapFlags(K.on, 1);
+}
+// what = 8: lay = nIn, nOut, the number of copied states and of terms, then the pairs cp and the quadruples tm; NULL: none
+static int lsKeepSetMap(const int *lay) {
+  lsKeepMap = lsKeepMapT();
+  if (lay == NULL) return 0;
+  const int *p = lay + 4;
+  lsKeepMap.cp.assign(p, p + 2 * lay[2]);
+  lsKeepMap.tm.assign(p + 2 * lay[2], p + 2 * lay[2] + 4 * lay[3]);
+  lsKeepMap.nIn = lay[0]; lsKeepMap.nOut = lay[1];
+  return 0;
+}
 static void lsKeepDrop(int sub) {
   if (sub < 0) for (lsKeepSlot &K : lsKeepStore) K.valid = false;
   else if (sub < (int)lsKeepStore.size()) lsKeepStore[(size_t)sub].valid = false;
@@ -306,7 +373,9 @@ static void lsKeepSetLay(const int *lay) {
 }
 // est's control of the kept forward records: what = 0 size to sub subjects, 1 the adjoint layout of the solve (lay,
 // NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub may replay its record (lay
-// non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes, 7 did its last gradient solve replay
+// non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes, 7 did its last gradient solve replay,
+// 8 the kept solves are of a model with more states: how the gradient's states are made of them (lsKeepSetMap; what = 0
+// clears it)
 static int lsKeepQuery(int what, int sub) {
   const bool inRange = sub >= 0 && sub < (int)lsKeepAllow.size();
   if (what == 5) return inRange && lsKeepStore[(size_t)sub].valid ? 1 : 0;
@@ -317,6 +386,7 @@ extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   if (what >= 5 && what <= 7) return lsKeepQuery(what, sub);
   if (what == 0) {   // (a new objective: nothing kept earlier is replayed)
     for (lsKeepSlot &K : lsKeepStore) K.valid = false;
+    lsKeepSetMap(NULL);
     const size_t n = (size_t)std::max(sub, 0);
     rxMemResize(adjointSweep, lsKeepStore, n);
     rxMemAssign(adjointSweep, lsKeepAllow, n, 0);
@@ -326,6 +396,7 @@ extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
   else if (what == 2) lsKeepStashNow = sub != 0;
   else if (what == 3) { if (sub >= 0 && sub < (int)lsKeepAllow.size()) lsKeepAllow[(size_t)sub] = lay != NULL; }
   else if (what == 4) lsKeepDrop(sub);
+  else if (what == 8) return lsKeepSetMap(lay);
   else return -1;
   return 0;
 }
@@ -1633,8 +1704,16 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
 // the kept record of subject cSub is the one this solve would make (same recording form and solve table)
 static bool lsKeepCanReplay(lsKeepSlot *K, int cSub, const lsAdjTlsT &T, rx_solve *rx,
                             const rx_solving_options *op, const rx_solving_options_ind *ind, int nBase) {
-  if (K == NULL || !K->valid || !lsKeepAllow[(size_t)cSub] || K->passes != T.passes || K->keepPre != T.keepPre ||
-      K->solve.size() != lsKeepSolveN(op, ind) || K->infRate.size() != (size_t)nBase) return false;
+  if (K == NULL || !K->valid || !lsKeepAllow[(size_t)cSub] || K->passes != T.passes || K->keepPre != T.keepPre) {
+    return false;
+  }
+  const lsKeepMapT &M = lsKeepMap;
+  if (M.nIn > 0) {   // (a wider model's record: states only, every compartment on)
+    if (M.nOut != nBase || K->keepPre || K->anyOff || op->numLin > 0 || K->infRate.size() != (size_t)M.nIn ||
+        K->solve.size() != (size_t)ind->n_all_times * (size_t)M.nIn || rxEffNeq(ind, op) != M.nOut) return false;
+  } else if (K->solve.size() != lsKeepSolveN(op, ind) || K->infRate.size() != (size_t)nBase) {
+    return false;
+  }
   return lsKeepKey(K->key, false, rx, op, ind);
 }
 // an inner solve keeps its record (a subject lsKeepSimple declines keeps none)
@@ -1662,6 +1741,7 @@ static bool lsKeepForward(rx_solve *rx, rx_solving_options *op, struct lsoda_opt
   const bool replay = !stash && rxTteN() == 0 && lsKeepCanReplay(KS, cSub, T, rx, op, ind, nBase);
   if (KS != NULL) { KS->valid = false; if (!stash) lsKeepAllow[(size_t)cSub] = 0; }   // spent, or about to be redone
   if (replay && iniSubject(solveid, 0, ind, op, rx, u_inis)) {   // what the forward starts with (pointers, sort, times)
+    if (lsKeepMap.nIn > 0) lsKeepContract(*KS, ind->par_ptr);
     lsKeepSwap(*KS, T);
     std::copy(KS->solve.begin(), KS->solve.end(), ind->solve);
     lsKeepLoadInd(*KS, op, ind, nBase);
