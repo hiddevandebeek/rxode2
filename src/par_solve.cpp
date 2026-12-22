@@ -5032,10 +5032,7 @@ static inline void lsAdjSsKindSet() {
   else if (_adjSSinfKind == 1) { _lsSsKind = 1; _lsSsBolusIi = 0.0; _lsSsCmt = _adjSSinfCmt;
     _lsSsDur = _adjSSinfDur; _lsSsDur2 = _adjSSinfDur2; _lsSsRate = _adjSSinfRate; _lsSsRate2 = _adjSSinfRate2;
     _lsSsFixed = _adjSSinfFixed; _lsSsFixW = _adjSSinfFixW; _lsSsFixW2 = _adjSSinfFixW2; _lsSsInfLag = _adjSSinfLag;
-    // a long modeled one with dosed copies of the tangents: the stops the steady state pushes do not carry the copies' bolus
-    const bool copies = std::any_of(_adjSSinfMembers.begin(), _adjSSinfMembers.end(),
-                                    [](const ssInfMember &m) { return m.netZero; });
-    _lsSsMdl = _adjSSinfOver > 0 && copies ? -1 : _adjSSinfModeled; _lsSsOver = _adjSSinfOver; _lsSsOverNow = _adjSSinfOverNow; _lsSsMdlAmt = _adjSSinfAmt; _lsSsMdlAmtRaw = _adjSSinfAmtRaw; _lsSsMembers = _adjSSinfMembers; }
+    _lsSsMdl = _adjSSinfModeled; _lsSsOver = _adjSSinfOver; _lsSsOverNow = _adjSSinfOverNow; _lsSsMdlAmt = _adjSSinfAmt; _lsSsMdlAmtRaw = _adjSSinfAmtRaw; _lsSsMembers = _adjSSinfMembers; }
   else if (_adjSSinfKind == 2) { _lsSsKind = 2; _lsSsCmt = _adjSSinfCmt; _lsSsMdl = _adjSSinfModeled; }
 }
 static inline void lsSsRegSave(lsSsReg &R) {
@@ -6097,13 +6094,19 @@ static inline void ssAddSaved(rx_solving_options_ind *ind, int id, int *neq, dou
   if (fix) esSS2LagFix(ind, id, ind->cmt, neq[0], t, ind->solveSave, ySs.data(), yp, rate0, own);
 }
 
+// dosed copies of the adjoint's tangents among the records (a copy's stop is marked with ii < 0)
+static bool ssInfHasCopies(rx_solving_options_ind *ind) {
+  for (int k = 0; k < ind->ndoses; ++k) if (getIi(ind, ind->idose[k]) < 0.0) return true;
+  return false;
+}
+
 // The adjoint hand-off of a modeled rate()/dur() ss infusion as long as ii or longer (#2371): over the period from the dose
 // nOver + 1 infusions of rate R = F*amt/dur run for `on`, then nOver of them for `off`; nNow of the earlier ones end at the
-// dose itself, with no stop pushed.  A lagged one or a grouped regimen is refused.
+// dose itself, with no stop pushed.  A lagged one is refused, and one with copies: no group is formed for it above.
 static void adjSsModeledLong(rx_solving_options_ind *ind, int c, int wI, double amtRaw, double t, double *yp, double dur,
                              double on, double off, int nOver, int nNow, bool lagged) {
   _adjSSinfKind = 1; _adjSSinfCmt = c;
-  if (lagged || !_ssInfComp.empty() || nOver < 1 || !(dur > 0.0)) { _adjSSinfModeled = -1; return; }
+  if (lagged || ssInfHasCopies(ind) || nOver < 1 || !(dur > 0.0)) { _adjSSinfModeled = -1; return; }
   double amt = getAmt(ind, ind->id, c, amtRaw, t, yp), R = amt / dur;
   _adjSSinfDur = on; _adjSSinfRate = (nOver + 1) * R;
   _adjSSinfDur2 = off; _adjSSinfRate2 = nOver * R;
