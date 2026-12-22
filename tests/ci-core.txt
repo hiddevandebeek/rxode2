@@ -84,3 +84,8 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+sens-prune-dose-layout
+sens-prune-events
+sens-prune
+sens-tangent-build
+sens-tangent
