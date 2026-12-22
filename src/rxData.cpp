@@ -2020,6 +2020,11 @@ extern "C" double *rxode2IndLinCmtIni(rx_solving_options_ind *ind) {
   return ind->linCmtIni;
 }
 
+// the dose interval of raw record `raw` (rxode2lincmt finds it by name in the pointer table)
+extern "C" double rxode2IndIi(rx_solving_options_ind *ind, int raw) {
+  return getIi(ind, raw);
+}
+
 // the f() its linCmt() doses got (found by its name in the pointer table)
 extern "C" double *rxode2IndLinCmtF(rx_solving_options_ind *ind) {
   return ind->linCmtF;
