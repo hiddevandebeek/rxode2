@@ -84,3 +84,10 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+codegen-lhs-locals
+gpu-codegen
+subj-const-battery
+subj-const-classify
+subj-const-owner
+subj-const
+subj-const-storage
