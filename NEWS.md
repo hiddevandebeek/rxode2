@@ -17,6 +17,8 @@
 - Model libraries are built by calling `make` with the makefiles `R CMD SHLIB` would use, instead of through `R CMD SHLIB`
   (Unix only; same flags and the same library, one R start-up less per model, about 0.2 s).
   `options(rxode2.compile.direct = FALSE)` goes back to `R CMD SHLIB`.
+- Faster Laplace set-up of `linCmt()` models: the symengine-to-rxode2 translation remembers its answers
+  for names, constant folds and `Subs()` texts.  The generated code is unchanged.
 
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
