@@ -10,6 +10,10 @@
 
 ## New features
 
+- A kept forward record (`rxode2AdjKeepCtl`) can come from a model with other states than the gradient's: `what = 8` says
+  which states are copied and which are sums weighted by the gradient model's parameters, and the record is contracted
+  before it is replayed.  nlmixr2est's Laplace adjoint gradient uses it to replay the solve of the inner Hessian.
+
 - The liblsoda adjoint's step record is smaller (its coefficients are one shared table, no copy per step) and written with
   fewer instructions, so a solve that keeps its record costs less.  Results are bit-identical.
 
