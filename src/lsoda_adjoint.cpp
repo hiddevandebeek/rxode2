@@ -4877,24 +4877,29 @@ static bool rk4sSpBlkRow(const lsAdjSp &sp, int r, int a, const std::vector<int>
   for (int b = 0; b < n; ++b) n0 += m0[(size_t)a * n + b] >= 0 && P.at[(size_t)r * n + b] >= 0;
   return nd == n0;
 }
-// the row pointers of the cp and fp lists (entries are listed by ascending row)
-static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
-  rxMemAssign(adjointSweep, P.cpRS, nB + 1, 0); rxMemAssign(adjointSweep, P.fpRS, nB + 1, 0);
-  for (int a : P.cpRow) P.cpRS[a + 1]++;
-  for (int a : P.fpRow) P.fpRS[a + 1]++;
-  for (size_t a = 0; a < nB; ++a) { P.cpRS[a + 1] += P.cpRS[a]; P.fpRS[a + 1] += P.fpRS[a]; }
-  // F_p of the blocks >= 1 by parameter (rows ascending within a parameter)
-  rxMemAssign(adjointSweep, P.fqS, (size_t)P.nb * P.np + 1, 0);
-  for (size_t t = 0; t < P.fpRow.size(); ++t) if (P.fpB[t] >= 1) P.fqS[(size_t)P.fpB[t] * P.np + P.fpP[t] + 1]++;
-  for (size_t i = 0; i < (size_t)P.nb * P.np; ++i) P.fqS[i + 1] += P.fqS[i];
-  rxMemAssign(adjointSweep, P.fqA, (size_t)P.fqS.back(), 0); rxMemAssign(adjointSweep, P.fqK, (size_t)P.fqS.back(), 0);
-  for (size_t t = 0; t < P.fpRow.size(); ++t) {   // fqS[bucket] advances to the bucket's end ...
-    if (P.fpB[t] < 1) continue;
-    const int at = P.fqS[(size_t)P.fpB[t] * P.np + P.fpP[t]]++;
-    P.fqA[at] = P.fpRow[t] - P.fpB[t] * P.n; P.fqK[at] = P.fpK[t];
+// F_p by block and parameter (rows ascending).  Parameters with the same column in the same value slots (a theta and the
+// eta it is added to) are one: fpSame names the first of them, the others have no entries.
+static void rk4sSpFpCols(rk4sSpPat &P) {
+  const int np = P.np;
+  std::vector<std::vector<std::pair<int, int> > > col((size_t)np);   // (row, slot)
+  for (size_t t = 0; t < P.fpRow.size(); ++t) col[P.fpP[t]].push_back({P.fpRow[t], P.fpK[t]});
+  P.fpSame = std::vector<int>((size_t)np);
+  for (int p = 0; p < np; ++p) P.fpSame[p] = (int)(std::find(col.begin(), col.begin() + p, col[p]) - col.begin());
+  P.fqS.clear(); P.fqA.clear(); P.fqK.clear();
+  P.fqS.push_back(0);
+  for (int r = 0; r < P.nb; ++r) for (int p = 0; p < np; ++p) {
+    for (const std::pair<int, int> &e : col[p]) if (P.fpSame[p] == p && e.first / P.n == r) {
+      P.fqA.push_back(e.first - r * P.n); P.fqK.push_back(e.second);
+    }
+    P.fqS.push_back((int)P.fqA.size());
   }
-  for (size_t i = (size_t)P.nb * P.np; i > 0; --i) P.fqS[i] = P.fqS[i - 1];   // ... so shift the starts back
-  P.fqS[0] = 0;
+}
+// the row pointers of the cp list and F_p's columns (entries are listed by ascending row)
+static void rk4sSpRowPtr(rk4sSpPat &P, size_t nB) {
+  rxMemAssign(adjointSweep, P.cpRS, nB + 1, 0);
+  for (int a : P.cpRow) P.cpRS[a + 1]++;
+  for (size_t a = 0; a < nB; ++a) P.cpRS[a + 1] += P.cpRS[a];
+  rk4sSpFpCols(P);
 }
 // the block pattern of a companion-only z = (x, dx/deta) model in the layout l from the companion's rows, or false when
 // the entries are not block structured.  Rows and columns of the pattern are the layout's places (l.n * l.nb).
@@ -4956,10 +4961,11 @@ void rk4sSpSkipFill(void *p, bool on) { ((rk4sSpHold *)p)->skipFill = on; }
 void rk4sSpEval(void *p, double t, const double *y) { ((rk4sSpHold *)p)->sp.eval(t, y); }
 // The cover and explicit terms of one observation's output seeds: cov[state] += sum_o seed_o dG_o/d state,
 // mu[p] += sum_o seed_o dG_o/d p at the record's state z (the record's covariates are read); 0 without a companion
-extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *seed, double *cov, double *mu) {
+// (fresh = 0: the values of the last call, made at the same record)
+extern "C" int rk4sSpCover(int rec, double t, const double *z, const double *seed, double *cov, double *mu, int fresh) {
   rk4sSpHold *h = rk4sSpCur;
   if (h == NULL) return 0;
-  rk4sSpEvalRec(h, rec, t, z);
+  if (fresh) rk4sSpEvalRec(h, rec, t, z);
   const double *H = h->sp.H2();
   for (const rk4sSpHold::Cov &c : h->cov) {
     if (seed[c.o] == 0.0) continue;   // a zero seed adds nothing (0 * a non-finite derivative would be NaN)

@@ -193,11 +193,11 @@ struct rk4sSpPat {
   int n = 0, nb = 0, np = 0, nJ = 0;
   std::vector<int> at, pos;   // the layout's base states (empty: in order) and each base state's place in it
   std::vector<int> fxA, fxJ, fxK, cpRow, cpJ, cpK, cpB, fpRow, fpP, fpK, fpB;
-  // row a's entries are cpRS[a] .. cpRS[a + 1] of the cp lists (fpRS: of the fp lists); rows ascend
-  std::vector<int> cpRS, fpRS;
-  // F_p of the blocks >= 1 by parameter: block r, parameter p has the entries fqS[r * np + p] .. fqS[r * np + p + 1]
-  // of fqA (row within the block) and fqK (value slot), rows ascending
-  std::vector<int> fqS, fqA, fqK;
+  // row a's entries are cpRS[a] .. cpRS[a + 1] of the cp lists; rows ascend
+  std::vector<int> cpRS;
+  // F_p by parameter: block r, parameter p has the entries fqS[r * np + p] .. fqS[r * np + p + 1] of fqA (row within the
+  // block) and fqK (value slot), rows ascending; none when p's column is the one of an earlier parameter, fpSame[p]
+  std::vector<int> fqS, fqA, fqK, fpSame;
   // diagonal-block entries of blocks >= 1 that sit in another slot than block 0's equal entry (dgK[i] against dgK0[i]):
   // the sweep uses block 0's slot for every block, so the values are compared when the stage Jacobians are read
   std::vector<int> dgK, dgK0;
@@ -434,12 +434,12 @@ static inline void rk4sLaneJx(const rk4sSpPat &P, int L2, int A2, const double *
 template <int LT>
 static inline void rk4sLaneFp0(const rk4sSpPat &P, int sN, int L2, int A2, int m, const double *const *Jv,
                                const double *KBA, double *mu) {
-  const int nb0 = P.fpRS[P.n], L = LT > 0 ? LT : A2;
-  const int *fpRow = P.fpRow.data(), *fpP = P.fpP.data(), *fpK = P.fpK.data();
-  for (int t = 0; t < nb0; ++t) {
-    double *__restrict d = mu + (size_t)fpP[t] * A2;
-    const double *__restrict sr = KBA + (size_t)fpRow[t] * L2;
-    const int k = fpK[t];
+  const int L = LT > 0 ? LT : A2;
+  const int *fqS = P.fqS.data(), *fqA = P.fqA.data(), *fqK = P.fqK.data();
+  for (int p = 0; p < P.np; ++p) for (int t = fqS[p]; t < fqS[p + 1]; ++t) {
+    double *__restrict d = mu + (size_t)p * A2;
+    const double *__restrict sr = KBA + (size_t)fqA[t] * L2;
+    const int k = fqK[t];
     for (int i = sN - 1; i >= 0; --i) {
       const double v = Jv[i][k];
       for (int q = 0; q < L; ++q) d[q] += v * sr[(size_t)i * m + q];
@@ -456,6 +456,7 @@ static inline void rk4sLaneFpMem(const rk4sSpPat &P, int sN, int L2, int A2, int
   int ai[8], cl[8]; double cc[8];
   for (int u = 0; u < NN; ++u) { ai[u] = mb[u].ai; cl[u] = A2 + mb[u].cls; cc[u] = mb[u].c; }
   for (int p = 0; p < np; ++p) {
+    if (P.fpSame[p] != p) continue;
     double f[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     for (int t = fqS[(size_t)r * np + p]; t < fqS[(size_t)r * np + p + 1]; ++t) {
       const int k = fqK[t];
@@ -557,13 +558,19 @@ static inline void rk4sLaneStep(const rk4sSpPat &P, int sN, const double *A, con
     double *abi = w.AB.data() + (size_t)i * m;
     for (int j = 0; j < m; ++j) abi[j] = 0.0;
     rk4sLaneJx(P, L2, A2, Jv[i], w, kbi, abi);
-    for (int j = 0; j < m; ++j) w.Y[j] += abi[j];
+  }
+  const double one[4] = {1.0, 1.0, 1.0, 1.0};
+  for (int i = 0; i < sN; i += 4) {
+    const double *p[4];
+    const int nt = std::min(4, sN - i);
+    for (int q = 0; q < nt; ++q) p[q] = w.AB.data() + (size_t)(i + q) * m;
+    rk4sAddTerms(w.Y.data(), m, nt, one, p);
   }
   rk4sLaneFp(P, sN, L2, A2, m, Jv, w, w.KB.data(), w.MU.data());
   for (int ai = 0; ai < A2; ++ai) {
     rk4sLaneOut(P, L2, A2, w, ai, w.Y.data(), lamS[w.setOf[ai]]->data());
     double *mu = muS[w.setOf[ai]]->data();
-    for (int p = 0; p < np; ++p) mu[p] += w.MU[(size_t)p * A2 + ai];
+    for (int p = 0; p < np; ++p) mu[p] += w.MU[(size_t)P.fpSame[p] * A2 + ai];
   }
 }
 
