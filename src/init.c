@@ -1146,6 +1146,12 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, 147, Rf_mkChar("rxLhsStoreSet"));
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
   SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjArm"));
+  for (int _r = 150; _r < RXODE2_SLOT_ADJKEEPCTL; ++_r) {
+    char _nm[32];
+    snprintf(_nm, sizeof(_nm), "rxode2Reserved%d", _r);
+    SET_STRING_ELT(retN, _r, Rf_mkChar(_nm));
+  }
+  SET_STRING_ELT(retN, RXODE2_SLOT_ADJKEEPCTL, Rf_mkChar("rxode2AdjKeepCtl"));
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
   // check that fails takes them all down at once and they cannot be patched
