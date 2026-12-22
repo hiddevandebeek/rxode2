@@ -1198,8 +1198,8 @@ static inline double lsAdjDoseAmtF(rx_solving_options_ind *ind, int ni, int cmt,
 
 // d(F*amt)/dt at time t through the time and covariates f() reads (fourth order: Richardson over central
 // differences).  A // modeled lag moves the landing time, where f() is read.  0 when f() does not move
-// around t and no covariate does (locf / nocb / midpoint, or flat); otherwise the stencil stays inside the interval of t
-// (record times and their midpoints are
+// around t and no covariate does (locf / nocb / midpoint, or flat); otherwise the stencil stays inside the interval of
+// t (record times and their midpoints are
 // the breakpoints of every interpolation), one-sided to the right at a breakpoint, as the interpolation reads it.
 double lsAdjDoseAmtFt(rx_solve *rx, rx_solving_options_ind *ind, int ni, int cmt, double amt,
                                     double t, double *y) {
@@ -1785,7 +1785,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
   // A modeled ss infusion as long as ii or longer (#2371) at tOn into cmt: the earlier periods' infusions still running
   // at the dose run into the window too, at the rate read there, and end by the stops the steady-state solve pushed
   // (the oldest at tOn + dur - over*ii), each moving with the duration; a later reset cuts them.
-  auto lsSsLongWindows = [&](double tOn, int cmt, bool isDur, double amtRaw) {
+  auto lsSsLongWindows = [&](double tOn, int cmt, bool isDur, double amtRaw, int win) {
     for (const lsSsSnap &S : _lsSsAll) {
       const lsSsReg &G = S.reg;
       if (fabs(S.t - tOn) > 1e-8 || G.mdl <= 0 || G.over <= 0 || G.cmt != cmt || G.rate == 0.0) continue;
@@ -1801,12 +1801,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         for (size_t sg = 0; sg < LSg.size(); ++sg) {
           const double t0s = LSg[sg].t0;
           if (!offDone && fabs(t0s - tOff) < 1e-8) {
-            lsAdjAddW(LSg[sg].offFac, nBase, cmt, -dur * durMult);
-            if (!isDur) lsAdjAddW(LSg[sg].offDfFac, nBase, cmt, amtRaw);
+            lsAdjAddB(LSg[sg].offWR, win, -dur * durMult);
+            if (!isDur) lsAdjAddB(LSg[sg].offWF, win, amtRaw);
             offDone = true;
           } else if (t0s >= tOn - 1e-8 && t0s < tOff - 1e-8) {
-            lsAdjAddW(LSg[sg].infDurMult, nBase, cmt, durMult);
-            if (isDur) lsAdjAddW(LSg[sg].infDfMult, nBase, cmt, amtRaw / dur);
+            lsAdjAddB(LSg[sg].winR, win, durMult);
+            if (isDur) lsAdjAddB(LSg[sg].winF, win, amtRaw / dur);
           }
         }
       }
@@ -1903,7 +1903,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           }
         }
       }
-      lsSsLongWindows(tOn, _cmt, isDur, amtRaw);
+      lsSsLongWindows(tOn, _cmt, isDur, amtRaw, win);
     }
   }
 
@@ -3143,7 +3143,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         std::vector<int> mz, mzOff;   // the masked positions (mask == 0), by level
         int vN = 0; std::vector<int> vA; };   // the model-state vectors of sets 0 .. vN - 1 are combinations of the vectors vA (rxode2AdjXComb)
       lsAdjTlsT &Tx = lsAdjTls;
-      // (the jump of the tangents at a lagged dose adds to the model states' vectors of every set: none is a combination)
+      // (the jump of the tangents at a lagged dose adds to the model states' vectors of every set: no combinations)
       const bool xcOk = Tx.xcN > 0 && !(tanL.on() && op->adjDlagOff >= 0);
       const int xcN = (xcOk && Tx.xcN <= nSet && Tx.xcSrc < nSet && Tx.xcBlk < nBk) ? Tx.xcN : 0;
       const int xcB = xcN > 0 ? Tx.xcBlk : 0, xcSrc = Tx.xcSrc;
@@ -3640,12 +3640,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         }
       };
       // The jump of the tangents at a bolus, replace or multiply (adjTanJump.h): x+ = G(x-), row c of G_x is g (1, 0 or
-      // the factor) times the unit row, G_p = b F_p e_c with b the amount (times x-_c for a multiply).  dlag, dF: its lag
-      // and F rows (NULL: none); ym, yp the states before and after it, df = G_z f(ym) - f(yp).  The part of lambda_x
+      // the factor) times the unit row, G_p = b F_p e_c with b the amount (times x-_c for a multiply).  dlag, dF: its
+      // lag and F rows (NULL: none); ym, yp the states before and after it, df = G_z f(ym) - f(yp).  The part of lambda_x
       // goes to tanG: add it (tanAdd) once the costate has been through G_x
       std::vector<double> tanKeep, tanM, tanG;
-      auto tanJump = [&](const XPlan &P, const double *V, const lsAdjEv &E, const double *dlag, const double *dF, double t,
-                         const std::vector<double> &ym, const std::vector<double> &yp, const std::vector<double> &df) {
+      auto tanJump = [&](const XPlan &P, const double *V, const lsAdjEv &E, const double *dlag, const double *dF,
+                         double t, const std::vector<double> &ym, const std::vector<double> &yp, const std::vector<double> &df) {
         const int ns = tanL.ns, nA = tanL.nA, c = E.cmt;
         tanG.clear();
         if (c >= ns) return;

@@ -1973,10 +1973,11 @@
 
 # The expanded model is one long straight-line C function (megabytes for a model with several random
 # effects); gcc -O3 needs many minutes and GBs on it, -O1 a fraction, and it runs as fast.
-.rxAdjointCompile <- function(text) {
+.rxAdjointCompile <- function(text, tanJump = TRUE) {
   .op <- options(rxode2.compile.O = getOption("rxode2.compile.O", "1"))
   on.exit(options(.op), add = TRUE)
-  rxode2::rxode2(text)
+  # only liblsodaadj reverses the event jumps of tangent states (.rxEventSensTangents())
+  if (tanJump) rxode2::rxode2(text) else rxode2::rxode2(text, eventSens = "fd")
 }
 
 #' Build (and cache) the compiled adjoint-expansion model for rk4s
@@ -2210,11 +2211,12 @@ rxSolveAdjointRk4 <- function(object, events, params = NULL, calcSens, method = 
 rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method = "liblsodaadj", check = NULL, ...) {
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .stiff <- .rxAdjointMethodStiff(method)
-  .key <- .rxAdjointModelKey(object, paste0("adjSeed", if (.stiff) "S" else ""), calcSens)
+  .jump <- identical(method, "liblsodaadj")
+  .key <- .rxAdjointModelKey(object, paste0("adjSeed", if (.stiff) "S" else "", if (.jump) "J" else ""), calcSens)
   .hit <- get0(.key, envir = .rxAdjointModelCache, inherits = FALSE)
   if (is.null(.hit)) {
     .ex <- .rxAdjointExpand(object, calcSens, stiff = .stiff, slots = FALSE)
-    .hit <- list(model = .rxAdjointCompile(.ex$text), np = .ex$np)
+    .hit <- list(model = .rxAdjointCompile(.ex$text, .jump), np = .ex$np)
     assign(.key, .hit, envir = .rxAdjointModelCache)
   }
   .r <- .rxAdjointSeeded(
