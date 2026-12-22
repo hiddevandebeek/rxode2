@@ -3422,7 +3422,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
         };
         rk4sSsPath path;
         if (!path.run(S.start.data(), D.data(), nBase, rate, un, next)) return false;
-        for (int c = 0; c < nBase; ++c) if (!un[c] && !path.ends(c, S.y0[c])) return false;
+        if (!path.endsAll(S.y0, un)) return false;
         std::vector<char> no(nBx);
         for (int c = 0; c < nBx; ++c) no[c] = un[c] && !path.ends(c, S.y0[c]);
         ssNoSs(P, V, no);

@@ -9449,6 +9449,10 @@ struct rk4sSsPath {
   }
   // whether state i ends where the solve did
   bool ends(int i, double Yi) const { return fabs(end[i] - Yi) <= 1e-4 * std::max(top[i], fabs(Yi)); }
+  bool endsAll(const std::vector<double> &Y, const std::vector<char> &unread) const {
+    for (size_t i = 0; i < unread.size(); ++i) if (!unread[i] && !ends((int)i, Y[i])) return false;
+    return true;
+  }
 };
 // A path runs after the solve: no infusion on, and a failed step is not the subject's
 struct rk4sSsPathScope {
@@ -9508,7 +9512,7 @@ struct rk4sSsIc {
   bool haveCont = false; std::vector<double> FXc, contFP; std::vector<int> contPiv;   // continuous ss=1
   std::vector<char> contUnread; bool contBad = false;              // (its accumulators; J is singular)
   // the solve the window start's record came from, and its S when the short way does not hold (0: not formed, 1, -1:
-  // declined) continuous ss=1
+  // declined)
   rx_solving_options_ind *cxInd = NULL; rx_solving_options *cxOp = NULL; int cxSub = 0; rk4s_ss1Ev *winE = NULL;
     int winSt = 0; rxAdjVec winS;
   std::vector<double> Ybar, kbar, abar;                            // period-transpose scratch
@@ -9722,9 +9726,8 @@ struct rk4sSsIc {
     if (fCmt == wsFCmt) for (size_t q = 0; q < extraF.size(); ++q)
       for (int p = 0; p < np; ++p) muAcc[p] += extraF[q].second*dFv[extraF[q].first*np+p]*nu[extraF[q].first];
   }
-  // the geometric series sum_j (M^T)^j nu over the period: its parameter sums into muAcc. false: a costate stays (I
-  // - M is
-  // singular) or decays too slowly, exactS() has the answer
+  // the geometric series sum_j (M^T)^j nu over the period: its parameter sums into muAcc. false: a costate stays
+  // (I - M is singular) or decays too slowly, exactS() has the answer
   template <class Tape>
   bool series(const rk4s_rec *R, Tape &FXs, Tape &FPs, size_t N, std::vector<double> &nu, std::vector<double> &muAcc,
               StiffPeriod *SP, const SsForce *FC, int fCmt, double fAmt) {
@@ -9739,8 +9742,9 @@ struct rk4sSsIc {
     return st > 0;
   }
   // the costate nu at the state the search started from: the model's initial conditions
-  void toStart(const double *nu, double *muAcc) const { rk4sAddIni(dx0.empty() ? NULL : dx0.data(), nu, muAcc, nBase,
-    np); }
+  void toStart(const double *nu, double *muAcc) const {
+    rk4sAddIni(dx0.empty() ? NULL : dx0.data(), nu, muAcc, nBase, np);
+  }
   // row k of a steady state's S = dY_ss/dp from its sums mu and the costate nu at the start of the search: for the
   // states `current` it goes on to the state before the dose, in the nBase x nBase block after S
   template <class V>
@@ -9908,8 +9912,7 @@ struct rk4sSsIc {
       y = end;
       return ok;
     };
-    if (!path.run(E.start.data(), D.data(), nBase, rate, unread, next)) return false;
-    for (int i = 0; i < nBase; ++i) if (!unread[i] && !path.ends(i, Y[i])) return false;
+    if (!path.run(E.start.data(), D.data(), nBase, rate, unread, next) || !path.endsAll(Y, unread)) return false;
     std::vector<std::vector<double> > nu(nBase, std::vector<double>(nBase, 0.0));
     std::vector<std::vector<double> > mu(nBase, std::vector<double>(np, 0.0));
     for (int k = 0; k < nBase; ++k) nu[k][k] = 1.0;
