@@ -84,3 +84,13 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-dose-onestep
+adjoint-one-step-blocks
+adjoint-one-step-companion
+adjoint-one-step-cover-sets
+adjoint-one-step-fixed-rate-f
+adjoint-one-step-infusion-eta
+adjoint-one-step-methods
+adjoint-one-step-seed-edges
+adjoint-one-step-seeds
+adjoint-one-step-terminal
