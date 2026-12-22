@@ -100,6 +100,12 @@ struct rxAdjTanUse {
       "every state needs one, in a model built with eventSens = \"jump\"";
   }
 };
+// The solve holds the jumps of the tangents of the other compartments back until its next step (esPendingJump: an
+// output at a lagged dose reads them before it).  y, a state between the records, gets them here
+static inline void rxAdjAddPending(const rx_solving_options_ind *ind, std::vector<double> &y) {
+  if (!ind->esHasPending || ind->esPendingJump == NULL) return;
+  for (size_t j = 0; j < y.size(); ++j) y[j] += ind->esPendingJump[j];
+}
 
 // the event sensitivities off on this thread for one solve
 struct rxAdjTanQuiet {
