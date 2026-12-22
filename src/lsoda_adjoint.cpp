@@ -1936,9 +1936,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
                "a steady-state dose needs the expansion's Jacobian lhs (jac = TRUE)");
     return;
   }
-  if (_lsSsMdl < 0 || (_lsSsKind == 2 && _lsSsMdl != 0)) {   // continuous modeled infusions, lagged long ones, long ones with copies: no term yet
-    rk4sRefuse(op, ind, nBase, np, sensOff, "a modeled rate()/dur() infusion at a continuous steady state, or as long as ii or "
-               "longer with a lag or with dosed copies of the tangents, is not supported");
+  // continuous modeled infusions, lagged long ones or long ones with copies of the tangents: no term yet
+  if (_lsSsMdl < 0 || (_lsSsKind == 2 && _lsSsMdl != 0)) {
+    rk4sRefuse(op, ind, nBase, np, sensOff, "a modeled rate()/dur() infusion at a continuous steady state, or as long as ii "
+               "or longer with a lag or with dosed copies of the tangents, is not supported");
     return;
   }
   std::vector<double> lhsV;
