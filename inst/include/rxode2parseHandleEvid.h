@@ -403,7 +403,12 @@ static inline int syncIdx(rx_solving_options_ind *ind) {
 static inline double getAmtNoFlag(rx_solving_options_ind *ind, int id, int cmt,
                                   double dose, double t, double *y) {
   if (ind->fns->f == NULL) return dose;
-  return ind->fns->f(id, cmt, dose, t, y);
+  double ret = ind->fns->f(id, cmt, dose, t, y);
+  // the f() a linCmt() compartment's dose got, for its sensitivities (linCmtB which1 = -16)
+  rx_solving_options *op = (ind->op ? ind->op : &op_global);
+  int c = cmt - op->linOffset;
+  if (op->linCmtOriginMask != 0 && c >= 0 && c < RX_LINCMT_ORIGIN_MAX && dose != 0.0) ind->linCmtF[c] = ret / dose;
+  return ret;
 }
 
 static inline double getAmt(rx_solving_options_ind *ind, int id, int cmt,

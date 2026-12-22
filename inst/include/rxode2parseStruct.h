@@ -672,6 +672,9 @@ struct rx_solving_options_ind_s {
   // handleSS(): 1 while f() of a lagged ss infusion is read at its lagged start
   // (ind->ssFOff), also for a lag of 0
   int     ssFLag;
+  // the f() the last dose into each linCmt() compartment got (getAmtNoFlag(), while
+  // op->linCmtOriginMask is set); rxode2lincmt's dose sensitivities (linCmtB which1 = -16)
+  double  linCmtF[RX_LINCMT_ORIGIN_MAX];
 };
 
 // rxControl(linCmtScale=) gives RX_LINCMT_SCALE_N entries (the `len = 7` it
