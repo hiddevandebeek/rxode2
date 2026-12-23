@@ -1,5 +1,4 @@
 rxTest({
-  skip_if_not(.linCmtOneKernel(), "needs the one-kernel rxode2lincmt")
   # The one linCmt kernel solves every record the same way (one forward pass, no per-gap
   # exponential memo): the results must be repeatable bit for bit, agree with reverse mode, and
   # the row counters must show one solve per record whatever the sampling grid.
@@ -8,8 +7,7 @@ rxTest({
     obs <- data.frame(id = 1, time = obsT, amt = 0, evid = 0, cmt = 1, rate = 0, ii = 0, ss = 0)
     rbind(dose, obs)
   }
-  # force forward mode: this tree's auto rule would pick reverse for
-  # many-direction models, and the memo lives on the forward tail path
+  # force forward mode: the auto rule would pick reverse for many-direction models
   .solve <- function(mod, pars, ev) {
     as.data.frame(rxode2::rxSolve(
       mod,
