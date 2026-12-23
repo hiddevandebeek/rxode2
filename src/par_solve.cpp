@@ -6584,7 +6584,7 @@ void handleSS(int *neq,
         giveFirst = ssUndoFirstDose(ind, neq[0], yp, isRateDose, doSSinf);
       }
       rxDrawKeySet(ind, ind->ix[*i], RX_DRAW_INIS);
-      u_inis(neq[1], yp); // Update initial conditions @ current time
+      rxInisStart(ind, rx, u_inis, yp);
       rxDrawKeyClear(ind);
     }
     // the state was reset, so the integrator restarts
