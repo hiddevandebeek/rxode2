@@ -593,7 +593,11 @@ static const rxSolveErrReason rxSolveErrExtReasons[] = {
    "use eventSens = \"fd\""},
   {rxExtErrMtimeSame, "the sensitivity jump at a moving mtime() is not supported when another switch of the right-hand side falls at the same time and does not move with it (a kink); move one of the two switch times"},
   {rxExtErrAdjRecord, "this adjoint method cannot reverse a record of the subject (a compartment-off record, a later phantom (evid = 7) record, or one together with a modeled lag time, an infusion with modeled rate/duration/bioavailability or a steady-state dose); use another adjoint method or forward sensitivities"},
-  {rxExtErrAdjSsLag, "the one-step adjoint methods do not reverse this steady-state dose into a compartment with a lag time (an ss = 2 infusion; an infusion with a modeled rate, duration or bioavailability, or as long as ii; or a period that does not close on the record's state); use method = 'liblsodaadj' or forward sensitivities"},
+  {rxExtErrAdjSsLag,
+   "the one-step adjoint methods do not reverse this steady-state dose into a compartment with a lag time (an ss = 2 "
+   "infusion; an infusion with a modeled rate, duration or bioavailability; "
+   "or a period that does not close on the record's state); use method = 'liblsodaadj' "
+   "(which does not reverse a modeled bioavailability either) or forward sensitivities"},
 };
 
 // Push each distinct text of the bits of `bits` in `tab`; the bits with no
@@ -6058,6 +6062,8 @@ static void adjSsModeledFull(rx_solving_options_ind *ind, int infBixds, double t
   adjSsModeledLong(ind, c, wI, getDose(ind, ind->idose[infBixds]), t, yp, dur, 0.0, ii, 1, 1, lagged);
 }
 
+// the lag of a lagged steady-state record for the adjoint hand-off, -1 without one
+static inline double rxSsLagOrNone(bool isSsLag, double lag) { return isSsLag ? lag : -1.0; }
 void handleSS(int *neq,
               int *BadDose,
               double *InfusionRate,
@@ -6715,6 +6721,7 @@ void handleSS(int *neq,
             _adjSSinfFixed = (_wI == EVIDF_INF_DUR) ? 2 : 1;
             _adjSSinfFixW = (_wI == EVIDF_INF_DUR) ? (numDoseInf + 1) * _rawR : ((_f != 0.0) ? _rawR * dur / _f : 0.0);
             _adjSSinfFixW2 = (_wI == EVIDF_INF_DUR) ? numDoseInf * _rawR : 0.0;
+            _adjSSinfLag = rxSsLagOrNone(isSsLag, curLagExtra); _adjSSOverIi = overIi;
           } else if (_wI == EVIDF_MODEL_RATE_ON || _wI == EVIDF_MODEL_DUR_ON) {
             // modeled rate()/dur() lasting longer than ii: numDoseInf + 1 infusions of rate R = F*amt/dur run for offTime, then
             // numDoseInf of them; each one's dR/dp forcing and its moving stop (the ON->OFF boundary) as for one shorter than ii
@@ -7631,6 +7638,7 @@ extern "C" void *lsAdjUserPtr(void);
 extern "C" void lsAdjSetActive(int a);
 extern "C" void lsAdjPreEvent(double t, const double *y, int n, int rec);
 extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx);
+extern "C" void lsAdjPushedDose(int k);
 extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx);
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m);
 extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y);
@@ -8182,6 +8190,7 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
             ind->idx = -1-trueIdx;
             handle_evid(ind->extraDoseEvid[trueIdx], neq[0],
                         ind->BadDose, ind->InfusionRate, ind->dose, yp, xout, neq[1], ind);
+            lsAdjPushedDose(trueIdx);
             ctx->state = 1;
             ind->idx = idx;
             ind->ixds = ixds;

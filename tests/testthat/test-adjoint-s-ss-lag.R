@@ -158,6 +158,59 @@ rxTest({
     )
   })
 
+  test_that("a lagged steady-state infusion lasting longer than ii (ss = 1)", {
+    # n earlier infusions run through the whole period; one starts at lag and one stops at lag + dur (modulo ii)
+    .txt <- paste0("d/dt(cen) <- -k*cen - vm*cen/(5 + cen)\nalag(cen) <- exp(tl)")
+    for (.lg in c(0.5, 2.7, 5.2)) {
+      .p2 <- c(k = 0.25, vm = 0.4, tl = log(.lg))
+      # 1.5, 2 (a constant rate) and 2.6 intervals long; by rate and by duration; first in the record and after a dose
+      for (.d in c(6, 8, 10.4)) {
+        .e <- et(amt = 10 * .d, rate = 10, ii = 4, ss = 1, cmt = "cen") |> et(.ot + 0.03)
+        .expectFo(.txt, .e, .p2, c("liblsodaadj", .meths))
+      }
+      .e <- et(amt = 60, dur = 6, ii = 4, ss = 1, cmt = "cen") |> et(.ot + 0.03)
+      .expectFo(.txt, .e, .p2, c("liblsodaadj", .meths))
+      .e <- et(amt = 20, cmt = "cen") |> et(amt = 60, time = 3.3, rate = 10, ii = 4, ss = 1, cmt = "cen") |> et(.ot2 + 0.03)
+      .expectFo(.txt, .e, .p2, c("liblsodaadj", .meths))
+    }
+  })
+  test_that("a reset after a start or stop the steady-state solve pushed keeps its lag terms (liblsodaadj)", {
+    # the reset marks every pushed infusion that started before it as ignored, also the ones already given
+    .txt <- paste0("d/dt(depot) <- -k*depot\nd/dt(cen) <- k*depot - k*cen - vm*cen/(5 + cen)\nalag(cen) <- exp(tl)")
+    .run <- function(.lg, .d, .reset, .cmt = "cen") {
+      .e <- et(amt = 10 * .d, rate = 10, time = 1, ii = 4, ss = 1, cmt = .cmt) |>
+        et(time = .reset, evid = 3) |>
+        et(amt = 20, time = .reset + 0.2, cmt = "depot") |>
+        et(.ot2 + 0.33)
+      .expectFo(.txt, .e, c(k = 0.25, vm = 0.4, tl = log(.lg)), c("liblsodaadj", "dop853s"))
+    }
+    .run(0.5, 10.4, 7) # during
+    .run(0.5, 10.4, 20) # after
+    .run(2.7, 2, 2) # before the pushed start of a short infusion
+    .run(2.7, 2, 7) # after it
+    # pushed boluses (lag longer than ii)
+    .e <- et(amt = 100, time = 1, ii = 4, ss = 1, cmt = "cen") |>
+      et(time = 7, evid = 3) |>
+      et(amt = 20, time = 7.2, cmt = "depot") |>
+      et(.ot2 + 0.33)
+    # (the one-step methods are 1.6e-4 off in tl for this bolus, with or without the reset, as on main: left out)
+    .expectFo(.txt, .e, c(k = 0.25, vm = 0.4, tl = log(5.3)), "liblsodaadj")
+  })
+
+  test_that("a lagged ss = 2 infusion longer than ii is exact on liblsodaadj", {
+    .e <- et(amt = 20, cmt = "cen") |>
+      et(amt = 104, time = 3.3, rate = 10, ii = 4, ss = 2, cmt = "cen") |>
+      et(.ot2 + 0.03)
+    for (.lg in c(0.5, 5.2)) {
+      .expectFo(
+        "d/dt(cen) <- -k*cen - vm*cen/(5 + cen)\nalag(cen) <- exp(tl)",
+        .e,
+        c(k = 0.25, vm = 0.4, tl = log(.lg)),
+        "liblsodaadj"
+      )
+    }
+  })
+
   test_that("the lagged steady-state infusions not reversed stop with a named reason", {
     .refused <- function(txt, ev, p) {
       .out <- utils::capture.output(
