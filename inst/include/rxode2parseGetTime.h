@@ -917,6 +917,40 @@ static inline int isFixedRateStopReread(int infBidx, rx_solve *rxp,
   return wh0 == EVID0_REGULAR;
 }
 
+// The dose number that starts the data-rate or data-duration infusion whose stop is
+// being handled (-1: the current record is no such stop, or it has no start)
+static inline int _esFixedStart(rx_solving_options_ind *ind, int *whI) {
+  if (ind->ix == NULL || ind->idx < 0 || ind->idx >= ind->n_all_times) return -1;
+  int raw = ind->ix[ind->idx];
+  if (raw < 0 || raw >= ind->n_all_times) return -1;
+  int wh, cmt, wh100, wh0;
+  getWh(getEvid(ind, raw), &wh, &cmt, &wh100, whI, &wh0);
+  if ((*whI != EVIDF_INF_RATE && *whI != EVIDF_INF_DUR) || wh0 == EVID0_RATEADJ) return -1;
+  rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
+  rx_solving_options *op = (ind->op ? ind->op : &op_global);
+  int oWh0 = ind->wh0;
+  ind->wh0 = wh0;
+  int infBidx = getInfusionStartDose(raw, rx, op, ind);
+  ind->wh0 = oWh0;
+  return infBidx;
+}
+
+// Sorted position of the record whose covariates alag() was read with to time the
+// current record, when that is another one (else -1): the start of an infusion whose
+// stop takes its start's lag (f() moves a fixed-rate stop, or doseAtRecord), and the
+// steady-state dose that pushed a record
+static inline int _esLagPos(rx_solving_options_ind *ind) {
+  if (ind->idx < 0) {
+    int rec = _esSSLagRec(ind);
+    return rec < 0 ? -1 : getSortedPosition(ind, rec);
+  }
+  int whI, st = _esFixedStart(ind, &whI);
+  if (st < 0) return -1;
+  rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
+  if (!rx->doseAtRecord && !(whI == EVIDF_INF_RATE && isFixedRateStopReread(st, rx, ind))) return -1;
+  return getSortedPosition(ind, ind->idose[st]);
+}
+
 // F*duration of the fixed-rate infusion that starts at dose number infBidx
 // and stops at dose number infEidx (stop record idx): f() read at the start's
 // record, with the dose history as it stands (reset while sorting, the start
