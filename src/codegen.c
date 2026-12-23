@@ -1317,7 +1317,6 @@ static void cgMexpOffRows(int nCol) {
       sAppend(&sbOut, ") _matf[__DDT%d__] = 0.0;\n", i);
     }
   }
-  }
 }
 
 // The #define of a model function's unique name.  Calls of the model's linCmtB go through
