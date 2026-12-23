@@ -11676,7 +11676,7 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   const bool useTan = op->adjoint != 0 && rk4sSeedActive() && rk4sAdj().pairNDir <= 0 && !op->hasDelay;
   const rxAdjTanUse tanUse(rx, op, ind);
   const rxAdjTanQuiet tanQuiet(useTan && tanUse.plain);
-  const rxAdjTanLay tanL(op->adjNbase, useTan ? op->adjNp : 0, (op->adjoint & 4) != 0);
+  const rxAdjTanLay tanL(op->adjNbase, useTan ? op->adjNp : 0, (op->adjoint & 16) != 0);
   const char *tanWhy = useTan ? tanUse.noJump(op, ind, tanL) : NULL;
 
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
