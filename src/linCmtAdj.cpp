@@ -49,7 +49,11 @@ int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
     getWh(getEvid(ind, raw), &x1, &cmt0, &x2, &x3, &x4);
     const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
     ind->idx = at;
+    // the f() that gives an infusion its length or rate is read with the record's own covariates
+    const int rec = ind->recCovPos;
+    if (x3 == EVIDF_INF_RATE || x3 == EVIDF_MODEL_RATE_ON || x3 == EVIDF_MODEL_DUR_ON) ind->recCovPos = at + 1;
     *f = getAmtNoFlag(ind, ind->id, cmt0, 1.0, t, getSolve(at));
+    ind->recCovPos = rec;
     ind->idx = idx;
   }
   for (size_t k = adjFn == NULL ? 0 : recs.size(); k-- > 0;) {
