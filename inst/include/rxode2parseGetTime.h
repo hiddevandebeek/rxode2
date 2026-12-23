@@ -947,8 +947,10 @@ static inline int _esLagPos(rx_solving_options_ind *ind) {
   int whI, st = _esFixedStart(ind, &whI);
   if (st < 0) return -1;
   rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
-  if (!rx->doseAtRecord && !(whI == EVIDF_INF_RATE && isFixedRateStopReread(st, rx, ind))) return -1;
-  return getSortedPosition(ind, ind->idose[st]);
+  int raw = ind->idose[st];
+  // (refreshFixedRateStopAtDose() re-times the stop of a data record only, not of a pushed dose)
+  int reread = whI == EVIDF_INF_RATE && raw < ind->n_all_times_orig && isFixedRateStopReread(st, rx, ind);
+  return rx->doseAtRecord || reread ? getSortedPosition(ind, raw) : -1;
 }
 
 // F*duration of the fixed-rate infusion that starts at dose number infBidx
