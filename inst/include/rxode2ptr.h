@@ -2,6 +2,7 @@
 #define __RXODE2PTR_H__
 
 #include "rxode2.h"
+#include "rxode2LinCmtAdj.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -378,7 +379,7 @@ extern "C" {
   // slot 121 belongs to rxode2lincmt (host.c, LC_RXODE2_PTR_IND_LIN_CMT_INI): never reuse it
   typedef double *(*rxode2IndLinCmtIni_t)(rx_solving_options_ind *ind);
   extern rxode2IndLinCmtIni_t rxode2IndLinCmtIni;
-  // slot 149: rxode2lincmt finds it by name
+  // slot 151: rxode2lincmt finds it by name
   typedef double (*rxode2IndIi_t)(rx_solving_options_ind *ind, int raw);
   extern rxode2IndIi_t rxode2IndIi;
   // Seeded scalar discrete adjoint (src/rk4s.cpp, slots 134 (set) and 122-123): after each subject's forward
@@ -467,6 +468,12 @@ extern "C" {
   // solve stored all of them.  Slot 148
   typedef const double *(*rxLhsStoreGet_t)(rx_solve *rx, int solveid, int *nlhs);
   extern rxLhsStoreGet_t rxLhsStoreGet;
+  // the hook of the linCmt() costate sweep (rxode2LinCmtAdj.h).  Slot 149
+  typedef void (*rxode2LinCmtAdjArm_t)(rxLcAdjCb_t fn, void *ctx);
+  extern rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm;
+  // what the solve did with a dosing record (rxode2LinCmtAdj.h).  Slot 150
+  typedef int (*rxode2LinCmtDoseRec_t)(rx_solving_options_ind *ind, int at, double *f);
+  extern rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec;
 
   typedef void (*mexpit_t)(double *x, double *p, int n);
   extern mexpit_t mexpit;
@@ -545,6 +552,12 @@ extern "C" {
   typedef void (*rxRemoveDydtForce_t)(t_rxDydtForce cb);
   extern rxRemoveDydtForce_t rxRemoveDydtForce;
 
+  // slots 149 and 150, the hook of the linCmt() costate sweep and its dosing records; an older rxode2 gave a shorter table
+  static inline void iniRxodePtrsLcAdj(SEXP p) {
+    if (Rf_length(p) > 149) rxode2LinCmtAdjArm = (rxode2LinCmtAdjArm_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
+    if (Rf_length(p) > 150) rxode2LinCmtDoseRec = (rxode2LinCmtDoseRec_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 150));
+  }
+
   // the adjoint slots, 126 and up (called by iniRxodePtrs0() when the table has them)
   static inline void iniRxodePtrsAdj(SEXP p) {
     rxode2AdjVjpSetModel = (rxode2AdjVjpSetModel_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 126));
@@ -571,6 +584,7 @@ extern "C" {
       rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
       rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
     }
+    iniRxodePtrsLcAdj(p);
   }
 
   static inline SEXP iniRxodePtrs0(SEXP p) {
@@ -697,7 +711,7 @@ extern "C" {
       rxode2OpNumLinCarry = (rxode2OpNumLinCarry_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 119));
       rxode2IndLinCmtCarryRow = (rxode2IndLinCmtCarryRow_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 120));
       if (Rf_length(p) > 121) rxode2IndLinCmtIni = (rxode2IndLinCmtIni_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 121));
-      if (Rf_length(p) > 149) rxode2IndIi = (rxode2IndIi_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
+      if (Rf_length(p) > 151) rxode2IndIi = (rxode2IndIi_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 151));
       if (Rf_length(p) > 123) {
         rxode2AdjLayout = (rxode2AdjLayout_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 122));
         rxode2AdjLayoutSwap = (rxode2AdjLayoutSwap_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 123));
@@ -859,6 +873,8 @@ extern "C" {
   rxPeerSolvable_t rxPeerSolvable = NULL;               \
   rxLhsStoreSet_t rxLhsStoreSet = NULL;                 \
   rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
+  rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm = NULL;       \
+  rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec = NULL;     \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
   }                                                     \
