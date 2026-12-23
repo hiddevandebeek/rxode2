@@ -471,6 +471,7 @@ extern "C" {
   // the hook of the linCmt() costate sweep (rxode2LinCmtAdj.h).  Slot 149
   typedef void (*rxode2LinCmtAdjArm_t)(rxLcAdjCb_t fn, void *ctx);
   extern rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm;
+  extern rxode2LinCmtAdjArm_t rxode2LinCmtAdjArmThread;
   // what the solve did with a dosing record (rxode2LinCmtAdj.h).  Slot 150
   typedef int (*rxode2LinCmtDoseRec_t)(rx_solving_options_ind *ind, int at, double *f);
   extern rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec;
@@ -556,6 +557,7 @@ extern "C" {
   static inline void iniRxodePtrsLcAdj(SEXP p) {
     if (Rf_length(p) > 149) rxode2LinCmtAdjArm = (rxode2LinCmtAdjArm_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
     if (Rf_length(p) > 150) rxode2LinCmtDoseRec = (rxode2LinCmtDoseRec_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 150));
+    if (Rf_length(p) > 153) rxode2LinCmtAdjArmThread = (rxode2LinCmtAdjArm_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 153));
   }
 
   // the adjoint slots, 126 and up (called by iniRxodePtrs0() when the table has them)
@@ -874,6 +876,7 @@ extern "C" {
   rxLhsStoreSet_t rxLhsStoreSet = NULL;                 \
   rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
   rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm = NULL;       \
+  rxode2LinCmtAdjArm_t rxode2LinCmtAdjArmThread = NULL; \
   rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec = NULL;     \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
