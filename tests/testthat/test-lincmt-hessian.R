@@ -78,6 +78,22 @@ rxTest({
     .hessCheck(txt, theta, etas, ev, c(0.1, -0.2, 0.15))
   })
 
+  test_that("second-order linCmt() sensitivities: steady-state infusion longer than ii", {
+    pk <- c("cl <- exp(tcl + eta.cl)", "v <- exp(tv + eta.v)")
+    txt <- .hessModel(pk, "cp <- linCmt(cl, v)", c("eta.cl", "eta.v"))
+    # 30 time units of infusion every 12: two or three infusions overlap
+    ev <- et(et(amt = 300, rate = 10, cmt = "central", ii = 12, ss = 1), obs)
+    theta <- c(tcl = 1, tv = 3)
+    eta <- c(eta.cl = 0.1, eta.v = -0.1)
+    ode <- rxode2("d/dt(central) <- -exp(tcl + eta.cl) / exp(tv + eta.v) * central\ncp <- central / exp(tv + eta.v)")
+    expect_equal(
+      rxSolve(rxode2(txt), c(theta, eta), ev, returnType = "data.frame")$cp,
+      rxSolve(ode, c(theta, eta), ev, returnType = "data.frame", atol = 1e-12, rtol = 1e-12)$cp,
+      tolerance = 1e-6
+    )
+    .hessCheck(txt, theta, c("eta.cl", "eta.v"), ev, unname(eta))
+  })
+
   test_that("the chained rxFromSE() derivative keeps linCmt() curvature", {
     # the path nlmixr2est's exact inner Hessian takes: before, the cross term
     # silently lost its curvature and the diagonal was refused
