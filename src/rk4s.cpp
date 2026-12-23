@@ -10874,7 +10874,11 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   std::vector<size_t> ss1Steps; std::vector<rk4s_ss1Ev> ss1Evs;
   auto addSs1 = [&](rk4s_ss1Ev &e, int record) {   // (a record of the solve order)
     e.start = _adjSSstart; e.current = _adjSScurrent;
-    e.prior = !doseRec.empty();
+    // its mark among the event jumps (type 8, recorded before it)
+    size_t m = doseRec.size();
+    while (m > 0 && !(doseRec[m - 1].type == 8 && doseRec[m - 1].step == e.step)) --m;
+    if (m > 0) doseRec[m - 1].ss2 = (int)ss1Evs.size();   // (after the ss = 2 events: below)
+    e.prior = m > 1;
     e.rec.ni = ind->_newind; e.rec.ssT = xout; e.rec.ssIdx = record;
     if (e.y.empty()) rxAdjAssign(e.y, yp, yp + eff);
     ss1Steps.push_back(e.step); ss1Evs.push_back(std::move(e));
@@ -11009,7 +11013,6 @@ extern "C" void ind_rk4s_0(rx_solve *rx, rx_solving_options *op, int solveid, in
           // mark its position among this step's events
           if ((_wh0 == EVID0_SS || _wh0 == EVID0_SSINF || _wh0 == EVID0_SS0) && (_whI == 0 || getDose(ind, ind->ix[i]) > 0)) {
             rk4s_dose _d; _d.step = rec.nStep(); _d.cmt = _cmtD; _d.amt = 0.0; _d.type = 8;
-            _d.ss2 = (int)ss1Evs.size() - 1;   // (after the ss = 2 events: below)
             doseRec.push_back(_d);
           }
           // a bolus / replace / multiply a reset or ss dose cancelled (a lagged dose still to land) is not applied
