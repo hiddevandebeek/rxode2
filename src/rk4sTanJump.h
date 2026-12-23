@@ -186,6 +186,10 @@ struct rk4sTanEng : rk4sTan {
       rxMemAssign(adjointSweep, A, eff, 0.0);
       at(cur, rec[cur].post, [&] {
         rk4s_eval_jac(cSub, t, y, nBase, np, op->adjFxOff, op->adjFpOff, A.data(), eff, ind, &o[0], &o[nx]); });
+      for (int s = 0; s < nBase; ++s) if (isOff(cur, s, true)) {   // (held in the solve)
+        std::fill_n(&o[(size_t)s * nBase], nBase, 0.0);
+        std::fill_n(&o[nx + (size_t)s * np], np, 0.0);
+      }
     });
   }
   template <class Fn> void eachJ(const std::vector<double> &J, int s, Fn &&fn) const {
