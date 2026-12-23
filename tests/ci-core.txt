@@ -86,3 +86,10 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+classic-evid-dose-cmt
+etTrans-cmt-alias
+etTrans-obs-density
+etTrans-sparse-rich
+etTrans-tieOrder
+etTrans-value-covariate
+evid-push-split-bolus
