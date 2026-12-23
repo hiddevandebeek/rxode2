@@ -35,9 +35,9 @@ void rxode2LinCmtAdjArm(rxLcAdjCb_t fn, void *ctx) {
 }
 
 // what the solve did with the dosing record at sorted position at (rxode2LinCmtAdj.h)
-// No tape was recorded (the forward sensitivities of rxode2lincmt ask here): f() of the dosing record at sorted position
-// at, as handle_evid() reads it, at the record's time and position in the solve.  The f() that gives an infusion its
-// length or rate is read at its data record (getAmtAtRecord())
+// No tape was recorded (the forward sensitivities of rxode2lincmt ask here): f() of the dosing record at sorted
+// position at, as handle_evid() reads it, at the record's time and position in the solve.  The f() that gives an
+// infusion its length or rate is read at its data record (getAmtAtRecord())
 static double rxLcRecF(rx_solving_options_ind *ind, int at, int raw) {
   rx_solving_options *op = (ind->op ? ind->op : &op_global);
   const int idx = ind->idx, keep = ind->cmt;
