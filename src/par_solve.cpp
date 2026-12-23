@@ -29,6 +29,7 @@
 #include "../inst/include/rxMemAlloc.h"
 #include "linCmtDiffConstant.h"
 #include "linCmtSensType.h"
+#include "linCmtAdj.h"
 
 #define SORT gfx::timsort
 
@@ -4890,15 +4891,18 @@ extern "C" void handleSSbolus(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->ix[*i])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
-                         istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
-                         canBreak, adjustEvidBolusLag, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
+                           istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
+                           canBreak, adjustEvidBolusLag, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20; *istate = 1;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20; *istate = 1;
     if (handleSSbolusLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i,
                             nx, istate, op, ind, u_inis, ctx, xout2, xp2,
                             curIi, adjustEvidBolusLag)) {
@@ -5397,15 +5401,18 @@ extern "C" void solveSSinf(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->idose[*infBixds])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
-                      op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
-                      ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
+                        op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
+                        ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20;
     if (solveSSinfLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
                          op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
                          ei, curIi, dur, dur2, canBreak, ssStart)) {
@@ -7401,7 +7408,8 @@ updateSolve(rx_solving_options_ind *ind, rx_solving_options *op, int *neq,
     // way).  So updateSolveFire()'s push state is not read.  It is
     // thread-local storage, which costs a __tls_get_addr() per record (see
     // _rxTidRaw() in rxData.cpp).
-    calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
+    // An armed linCmt() costate sweep reads the outputs itself after the solve: nothing uses these.
+    if (!rxLcAdjActive() || _rxLhsStoreFn != NULL) calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
   } else {
     updateSolveFire(ind, op, neq, xout, i);
   }
@@ -8271,6 +8279,9 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
   ind->solveTime += rxSolveClock() - t0;
 }
 
+// lsoda_adjoint.cpp (#included below): an inner solve that keeps its forward record (rxode2AdjKeepCtl)
+extern "C" void ind_liblsodaOrKeep(rx_solve *rx, int solveid, t_dydt_liblsoda dydt_lls, t_dydt c_dydt,
+                                   t_update_inis u_inis);
 extern "C" void ind_liblsoda(rx_solve *rx, int solveid,
                              t_dydt_liblsoda dydt, t_update_inis u_inis){
   rx_solving_options *op = rx->op;
@@ -9341,6 +9352,8 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
   int localBadSolve = 0;
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
 
+  // linCmt costate sweep (rxode2LinCmtAdjArm()): the tape records while the subject solves
+  rxLcAdjBegin(ind);
   nx = ind->n_all_times;
   rc= ind->rc;
   double xp = ind->all_times[0];
@@ -9388,6 +9401,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
     }
     if (!localBadSolve) {
       ind->idx = i;
+      rxLcAdjBefore(ind);
       if (getEvid(ind, ind->ix[i]) == 3) {
         handleEvid3(ind, op, rx, neq, &xp, &xout,  yp, &(idid), u_inis);
       } else if (handleEvid1(&i, rx, neq, yp, &xout)) {
@@ -9395,6 +9409,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
                     xp, ind->id, &i, nx, &istate, op, ind, u_inis, ctx);
         xp = xout;
       }
+      rxLcAdjAfter(ind, xout, yp);
       int _mtime_requeued = rxRetimeAfterRecord(rx, ind, yp, i, xout);
       // evid_() fires inside updateSolve(), shared by every method.
       updateSolve(ind, op, neq, xout, i, nx);
@@ -9408,6 +9423,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
     rxNewindAfterRecord(ind, i);
     ind->solvedIdx = i;
   }
+  rxLcAdjEnd(ind, solveid);
   ind->solveTime += rxSolveClock() - t0;
 }
 
@@ -11535,7 +11551,7 @@ static void ind_solve0(rx_solve *rx, unsigned int cid,
         ind_indLin(rx, cid, u_inis);
         break;
       case 2:
-        ind_liblsoda(rx, cid, dydt_lls, u_inis);
+        ind_liblsodaOrKeep(rx, cid, dydt_lls, c_dydt, u_inis);
         break;
       case 1:
         ind_lsoda(rx,cid, dydt_lsoda, u_inis, jdum, jt);
