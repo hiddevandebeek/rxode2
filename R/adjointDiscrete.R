@@ -32,6 +32,7 @@
     stop("discrete adjoint requires a model with ODE states", call. = FALSE)
   }
   invisible(rxode2::.rxJacobian(.model, c(.st, calcSens)))
+  .model$..followBy <- .rxSEres(c(.st, calcSens)) # .rxSEfollow()
   ## bind each symengine object to a local before rxFromSE (NSE gotcha)
   .fromSE <- function(nm) {
     .d <- get0(nm, envir = .model, inherits = FALSE)
@@ -285,7 +286,7 @@
 ## method
 
 ## a symbolic value the expansion model environment holds under the pasted name (NULL when absent)
-.rxAdjointGet <- function(model, ...) get0(paste0(...), envir = model, inherits = FALSE)
+.rxAdjointGet <- function(model, ...) .rxSEfollow(model, get0(paste0(...), envir = model, inherits = FALSE))
 
 ## d(se)/d(wrt) as rxode2 text; "0" when the expression is absent (NB: rxFromSE is NSE, so assign the derivative first;
 ## `parent` is the caller's frame so each call does not add a new frame to the bounded UDF search list)
@@ -296,8 +297,13 @@
   .d <- symengine::D(se, .rxSEres(wrt))
   # read at events: comparisons (max() in a divisor) have their locally constant derivative
   .old <- .rxSEstate$stepZeroD
+  .oldHist <- .rxSEstate$parHistD
   .rxSEstate$stepZeroD <- TRUE
-  on.exit(.rxSEstate$stepZeroD <- .old)
+  .rxSEstate$parHistD <- TRUE
+  on.exit({
+    .rxSEstate$stepZeroD <- .old
+    .rxSEstate$parHistD <- .oldHist
+  })
   rxode2::rxFromSE(.d, parent = parent)
 }
 
@@ -552,6 +558,9 @@
   jac = TRUE,
   outputs1 = character(0)
 ) {
+  .oldHist <- .rxSEstate$parHistD
+  .rxSEstate$parHistD <- TRUE
+  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
   # (a quadrature parameter may be one only the outputs read)
   calcSens <- .rxSensVarNames(
     calcSens,
@@ -574,6 +583,7 @@
   }
   .carry <- .rxAdjointCarryLines(.model, rxode2::rxModelVars(object), .st)
   invisible(rxode2::.rxJacobian(.model, c(.st, calcSens)))
+  .model$..followBy <- .rxSEres(c(.st, calcSens)) # .rxSEfollow()
   .fromSE <- function(nm) {
     .d <- get0(nm, envir = .model, inherits = FALSE)
     if (.rxSEisZero(.d) || identical(.d, 0)) {

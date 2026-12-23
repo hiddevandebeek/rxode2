@@ -37,7 +37,8 @@
   }
   .model <- .rxLoadPrune(object, doConst = .mv$params, promoteLinSens = FALSE)
   .st <- rxode2::rxStateOde(.model)
-  .get <- function(nm) get0(nm, envir = .model, inherits = FALSE)
+  .model$..followBy <- .rxSEres(c(.st, dirs))
+  .get <- function(nm) .rxSEfollow(.model, get0(nm, envir = .model, inherits = FALSE))
   .one <- symengine::S("1")
   # rxFromSE() deparses its argument: hand it a bound symbol
   .fromSE <- function(e) {

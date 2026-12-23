@@ -124,7 +124,7 @@
 ## The contracted copies sigma_j <- f() = sum_kl W_kl E(j, k, l), with the dose's lag (and its modeled
 ## rate() / dur()); a copy only for a nonzero sum.  Returns list(lines, tg, why).
 .rxAdjointDoseContractedLines <- function(model, st, cmt, dose, dirs, contracted, weight, E) {
-  .get <- function(nm) get0(nm, envir = model, inherits = FALSE)
+  .get <- function(nm) .rxSEfollow(model, get0(nm, envir = model, inherits = FALSE), by = .rxSEres(c(st, dirs)))
   .zero <- symengine::S("0")
   .fromSE <- function(e) {
     .e <- e

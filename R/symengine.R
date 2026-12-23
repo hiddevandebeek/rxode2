@@ -234,8 +234,8 @@ regIfOrElse <- rex::rex(or(regIf, regElse))
   "tend" = 0,
   "first" = 1,
   "last" = 1,
-  "diff" = 1,
-  "diff0" = 1,
+  "diff" = NA,
+  "diff0" = NA,
   "tteTime" = 1,
   "tteCount" = 1,
   "crossTime" = NA,
@@ -383,6 +383,36 @@ regIfOrElse <- rex::rex(or(regIf, regElse))
   "tend",
   .rxSElocallyConstant
 )
+
+## Derivative of lag()/lead()/first()/last()/diff() with respect to their own
+## argument.  rxFromSE() takes that argument for the current value (which the
+## other records do not read, so 0); with .rxSEstate$parHistD set (the
+## sensitivity builds, where the argument is a parameter) a change of the
+## parameter changes its value at every record, so the derivative is 1 where
+## that record exists, and 0 for diff().  NULL when this rule does not apply.
+.rxSEhistFun <- c("lag", "lead", "diff", "first", "last", "lag0", "lead0", "diff0")
+
+.rxSEparHistD <- function(x) {
+  if (!isTRUE(.rxSEstate$parHistD) || length(x) < 3L || !is.call(x[[2]])) {
+    return(NULL)
+  }
+  .call <- x[[2]]
+  .fun <- as.character(.call[[1L]])
+  .by <- vapply(as.list(x)[-(1:2)], deparse1, character(1))
+  if (!any(.fun == .rxSEhistFun) || !all(.by == deparse1(.call[[2L]]))) {
+    return(NULL)
+  }
+  if (length(x) > 3L || .fun == "diff") {
+    return("0")
+  }
+  if (!endsWith(.fun, "0")) {
+    return("1")
+  }
+  # lag0()/lead0()/diff0() are 0 (the argument itself) where there is no record
+  .args <- vapply(as.list(.call)[-1L], .rxFromSE, character(1))
+  .rec <- paste0(if (.fun == "lead0") "lead(" else "lag(", paste(.args, collapse = ","), ")")
+  paste0("ifelse(is.na(", .rec, "), ", if (.fun == "diff0") "1, 0)" else "0, 1)")
+}
 
 ## The comparison / logical functions (if/else conditions).  rxFromSE() gives
 ## their Derivative() rxode2's tanh-smoothed step; with .rxSEstate$stepZeroD
@@ -781,6 +811,7 @@ rxD <- function(name, derivatives) {
 ##  isLhs            currently translating the left-hand side of an assignment
 ##  lastAssignedDdt  state of the most recent d/dt(), for podo()/tlast0()
 ##  fromNumDer       unknown-derivative mode: 0 error, 1 forward, 2 central
+##  parHistD         lag()/first()/diff() of their argument differentiate as of a parameter
 ##  stepZeroD        Derivative() of a comparison / logical function is 0
 ##  sumProdSum       rewrite + as a pairwise sum() (rxSumProdModel)
 ##  sumProdProd      rewrite * as a pairwise prod() (rxSumProdModel)
@@ -790,6 +821,7 @@ rxD <- function(name, derivatives) {
 .rxSEstate$lastAssignedDdt <- ""
 .rxSEstate$fromNumDer <- 0L
 .rxSEstate$stepZeroD <- FALSE
+.rxSEstate$parHistD <- FALSE
 ## rxSumProdModel() (R/dsl.R) rewrites +/* as pairwise sum()/prod() while a
 ## model is translated; same state, same environment
 .rxSEstate$sumProdSum <- FALSE
@@ -2026,6 +2058,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
           }
         }
         assign("..lhs", c(envir$..lhs, .rx), envir = envir)
+        assign("..laggedDef", c(envir$..laggedDef, stats::setNames(list(.val), .var)), envir = envir)
         .rxSEassign(.var, .sym, envir)
         return(invisible(NULL))
       }
@@ -3871,10 +3904,19 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
   .rw(1L, .n)
 }
 
+## Texts the C translator and its cache must not answer: they give the history
+## of a parameter derivative 0 (see .rxSEparHistD())
+.rxSEwalkHistD <- function(txt) {
+  if (!isTRUE(.rxSEstate$parHistD)) {
+    return(logical(length(txt)))
+  }
+  grepl("Derivative\\((lag|lead|diff|first|last)0?\\(", txt)
+}
+
 .rxFromSEvec <- function(x) {
   .x <- as.character(x)
   if (.rxFromSEuseC()) {
-    .step <- vapply(.x, .rxSEhasStepD, logical(1), USE.NAMES = FALSE)
+    .step <- vapply(.x, .rxSEhasStepD, logical(1), USE.NAMES = FALSE) | .rxSEwalkHistD(.x)
     .ret <- rep(NA_character_, length(.x))
     .ret[!.step] <- .rxFromSEC(.x[!.step])
     .na <- which(is.na(.ret))
@@ -3911,7 +3953,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
   }
   ## linCmtB() text goes to the R walker, which hands raw sensitivity-column
   ## reads back as their state names (see .rxLinCmtBrawName)
-  .useC <- .rxFromSEuseC() && !grepl("linCmtB(", txt, fixed = TRUE)
+  .useC <- .rxFromSEuseC() && !grepl("linCmtB(", txt, fixed = TRUE) && !.rxSEwalkHistD(txt)
   .why <- 0L
   if (.useC) {
     .c <- .rxFromSEC(txt)
@@ -4856,6 +4898,10 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
           ))
         }
       } else if (identical(x[[1]], quote(`Derivative`))) {
+        .hist <- .rxSEparHistD(x)
+        if (!is.null(.hist)) {
+          return(.hist)
+        }
         ## The delay family (delay/rxDelayD/lag/lead) and the locally constant
         ## functions (floor/ceil/round/trunc/sign/...) have zero derivatives of
         ## every order, so Derivative(<fn>, ...) collapses to 0.  This also
@@ -5689,6 +5735,7 @@ rxS <- function(x, doConst = TRUE, promoteLinSens = FALSE, envir = parent.frame(
   .env$..laggedVars <- .rxCollectLaggedVars(.expr)
   .env$..laggedAssignN <- .rxCountLaggedAssign(.expr, .env$..laggedVars)
   .env$..laggedAssignSeen <- integer(0)
+  .env$..laggedDef <- list()
   .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars)
   .env$..reassignSeen <- integer(0)
   .env$..inDdtRhs <- FALSE

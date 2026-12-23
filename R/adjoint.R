@@ -664,6 +664,9 @@ rxSolveAdjoint <- function(
 #' @export
 #' @keywords internal
 .rxAdjointGradBuild <- function(object, calcSens, pred, events, errModel = NULL) {
+  .oldHist <- .rxSEstate$parHistD
+  .rxSEstate$parHistD <- TRUE
+  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
   .rxAdjRefuseEvents(events, c(3L, 4L), .rxAdjResetMsg)
   object <- .rxAdjointObject(object)
   pred <- .rxSensNameSE(pred)
@@ -1021,6 +1024,9 @@ rxSolveAdjoint <- function(
   ## transfer of sign, where y == 0 counts as positive (sign(0) would give 0)
   assign("fsign", function(x, y) ifelse(y >= 0, abs(x), -abs(x)), envir = .env)
   assign("ftrunc", function(x) trunc(x), envir = .env)
+  ## the parameters are constants here
+  assign("first", function(x) x, envir = .env)
+  assign("last", function(x) x, envir = .env)
   tryCatch(eval(parse(text = txt), envir = .env), error = function(e) NA_real_)
 }
 
