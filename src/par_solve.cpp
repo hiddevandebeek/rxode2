@@ -29,6 +29,7 @@
 #include "../inst/include/rxMemAlloc.h"
 #include "linCmtDiffConstant.h"
 #include "linCmtSensType.h"
+#include "linCmtAdj.h"
 
 #define SORT gfx::timsort
 
@@ -592,7 +593,11 @@ static const rxSolveErrReason rxSolveErrExtReasons[] = {
    "use eventSens = \"fd\""},
   {rxExtErrMtimeSame, "the sensitivity jump at a moving mtime() is not supported when another switch of the right-hand side falls at the same time and does not move with it (a kink); move one of the two switch times"},
   {rxExtErrAdjRecord, "this adjoint method cannot reverse a record of the subject (a compartment-off record, a later phantom (evid = 7) record, or one together with a modeled lag time, an infusion with modeled rate/duration/bioavailability or a steady-state dose); use another adjoint method or forward sensitivities"},
-  {rxExtErrAdjSsLag, "the one-step adjoint methods do not reverse this steady-state dose into a compartment with a lag time (an ss = 2 infusion; an infusion with a modeled rate, duration or bioavailability, or as long as ii; or a period that does not close on the record's state); use method = 'liblsodaadj' or forward sensitivities"},
+  {rxExtErrAdjSsLag,
+   "the one-step adjoint methods do not reverse this steady-state dose into a compartment with a lag time (an ss = 2 "
+   "infusion; an infusion with a modeled rate, duration or bioavailability; "
+   "or a period that does not close on the record's state); use method = 'liblsodaadj' "
+   "(which does not reverse a modeled bioavailability either) or forward sensitivities"},
 };
 
 // Push each distinct text of the bits of `bits` in `tab`; the bits with no
@@ -1070,6 +1075,8 @@ static std::atomic<int> rxDydtSwapN(0);
 // is not the installed one.  rxPeerFnsTls is read by iniSubject() (par_solve.h) for the subject's ind->fns.
 // thread_local, like the dydt switch: another thread's solve of another model is not touched.
 static thread_local t_calc_lhs rxCalcLhsSwap = NULL;
+// the row width of the model being solved when it is a peer (ind_solve_impl()), else 0
+static thread_local int rxPeerStoreNlhs = 0;
 thread_local rx_fn_pointers *rxPeerFnsTls = NULL;
 // the lhs row of a peer wider than the pool's, read by _setIndPointersByThread() (rxData.cpp)
 thread_local double *rxPeerLhsTls = NULL;
@@ -1087,11 +1094,15 @@ static thread_local int rxPeerSplitN = 0;
 // the solve layout of a peer (ind_solve_impl()): {blkN, blkMax} for ros4, an rxLsodaLay for liblsoda (prja.c)
 thread_local const int *rxRos4LayTls = NULL;
 extern "C" __thread const rxLsodaLay *rxLsodaLayTls;
+// the layout of the model this thread solves, for its sensitivity orders (NULL: the installed model)
+static thread_local const void *rxSsLayTls = NULL;
 static void rxDydtSwapReset(void) {
+  rxSsLayTls = NULL;
   rxDydtLlsSwap = NULL;
   rxLsodaLayTls = NULL;
   rxRos4LayTls = NULL;
   rxCalcLhsSwap = NULL;
+  rxPeerStoreNlhs = 0;
   rxPeerFnsTls = NULL;
   rxPeerLhsTls = NULL;
   rxDydtFullHint = NULL;
@@ -1186,6 +1197,8 @@ extern "C" {
   const void *rxSensLayPeer(const char *const *state, int nState);
   const rxLsodaLay *rxSensLayLsoda(const void *lay);
   const int *rxSensLayRos4(const void *lay);
+  const void *rxSensLayNone(void);
+  const int *rxSensLayDepth(const void *lay, int neq);
 }
 static const rxLsodaLay rxLsodaNoLay = {0, 0, NULL, NULL, NULL};
 static const int rxRos4NoLay[2] = {0, 0};
@@ -1208,7 +1221,14 @@ void calc_lhs(int cSub, double t, double *A, double *lhs) {
 // the modeled alag / F fractions (resolved by name from the model lib, like
 // calc_jac/Lag/F -- model-internal ABI, never crosses a package boundary).
 t_dLag dLag = NULL;
-t_dF dF = NULL;
+extern "C" {
+  rxEsShape _rxEsG;
+  __thread rxEsShape *_rxEsCur = &_rxEsG;
+}
+
+// Called by everything that installs a shape: it writes the installed one, and a thread shape left on this thread (an
+// R error or a missing NULL) ends here.
+static inline void rxEsUseInstalled(void) { _rxEsCur = &_rxEsG; }
 
 // Event ("jump") sensitivity runtime dims for the current model (one model
 // solves at a time, so module globals are sufficient -- same pattern as me_code
@@ -1216,15 +1236,11 @@ t_dF dF = NULL;
 // _rxEsActive: 1 when jump injection is on; _rxEsNState/_rxEsNParam: the physical
 // state count and first-order sensitivity-parameter count (sens compartment for
 // state k / param p is nState + p*nState + k).
-int _rxEsActive = 0;
 // Per thread: ind_solve() is integrating a model that is not the one the installed shape belongs to (see _esOn()).
 // The shape's owners are _rxEsOwner (the model rxode2EventSensLoad() installed it for, or the installed model after
 // rxSolve() set the dims) and the model whose jump tables are installed (dydtEs); a direct ind_solve() caller solving
 // another model leaves the shape installed, and its dims must not act on that model's compartments.
 thread_local int _rxEsForeign = 0;
-int _rxEsNState = 0;
-int _rxEsNParam = 0;
-int _rxEsNParam2 = 0;
 // The ss markers below, and the table of armed ss doses after them, are per thread: they follow the subject a thread solves,
 // so subjects on different threads (or one after another) do not overwrite each other's armed stops.
 // Marker (cmt of a modeled-dur ss observation-window infusion) for the forward
@@ -1442,12 +1458,12 @@ static inline int esSSFilldF(rx_solving_options_ind *ind, int id, int cmt, doubl
                              double *yp, double *dFr) {
   int ns = _rxEsNState, np = _rxEsNParam;
   for (int p = 0; p < np; p++) dFr[p] = 0.0;
-  if (dF == NULL || cmt >= ns || np <= 0) return 1;
+  if (dFEs == NULL || cmt >= ns || np <= 0) return 1;
   double *fb = (double*) rxMemCalloc(fixed, (size_t)ns * np, sizeof(double));
   if (fb == NULL) return 0;
   {
     ssFAtLag atLag(ind);
-    dF(id, tF, yp, fb);
+    dFEs(id, tF, yp, fb);
   }
   for (int p = 0; p < np; p++) dFr[p] = fb[cmt * np + p];
   esSSRecordDF(ind, id, cmt, tF, yp, dFr, 0);
@@ -1475,7 +1491,7 @@ static inline int armSSOffs(rx_solving_options_ind *ind, int id, int infBixds,
   r->durCmt = whI == EVIDF_MODEL_DUR_ON ? cmt : -1;
   r->rateCmt = whI == EVIDF_MODEL_RATE_ON ? cmt : -1;
   r->ddurCmt = whI == EVIDF_INF_DUR ? cmt : -1;
-  r->fCmt = (whI == EVIDF_INF_RATE && dF != NULL && f != 0.0) ? cmt : -1;
+  r->fCmt = (whI == EVIDF_INF_RATE && dFEs != NULL && f != 0.0) ? cmt : -1;
   r->offN = n;
   r->idx0 = extraN0;
   r->idx1 = ind->extraDoseN[0];
@@ -1523,7 +1539,7 @@ static inline int esSSFullIiForceOn(rx_solving_options_ind *ind, int id, int cmt
                                     double tF, double R, double *yp, double *IR, double *f,
                                     double *dFr) {
   int ns = _rxEsNState, np = _rxEsNParam;
-  if (!_esOn() || np <= 0 || dF == NULL || cmt < 0 || cmt >= ns || !_esDense(neq0)) return 0;
+  if (!_esOn() || np <= 0 || dFEs == NULL || cmt < 0 || cmt >= ns || !_esDense(neq0)) return 0;
   if (!esSSFilldF(ind, id, cmt, tF, yp, dFr)) {
     rxSolverFail(ind);  // out of memory: fail rather than drop the forcing
     return 0;
@@ -1566,7 +1582,6 @@ static inline void esSSFullIiArm(rx_solving_options_ind *ind, int id, int infBix
 // dims -- same rationale as `_rxEsUseCalcJac`'s dedicated setter (added
 // after the original dims setter shipped; a new arg would break the
 // existing 4-arg call sites).
-int _rxEsNParam3 = 0;
 // When 1, handle_evid's dtau/lag jump row sources its Jacobian column from
 // `calc_jac` instead of the sensitivity rows of `dydt` -- needed for
 // matExp()/indLin() models, whose compiled `dydt()` is a no-op stub (the
@@ -1574,7 +1589,6 @@ int _rxEsNParam3 = 0;
 // evaluation), which otherwise makes that row silently always zero. Set
 // alongside the dims from R (`.rxSetEventSensDims()`/`rxEventSensLoadModel()`)
 // based on the model's `mv$indLin`.
-int _rxEsUseCalcJac = 0;
 // Pruned sensitivity layout of the installed model (see _esDense() in
 // rxode2parseHandleEvid.h): per physical state k < _rxEsPrN, its kept
 // sensitivity compartments _rxEsPrCmt[_rxEsPrOff[k] .. _rxEsPrOff[k + 1]).
@@ -1584,18 +1598,10 @@ int _rxEsUseCalcJac = 0;
 // model up, so C-side installs (nlmixr2est's swaps) get the right layout.
 // _rxEsSym > 0: the second-order sensitivity states are a symmetric grid of _rxEsSym kept
 // pairs per state; _rxEsSymTab[p * nParam2 + q] is the kept pair's ordinal (-1 dropped).
-int _rxEsSym = 0;
-const int *_rxEsSymTab = NULL;
 // A pruned second-order block (first order dense): _rxEsI2[o * nState + k] is the
 // compartment of (kept pair o, state k), -1 for a pruned state; _rxEsI2Need is
 // the compartment count through it and _rxEsI2Ns its state count.  NULL: the
 // stride-nState pair layout.
-const int *_rxEsI2 = NULL;
-int _rxEsI2Need = 0;
-int _rxEsI2Ns = 0;
-int _rxEsPrN = 0;
-const int *_rxEsPrOff = NULL;
-const int *_rxEsPrCmt = NULL;
 
 typedef struct rxEsPrEntry {
   std::string prefix;
@@ -1626,6 +1632,7 @@ static void _rxEsI2Install(const rxEsPrEntry *e) {
 }
 
 static void _rxEsPrInstall(const rxEsPrEntry *e) {
+  rxEsUseInstalled();
   _rxEsI2Install(e);
   if (e == NULL) {
     _rxEsPrN = 0;
@@ -1753,35 +1760,20 @@ extern "C" SEXP _rxode2_eventSensSetPruned(SEXP prefix, SEXP off, SEXP cmt, SEXP
 // local `dydt`/`dLag` globals so the widely-used `dydt` identifier is not shadowed
 // in the many TUs that include handle_evid.  Point at the model functions in
 // rxUpdateFuns().
-t_dLag dLagEs = NULL;
-t_dRate dRateEs = NULL;
-t_dDur dDurEs = NULL;
-t_dF d2FEs = NULL;
-t_dLag d2LagEs = NULL;
-t_dRate d2RateEs = NULL;
-t_dDur d2DurEs = NULL;
-t_dF d3FEs = NULL;
 // Phase H1's dtau/lag row: d(F)/dq (q in calcSens2's index space) and the
 // total derivative of the physical right-hand side d(f_k)/dq (dLagJac).
-t_dF dFQEs = NULL;
-t_dLag dLagJacEs = NULL;
 // Safety guard for the dtau/lag row's 2nd-order piece: nonzero at (cmt,q)
 // means q ALSO drives this alag, the case not yet handled (see
 // `.rxEventSensDerivs()`'s "lagQ" table).
-t_dLag dLagQEs = NULL;
 // Modeled-DUR continuous-forcing 2nd-order piece: d(dur)/dq (q in calcSens2's
 // index space), avoiding a calcSens2-position -> calcSens-position
 // cross-index map (see `.rxEventSensDerivs()`'s "durQ" table).
-t_dDur dDurQEs = NULL;
 // Moving mtime() tables (`.rxEventSensDerivs()`'s "mt"; see _esMtJump()).
-t_dLag dMtEs = NULL;
-t_DUR durEsFn = NULL;
-t_dydt dydtEs = NULL;
 // The model the installed shape belongs to, by its dydt (rxode2EventSensLoad()); NULL is the installed model, as
 // rxSolve() sets the dims for the model it solves.  Kept apart from dydtEs, which rxUpdateFuns() rewrites.
-static t_dydt _rxEsOwner = NULL;
 
 extern "C" SEXP _rxode2_setEventSensDims(SEXP active, SEXP nState, SEXP nParam, SEXP nParam2) {
+  rxEsUseInstalled();
   _rxEsActive = INTEGER(active)[0];
   _rxEsNState = INTEGER(nState)[0];
   _rxEsNParam = INTEGER(nParam)[0];
@@ -1790,11 +1782,13 @@ extern "C" SEXP _rxode2_setEventSensDims(SEXP active, SEXP nState, SEXP nParam, 
 }
 
 extern "C" SEXP _rxode2_setEventSensUseCalcJac(SEXP useCalcJac) {
+  rxEsUseInstalled();
   _rxEsUseCalcJac = INTEGER(useCalcJac)[0];
   return R_NilValue;
 }
 
 extern "C" SEXP _rxode2_setEventSensNParam3(SEXP nParam3) {
+  rxEsUseInstalled();
   _rxEsNParam3 = INTEGER(nParam3)[0];
   return R_NilValue;
 }
@@ -1811,6 +1805,7 @@ extern "C" SEXP _rxode2_setEventSensNParam3(SEXP nParam3) {
 extern "C" void rxCompileJoinPendingC(SEXP trans);
 extern "C" void rxode2EventSensLoad(SEXP trans, int active, int nState, int nParam, int nParam2) {
   rxCompileJoinPendingC(trans); // its library must be in place (R/compileAsync.R)
+  rxEsUseInstalled();
   const char *lib = CHAR(STRING_ELT(trans, 0));
   const char *prefix = CHAR(STRING_ELT(trans, 2));
   const char *s_dydt = CHAR(STRING_ELT(trans, 3));
@@ -1818,9 +1813,10 @@ extern "C" void rxode2EventSensLoad(SEXP trans, int active, int nState, int nPar
   char nm[300];
   dydtEs = (t_dydt) R_GetCCallable(lib, s_dydt);
   _rxEsOwner = dydtEs;
+  calcJacEs = (t_calc_jac) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 4)));
   durEsFn = (t_DUR) R_GetCCallable(lib, s_DUR);
   snprintf(nm, 300, "%sdLag", prefix);  dLagEs  = (t_dLag)  R_GetCCallable(lib, nm);
-  snprintf(nm, 300, "%sdF", prefix);    dF      = (t_dF)    R_GetCCallable(lib, nm);
+  snprintf(nm, 300, "%sdF", prefix);    dFEs    = (t_dF)    R_GetCCallable(lib, nm);
   snprintf(nm, 300, "%sdRate", prefix); dRateEs = (t_dRate) R_GetCCallable(lib, nm);
   snprintf(nm, 300, "%sdDur", prefix);  dDurEs  = (t_dDur)  R_GetCCallable(lib, nm);
   snprintf(nm, 300, "%sd2F", prefix);   d2FEs   = (t_dF)    R_GetCCallable(lib, nm);
@@ -1845,6 +1841,7 @@ extern "C" void rxode2EventSensLoad(SEXP trans, int active, int nState, int nPar
 // Toggle only the active flag (cheap; for bracketing or for turning the jumps
 // off after a run).  Pointers/dims are preserved.
 extern "C" void rxode2EventSensSetActive(int active) {
+  rxEsUseInstalled();
   _rxEsActive = active;
 }
 
@@ -1872,52 +1869,24 @@ extern "C" SEXP _rxode2_eventSensLoad(SEXP trans, SEXP active, SEXP nState,
 // live).  The shape is saved into a caller-owned opaque buffer rather than a
 // published struct, so its layout stays rxode2's business.
 //
-// The shape globals are read (not written) inside the OpenMP solve loops, so
-// install and restore only at batch boundaries -- never from inside a parallel
-// region, and never while another thread is solving.
+// The installed shape is shared by every thread and read inside the OpenMP solve
+// loops, so install and restore only at batch boundaries -- never from inside a
+// parallel region.  A loop that needs a second shape uses
+// rxode2EventSensThreadShape().
 ////////////////////////////////////////////////////////////////////////
 
 // Stamped into every saved buffer and checked on restore, so a buffer that did
 // not come from rxode2EventSensShapeSave() -- a corrupted one, or one saved by a
 // different rxode2 build whose layout has moved -- is rejected instead of
-// installed as live function pointers.  Bump when the struct below changes.
-#define RX_ES_SHAPE_MAGIC 0x72455334  /* "rES4" */
+// installed as live function pointers.  Bump when rxEsShape changes.
+#define RX_ES_SHAPE_MAGIC 0x72455336  /* "rES6" */
 
-typedef struct rxEsShape {
-  unsigned int magic;
-  int size;
-  int active;
-  int nState;
-  int nParam;
-  int nParam2;
-  int nParam3;
-  int useCalcJac;
-  int prN;
-  const int *prOff;
-  const int *prCmt;
-  int sym;
-  const int *symTab;
-  const int *i2;
-  int i2Need;
-  int i2Ns;
-  t_dydt dydtEs;
-  t_DUR durEsFn;
-  t_dLag dLagEs;
-  t_dLag d2LagEs;
-  t_dLag dLagJacEs;
-  t_dLag dLagQEs;
-  t_dF dF;
-  t_dF d2FEs;
-  t_dF d3FEs;
-  t_dF dFQEs;
-  t_dRate dRateEs;
-  t_dRate d2RateEs;
-  t_dDur dDurEs;
-  t_dDur d2DurEs;
-  t_dDur dDurQEs;
-  t_dLag dMtEs;
-  t_dydt owner;
-} rxEsShape;
+// 1 when buf holds a shape saved by this build (memcpy'd, so no alignment is needed)
+static int rxEsShapeRead(const void *buf, int bufSize, rxEsShape *s) {
+  if (buf == NULL || bufSize < (int) sizeof(rxEsShape)) return 0;
+  memcpy(s, buf, sizeof(rxEsShape));
+  return s->magic == RX_ES_SHAPE_MAGIC && s->size == (int) sizeof(rxEsShape);
+}
 
 // Bytes a caller must allocate for one saved shape.
 extern "C" int rxode2EventSensShapeSize(void) {
@@ -1930,40 +1899,9 @@ extern "C" int rxode2EventSensShapeSize(void) {
 // out-of-bounds write).  memcpy'd, so `buf` needs no particular alignment.
 extern "C" int rxode2EventSensShapeSave(void *buf, int bufSize) {
   if (buf == NULL || bufSize < (int) sizeof(rxEsShape)) return 0;
-  rxEsShape s;
+  rxEsShape s = _rxEsG;
   s.magic = RX_ES_SHAPE_MAGIC;
   s.size = (int) sizeof(rxEsShape);
-  s.active = _rxEsActive;
-  s.nState = _rxEsNState;
-  s.nParam = _rxEsNParam;
-  s.nParam2 = _rxEsNParam2;
-  s.nParam3 = _rxEsNParam3;
-  s.useCalcJac = _rxEsUseCalcJac;
-  s.prN = _rxEsPrN;
-  s.prOff = _rxEsPrOff;
-  s.prCmt = _rxEsPrCmt;
-  s.sym = _rxEsSym;
-  s.symTab = _rxEsSymTab;
-  s.i2 = _rxEsI2;
-  s.i2Need = _rxEsI2Need;
-  s.i2Ns = _rxEsI2Ns;
-  s.dydtEs = dydtEs;
-  s.durEsFn = durEsFn;
-  s.dLagEs = dLagEs;
-  s.d2LagEs = d2LagEs;
-  s.dLagJacEs = dLagJacEs;
-  s.dLagQEs = dLagQEs;
-  s.dF = dF;
-  s.d2FEs = d2FEs;
-  s.d3FEs = d3FEs;
-  s.dFQEs = dFQEs;
-  s.dRateEs = dRateEs;
-  s.d2RateEs = d2RateEs;
-  s.dDurEs = dDurEs;
-  s.d2DurEs = d2DurEs;
-  s.dDurQEs = dDurQEs;
-  s.dMtEs = dMtEs;
-  s.owner = _rxEsOwner;
   memcpy(buf, &s, sizeof(rxEsShape));
   return 1;
 }
@@ -1975,43 +1913,30 @@ extern "C" int rxode2EventSensShapeSave(void *buf, int bufSize) {
 // calls Rf_error, so a C++ caller holding the buffer in a local container is
 // not longjmp'd past its destructor.
 extern "C" int rxode2EventSensShapeRestore(const void *buf, int bufSize) {
-  if (buf == NULL || bufSize < (int) sizeof(rxEsShape)) return 0;
   rxEsShape s;
-  memcpy(&s, buf, sizeof(rxEsShape));
-  if (s.magic != RX_ES_SHAPE_MAGIC || s.size != (int) sizeof(rxEsShape)) {
-    return 0;
+  if (!rxEsShapeRead(buf, bufSize, &s)) return 0;
+  rxEsUseInstalled();
+  _rxEsG = s;
+  return 1;
+}
+
+// Make the calling thread solve under a saved shape, leaving the installed one to every other thread; NULL goes back
+// to the installed shape.  Unlike the batch entry points above this is safe inside a parallel region, so a caller's
+// per-subject loop can alternate between models with different shapes.  Returns 0 for a rejected buffer (the thread
+// keeps what it had).  Pair every set with a NULL on the same thread; sets do not nest (a second one replaces the
+// first).  Installing a shape on the thread (the entry points above, or a model load) also ends it.
+extern "C" int rxode2EventSensThreadShape(const void *buf, int bufSize) {
+  static __thread rxEsShape own; // plain C storage, as _rxEsCur: no destructor (test-thread-local-dtor.R)
+  if (buf == NULL) {
+    _rxEsCur = &_rxEsG;
+    return 1;
   }
-  _rxEsActive = s.active;
-  _rxEsNState = s.nState;
-  _rxEsNParam = s.nParam;
-  _rxEsNParam2 = s.nParam2;
-  _rxEsNParam3 = s.nParam3;
-  _rxEsUseCalcJac = s.useCalcJac;
-  _rxEsPrN = s.prN;
-  _rxEsPrOff = s.prOff;
-  _rxEsPrCmt = s.prCmt;
-  _rxEsSym = s.sym;
-  _rxEsSymTab = s.symTab;
-  _rxEsI2 = s.i2;
-  _rxEsI2Need = s.i2Need;
-  _rxEsI2Ns = s.i2Ns;
-  dydtEs = s.dydtEs;
-  durEsFn = s.durEsFn;
-  dLagEs = s.dLagEs;
-  d2LagEs = s.d2LagEs;
-  dLagJacEs = s.dLagJacEs;
-  dLagQEs = s.dLagQEs;
-  dF = s.dF;
-  d2FEs = s.d2FEs;
-  d3FEs = s.d3FEs;
-  dFQEs = s.dFQEs;
-  dRateEs = s.dRateEs;
-  d2RateEs = s.d2RateEs;
-  dDurEs = s.dDurEs;
-  d2DurEs = s.d2DurEs;
-  dDurQEs = s.dDurQEs;
-  dMtEs = s.dMtEs;
-  _rxEsOwner = s.owner;
+  rxEsShape s; // a rejected buffer must not reach the shape the thread is on
+  if (!rxEsShapeRead(buf, bufSize, &s)) return 0;
+  // rxSolve()'s dims name no owner and another model may be installed by now: the owner is the one with the jump tables
+  if (s.es_owner == NULL) s.es_owner = s.es_dydtEs;
+  own = s;
+  _rxEsCur = &own;
   return 1;
 }
 
@@ -2025,25 +1950,26 @@ extern "C" void rxode2EventSensLoadFull(SEXP trans, int active, int nState,
   _rxEsUseCalcJac = useCalcJac;
 }
 
-// Read the installed dims (any pointer may be NULL to skip it).  Pair with
+// Read the installed dims (any pointer may be NULL to skip it), whatever shape this thread solves under.  Pair with
 // rxode2EventSensSetDims() when only the dims change between peers -- use the
 // shape save/restore when the models differ, since the dosing-derivative
 // function pointers differ with them.
 extern "C" void rxode2EventSensGetDims(int *active, int *nState, int *nParam,
                                        int *nParam2, int *nParam3,
                                        int *useCalcJac) {
-  if (active != NULL) *active = _rxEsActive;
-  if (nState != NULL) *nState = _rxEsNState;
-  if (nParam != NULL) *nParam = _rxEsNParam;
-  if (nParam2 != NULL) *nParam2 = _rxEsNParam2;
-  if (nParam3 != NULL) *nParam3 = _rxEsNParam3;
-  if (useCalcJac != NULL) *useCalcJac = _rxEsUseCalcJac;
+  if (active != NULL) *active = _rxEsG.es_Active;
+  if (nState != NULL) *nState = _rxEsG.es_NState;
+  if (nParam != NULL) *nParam = _rxEsG.es_NParam;
+  if (nParam2 != NULL) *nParam2 = _rxEsG.es_NParam2;
+  if (nParam3 != NULL) *nParam3 = _rxEsG.es_NParam3;
+  if (useCalcJac != NULL) *useCalcJac = _rxEsG.es_UseCalcJac;
 }
 
 // Set all six dims at once, leaving the function pointers alone.
 extern "C" void rxode2EventSensSetDims(int active, int nState, int nParam,
                                        int nParam2, int nParam3,
                                        int useCalcJac) {
+  rxEsUseInstalled();
   _rxEsActive = active;
   _rxEsNState = nState;
   _rxEsNParam = nParam;
@@ -2057,6 +1983,7 @@ extern "C" void rxode2EventSensSetDims(int active, int nState, int nParam,
 // preserved, so a later rxode2EventSensSetDims() can turn the same model back
 // on; installing another model goes through rxode2EventSensLoad().
 extern "C" void rxode2EventSensDeactivate(void) {
+  rxEsUseInstalled();
   _rxEsActive = 0;
   _rxEsNState = 0;
   _rxEsNParam = 0;
@@ -2085,6 +2012,7 @@ extern "C" SEXP _rxode2_eventSensLoadFull(SEXP trans, SEXP active, SEXP nState,
 extern "C" SEXP _rxode2_eventSensSetDims(SEXP active, SEXP nState, SEXP nParam,
                                          SEXP nParam2, SEXP nParam3,
                                          SEXP useCalcJac) {
+  rxEsUseInstalled();
   _rxEsOwner = NULL; // rxSolve()'s dims, for the model it installs
   rxode2EventSensSetDims(INTEGER(active)[0], INTEGER(nState)[0],
                          INTEGER(nParam)[0], INTEGER(nParam2)[0],
@@ -2541,6 +2469,7 @@ void rxUpdateFuns(SEXP trans){
   // (a longjmp out of ind_solve_peer() leaves the peer's own-compartment count in the subjects)
   if (inds_global != NULL) for (int i = 0; i < inds_globalN; ++i) inds_global[i].cmtOwn = 0;
   _rxEsForeign = 0;   // (a longjmp out of ind_solve() skips its restore)
+  rxEsUseInstalled(); // (and its caller's rxode2EventSensThreadShape(NULL))
   rxPeerSplitOn = false;
   lib = CHAR(STRING_ELT(trans, 0));
   s_dydt = CHAR(STRING_ELT(trans, 3));
@@ -2598,7 +2527,7 @@ void rxUpdateFuns(SEXP trans){
     snprintf(s_dDurQ, 300, "%sdDurQ", s_prefix);
     snprintf(s_dMt, 300, "%sdMt", s_prefix);
     dLag = (t_dLag) R_GetCCallable(lib, s_dLag);
-    dF = (t_dF) R_GetCCallable(lib, s_dF);
+    dFEs = (t_dF) R_GetCCallable(lib, s_dF);
     dLagEs = dLag;   // expose to handle_evid (jump sensitivities)
     dRateEs = (t_dRate) R_GetCCallable(lib, s_dRate);
     dDurEs = (t_dDur) R_GetCCallable(lib, s_dDur);
@@ -2613,6 +2542,7 @@ void rxUpdateFuns(SEXP trans){
     dDurQEs = (t_dDur) R_GetCCallable(lib, s_dDurQ);
     dMtEs = (t_dLag) R_GetCCallable(lib, s_dMt);
     dydtEs = dydt_global;
+    calcJacEs = calc_jac;
     // the pruned jump layout follows a registered bound model; an unregistered
     // one (e.g. the Jacobian variant an implicit method swaps in) keeps the
     // layout installed for the solve
@@ -2670,6 +2600,7 @@ extern "C" void rxClearFuns(){
   calc_lhs_global	= NULL;
   dydt_global		= NULL;
   calc_jac		= NULL;
+  _rxEsG.es_calcJac	= NULL;
   update_inis		= NULL;
   dydt_lsoda_dum_global	= NULL;
   jdum_lsoda		= NULL;
@@ -4604,7 +4535,7 @@ public:
   rxSsBolusAnderson(rx_solving_options *op, rx_solving_options_ind *ind,
                     int neq, int minSS, int maxSS) : n(neq) {
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, op->ssAtol, op->ssRtol, rxSensLayDepth(rxSsLayTls, neq));
       if (aa.on) xin.assign(ind->solveLast, ind->solveLast + neq);
     }
   }
@@ -4621,7 +4552,7 @@ public:
     }
     bool ret = ssBolusDone(nDose, minSS, maxSS, neq, yp, i, op, ind, canBreak);
     if (failed || !aa.on) return ret;
-    if (ret && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+    if (ret && *canBreak && !aa.settled(xin.data(), yp, op->ssAtol, op->ssRtol)) {
       // a small residual alone is not enough: the input must have settled too
       *canBreak = 0;
       ret = nDose >= maxSS;
@@ -4890,15 +4821,18 @@ extern "C" void handleSSbolus(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->ix[*i])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
-                         istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
-                         canBreak, adjustEvidBolusLag, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
+                           istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
+                           canBreak, adjustEvidBolusLag, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20; *istate = 1;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20; *istate = 1;
     if (handleSSbolusLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i,
                             nx, istate, op, ind, u_inis, ctx, xout2, xp2,
                             curIi, adjustEvidBolusLag)) {
@@ -5168,7 +5102,7 @@ public:
     // never for a delay() model, whose recorded history must come from
     // consecutive cycles
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, op->ssAtol, op->ssRtol, rxSensLayDepth(rxSsLayTls, neq));
       if (aa.on) xin.assign(yp, yp + neq);
     }
   }
@@ -5193,8 +5127,8 @@ public:
     return true;
   }
   // a small residual alone is not enough: the input must have settled too
-  void checkSettled(rx_solving_options *op, int *canBreak) {
-    if (aa.on && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+  void checkSettled(rx_solving_options *op, const double *yp, int *canBreak) {
+    if (aa.on && *canBreak && !aa.settled(xin.data(), yp, op->ssAtol, op->ssRtol)) {
       *canBreak = 0;
     }
   }
@@ -5350,7 +5284,7 @@ static inline int solveSSinfIterate(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(op, yp, canBreak);
       if (*canBreak){
         return 0;
       }
@@ -5397,15 +5331,18 @@ extern "C" void solveSSinf(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->idose[*infBixds])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
-                      op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
-                      ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
+                        op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
+                        ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20;
     if (solveSSinfLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
                          op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
                          ei, curIi, dur, dur2, canBreak, ssStart)) {
@@ -5563,7 +5500,7 @@ extern "C" void solveSSinfLargeDur(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(op, yp, canBreak);
       if (*canBreak){
         nDup++;
       }
@@ -6125,6 +6062,8 @@ static void adjSsModeledFull(rx_solving_options_ind *ind, int infBixds, double t
   adjSsModeledLong(ind, c, wI, getDose(ind, ind->idose[infBixds]), t, yp, dur, 0.0, ii, 1, 1, lagged);
 }
 
+// the lag of a lagged steady-state record for the adjoint hand-off, -1 without one
+static inline double rxSsLagOrNone(bool isSsLag, double lag) { return isSsLag ? lag : -1.0; }
 void handleSS(int *neq,
               int *BadDose,
               double *InfusionRate,
@@ -6782,6 +6721,7 @@ void handleSS(int *neq,
             _adjSSinfFixed = (_wI == EVIDF_INF_DUR) ? 2 : 1;
             _adjSSinfFixW = (_wI == EVIDF_INF_DUR) ? (numDoseInf + 1) * _rawR : ((_f != 0.0) ? _rawR * dur / _f : 0.0);
             _adjSSinfFixW2 = (_wI == EVIDF_INF_DUR) ? numDoseInf * _rawR : 0.0;
+            _adjSSinfLag = rxSsLagOrNone(isSsLag, curLagExtra); _adjSSOverIi = overIi;
           } else if (_wI == EVIDF_MODEL_RATE_ON || _wI == EVIDF_MODEL_DUR_ON) {
             // modeled rate()/dur() lasting longer than ii: numDoseInf + 1 infusions of rate R = F*amt/dur run for offTime, then
             // numDoseInf of them; each one's dR/dp forcing and its moving stop (the ON->OFF boundary) as for one shorter than ii
@@ -7275,23 +7215,30 @@ typedef struct {
   std::vector<double> v;
   int n;              // leading records stored in order; -1 after a gap
   unsigned int gen;   // the par_solve() that stored them
+  int w;              // the row width of the solve that stored them (a peer model's own)
+  int nall;           // the records the solve had when it began (the layout below)
 } rxLhsStoreInd;
 static std::vector<rxLhsStoreInd> _rxLhsStore;
 static t_calc_lhs _rxLhsStoreFn = NULL;
 static rx_solve *_rxLhsStoreRx = NULL; // the solve the store belongs to
 static int _rxLhsStoreNlhs = 0;
 static unsigned int _rxLhsStoreGen = 1;
+static bool _rxLhsStorePeer = false; // asked with on == 2
 
 // Turns the store off; every new rxSolve() setup calls this
 extern "C" void rxLhsStoreReset(void) {
   _rxLhsStoreFn = NULL;
   _rxLhsStoreRx = NULL;
   _rxLhsStoreNlhs = 0;
+  _rxLhsStorePeer = false;
   std::vector<rxLhsStoreInd>().swap(_rxLhsStore);
 }
 
 // on != 0 stores every record's lhs row of the current solve's subjects from
-// the next solve on; returns the row width (op->nlhs), 0 when off
+// the next solve on; returns the row width (op->nlhs), 0 when off.  on == 2 returns
+// minus the width and also keeps the rows of a peer model's solve (ind_solve_peer())
+// and each record's transform values; a build without them answers with the positive
+// width.  Any other on != 0 keeps the installed model's rows only.
 extern "C" int rxLhsStoreSet(rx_solve *rx, int on) {
   rxLhsStoreReset();
   if (!on || rx == NULL || rx->op == NULL || calc_lhs_global == NULL ||
@@ -7302,23 +7249,42 @@ extern "C" int rxLhsStoreSet(rx_solve *rx, int on) {
   for (int k = 0; k < n; ++k) {
     _rxLhsStore[k].n = -1;
     _rxLhsStore[k].gen = 0;
+    _rxLhsStore[k].w = 0;
+    _rxLhsStore[k].nall = 0;
   }
   _rxLhsStoreNlhs = rx->op->nlhs;
   _rxLhsStoreFn = calc_lhs_global;
   _rxLhsStoreRx = rx;
-  return _rxLhsStoreNlhs;
+  _rxLhsStorePeer = on == 2;
+  return on == 2 ? -_rxLhsStoreNlhs : _rxLhsStoreNlhs;
 }
 
 // The row width while the store is on, 0 when off (its memory estimate)
 extern "C" int rxLhsStoreNlhs(void) { return _rxLhsStoreFn == NULL ? 0 : _rxLhsStoreNlhs; }
 
+// The doubles the store keeps per record (the widest row stored so far, plus the 4
+// transform values when asked with 2) and the bytes of its per-subject header
+extern "C" int rxLhsStoreRecordDoubles(void) {
+  int w = rxLhsStoreNlhs();
+  if (w == 0 || !_rxLhsStorePeer) return w;
+  for (size_t k = 0; k < _rxLhsStore.size(); ++k) {
+    if (_rxLhsStore[k].w > w) w = _rxLhsStore[k].w;
+  }
+  return w + 4;
+}
+extern "C" int rxLhsStoreIndBytes(void) { return (int)sizeof(rxLhsStoreInd); }
+
 // The stored rows of subject solveid (row j at j*nlhs), or NULL unless the
-// last par_solve() or ind_solve() of it stored all its records
+// last par_solve() or ind_solve() of it stored all its records.  Asked with 2,
+// *nlhs is the width of the model that stored them, and after the n rows come
+// n groups of 4 doubles, record j's rx_yj_, rx_lambda_, rx_hi_ and rx_low_ (the
+// transform values a model's calc_lhs leaves in the individual).
 extern "C" const double *rxLhsStoreGet(rx_solve *rx, int solveid, int *nlhs) {
   if (nlhs != NULL) *nlhs = _rxLhsStoreNlhs;
   if (_rxLhsStoreFn == NULL || rx != _rxLhsStoreRx || solveid < 0 ||
       (size_t)solveid >= _rxLhsStore.size()) return NULL;
   rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
+  if (nlhs != NULL && _rxLhsStorePeer) *nlhs = s.w;
   rx_solving_options_ind *ind = &(rx->subjects[solveid]);
   if (s.gen != _rxLhsStoreGen || s.n <= 0 || s.n != ind->n_all_times) return NULL;
   return s.v.data();
@@ -7330,29 +7296,61 @@ static inline void rxLhsStoreDrop(unsigned int cid) {
   if (_rxLhsStoreFn != NULL && (size_t)cid < _rxLhsStore.size()) _rxLhsStore[cid].n = -1;
 }
 
-static inline void rxLhsStoreRow(rx_solving_options_ind *ind, int solveid, int i) {
-  if (solveid < 0 || (size_t)solveid >= _rxLhsStore.size()) return;
-  rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
-  if (rxCalcLhsSwap != NULL || calc_lhs_global != _rxLhsStoreFn) {
-    s.n = -1; // another model's solve: the stored rows are no longer its last
-    return;
-  }
-  if (i == 0) {
-    s.n = 0;
-    s.gen = _rxLhsStoreGen;
-  }
-  // a record skipped (or stored by another solve) leaves the subject unread
-  if (s.gen != _rxLhsStoreGen || s.n < 0 || i > s.n) {
-    s.n = -1;
-    return;
-  }
-  size_t w = (size_t)_rxLhsStoreNlhs;
+// Record i's row when the store was asked with 2: the rows of all nall records,
+// then their transform values
+static inline void rxLhsStorePeerCopy(rx_solving_options_ind *ind, rxLhsStoreInd &s,
+                                      int i, size_t w) {
+  size_t nall = (size_t)s.nall;
+  if (s.v.size() < nall * (w + 4)) rxMemResize(lhsStore, s.v, nall * (w + 4));
+  std::copy(ind->lhs, ind->lhs + w, s.v.begin() + (size_t)i * w);
+  double *x = s.v.data() + nall * w + (size_t)i * 4;
+  x[0] = ind->yj;
+  x[1] = ind->lambda;
+  x[2] = ind->logitHi;
+  x[3] = ind->logitLow;
+}
+
+// Record i's row of the installed model
+static inline void rxLhsStoreCopy(rx_solving_options_ind *ind, rxLhsStoreInd &s,
+                                  int i, size_t w) {
   size_t need = (size_t)(i + 1) * w;
   if (s.v.size() < need) {
     size_t want = (size_t)ind->n_all_times * w;
     rxMemResize(lhsStore, s.v, want > need ? want : need);
   }
   std::copy(ind->lhs, ind->lhs + w, s.v.begin() + (size_t)i * w);
+}
+
+// The width of the row just computed; 0 when it does not belong in the store
+static inline size_t rxLhsStoreRowWidth(void) {
+  if (calc_lhs_global != _rxLhsStoreFn) return 0; // another installed model
+  if (rxCalcLhsSwap == NULL) return (size_t)_rxLhsStoreNlhs;
+  return _rxLhsStorePeer ? (size_t)rxPeerStoreNlhs : 0; // a peer's output function
+}
+
+static inline void rxLhsStoreRow(rx_solving_options_ind *ind, int solveid, int i) {
+  if (solveid < 0 || (size_t)solveid >= _rxLhsStore.size()) return;
+  rxLhsStoreInd &s = _rxLhsStore[(size_t)solveid];
+  size_t w = rxLhsStoreRowWidth();
+  if (w == 0) {
+    s.n = -1; // another model's solve: the stored rows are no longer its last
+    return;
+  }
+  if (i == 0) {
+    s.n = 0;
+    s.gen = _rxLhsStoreGen;
+    s.w = (int)w;
+    s.nall = ind->n_all_times;
+  }
+  // a record skipped (or stored by another solve) leaves the subject unread
+  // (as do records pushed under 2: that layout is fixed at the first record)
+  if (s.gen != _rxLhsStoreGen || s.n < 0 || i > s.n ||
+      (_rxLhsStorePeer && s.nall != ind->n_all_times)) {
+    s.n = -1;
+    return;
+  }
+  if (_rxLhsStorePeer) rxLhsStorePeerCopy(ind, s, i, w);
+  else rxLhsStoreCopy(ind, s, i, w);
   if (i == s.n) s.n++;
 }
 
@@ -7401,7 +7399,8 @@ updateSolve(rx_solving_options_ind *ind, rx_solving_options *op, int *neq,
     // way).  So updateSolveFire()'s push state is not read.  It is
     // thread-local storage, which costs a __tls_get_addr() per record (see
     // _rxTidRaw() in rxData.cpp).
-    calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
+    // An armed linCmt() costate sweep reads the outputs itself after the solve: nothing uses these.
+    if (!rxLcAdjActive() || _rxLhsStoreFn != NULL) calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
   } else {
     updateSolveFire(ind, op, neq, xout, i);
   }
@@ -7639,6 +7638,7 @@ extern "C" void *lsAdjUserPtr(void);
 extern "C" void lsAdjSetActive(int a);
 extern "C" void lsAdjPreEvent(double t, const double *y, int n, int rec);
 extern "C" void lsAdjInitStep(struct lsoda_context_t *ctx);
+extern "C" void lsAdjPushedDose(int k);
 extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx);
 extern "C" void lsAdjIter(struct lsoda_context_t *ctx, const double *y, int m);
 extern "C" void lsAdjPrja(struct lsoda_context_t *ctx, const double *y);
@@ -8190,6 +8190,7 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
             ind->idx = -1-trueIdx;
             handle_evid(ind->extraDoseEvid[trueIdx], neq[0],
                         ind->BadDose, ind->InfusionRate, ind->dose, yp, xout, neq[1], ind);
+            lsAdjPushedDose(trueIdx);
             ctx->state = 1;
             ind->idx = idx;
             ind->ixds = ixds;
@@ -8271,6 +8272,9 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
   ind->solveTime += rxSolveClock() - t0;
 }
 
+// lsoda_adjoint.cpp (#included below): an inner solve that keeps its forward record (rxode2AdjKeepCtl)
+extern "C" void ind_liblsodaOrKeep(rx_solve *rx, int solveid, t_dydt_liblsoda dydt_lls, t_dydt c_dydt,
+                                   t_update_inis u_inis);
 extern "C" void ind_liblsoda(rx_solve *rx, int solveid,
                              t_dydt_liblsoda dydt, t_update_inis u_inis){
   rx_solving_options *op = rx->op;
@@ -9341,6 +9345,8 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
   int localBadSolve = 0;
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
 
+  // linCmt costate sweep (rxode2LinCmtAdjArm()): the tape records while the subject solves
+  rxLcAdjBegin(ind);
   nx = ind->n_all_times;
   rc= ind->rc;
   double xp = ind->all_times[0];
@@ -9395,6 +9401,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
                     xp, ind->id, &i, nx, &istate, op, ind, u_inis, ctx);
         xp = xout;
       }
+      rxLcAdjRecord(ind, xout, yp);
       int _mtime_requeued = rxRetimeAfterRecord(rx, ind, yp, i, xout);
       // evid_() fires inside updateSolve(), shared by every method.
       updateSolve(ind, op, neq, xout, i, nx);
@@ -9408,6 +9415,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
     rxNewindAfterRecord(ind, i);
     ind->solvedIdx = i;
   }
+  rxLcAdjEnd(ind, solveid);
   ind->solveTime += rxSolveClock() - t0;
 }
 
@@ -11535,7 +11543,7 @@ static void ind_solve0(rx_solve *rx, unsigned int cid,
         ind_indLin(rx, cid, u_inis);
         break;
       case 2:
-        ind_liblsoda(rx, cid, dydt_lls, u_inis);
+        ind_liblsodaOrKeep(rx, cid, dydt_lls, c_dydt, u_inis);
         break;
       case 1:
         ind_lsoda(rx,cid, dydt_lsoda, u_inis, jdum, jt);
@@ -11899,13 +11907,16 @@ static void rxPeerFnsFill(rx_fn_pointers *tab, rx_solve *rx, const rx_peer_fns *
 static void rxSetSolveLayout(const rx_peer_fns *peer, bool other) {
   if (peer != NULL && peer->state != NULL && peer->nState > 0) {
     const void *pl = rxSensLayPeer(peer->state, peer->nState);
+    rxSsLayTls = pl;
     rxLsodaLayTls = rxSensLayLsoda(pl);
     rxRos4LayTls = rxSensLayRos4(pl);
   } else if (other) {
+    rxSsLayTls = rxSensLayNone();
     rxLsodaLayTls = &rxLsodaNoLay;
     rxRos4LayTls = rxRos4NoLay;
   } else {
     // the installed model, also inside a peer's solve: never the outer peer's layout
+    rxSsLayTls = NULL;
     rxLsodaLayTls = NULL;
     rxRos4LayTls = NULL;
   }
@@ -11929,6 +11940,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   rxLhsStoreDrop(cid);
   rx_fn_pointers *prevTab = rxPeerFnsTls;
   t_calc_lhs prevLhs = rxCalcLhsSwap;
+  const int prevStoreNlhs = rxPeerStoreNlhs;
   double *prevLhsRow = ind->lhs;
   double *prevLhsTls = rxPeerLhsTls;
   const int prevCmtOwn = ind->cmtOwn;
@@ -11939,6 +11951,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   bool lhsSwapped = false;   // ind->lhs points at the peer's own row until the solve is done
   const rxLsodaLay *prevLay = rxLsodaLayTls;
   const int *prevRosLay = rxRos4LayTls;
+  const void *prevSsLay = rxSsLayTls;
   rxSetSolveLayout(peer, rxIsPeerRhs(dydt_lls, dydt_lsoda, c_dydt));
   bool noRow = false;   // no memory for the peer's lhs row: the solve fails, the pool's row is too short for it
   if (peer != NULL) {
@@ -11948,6 +11961,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
     rxPeerSplit = peer->splitBolus;
     rxPeerSplitN = peer->splitBolus != NULL && peer->splitBolusN > 0 ? peer->splitBolusN : 0;
     rxCalcLhsSwap = (peer->calc_lhs != NULL && peer->calc_lhs != calc_lhs_global) ? peer->calc_lhs : NULL;
+    rxPeerStoreNlhs = peer->nlhs;
     if (rxCalcLhsSwap != NULL && rx->op != NULL && peer->nlhs > rx->op->nlhs) {
       double *w = rxPeerLhsBuf(peer->nlhs);
       if (w != NULL) { ind->lhs = w; rxPeerLhsTls = w; lhsSwapped = true; } else noRow = true;
@@ -11970,6 +11984,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   }
   rxPeerFnsTls = prevTab;
   rxCalcLhsSwap = prevLhs;
+  rxPeerStoreNlhs = prevStoreNlhs;
   rxPeerLhsTls = prevLhsTls;
   // a row the solve set up itself (the current thread's slice) stays: the caller goes on with it
   if (lhsSwapped) ind->lhs = prevLhsRow;
@@ -11979,6 +11994,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   rxPeerSplitN = prevSplitN;
   rxLsodaLayTls = prevLay;
   rxRos4LayTls = prevRosLay;
+  rxSsLayTls = prevSsLay;
   ind->fns = prevTab != NULL ? prevTab : &(rx->fns);
 }
 
@@ -12781,11 +12797,35 @@ extern "C" SEXP _rxTestParSolveAfterPush(void) {
   return R_NilValue;
 }
 
+// Solve every subject through ind_solve_peer() with a peer model's (its
+// rxModelVars() `mv`, same states and parameters) output function and width
+static void rxTestLhsStorePeerSolve(rx_solve *rx, SEXP mv) {
+  SEXP trans = VECTOR_ELT(mv, RxMv_trans);
+  const char *lib = CHAR(STRING_ELT(trans, 0));
+  t_dydt p_dydt = (t_dydt) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 3)));
+  t_update_inis p_inis = (t_update_inis) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 8)));
+  t_dydt_lsoda_dum p_lsoda = (t_dydt_lsoda_dum) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 9)));
+  t_jdum_lsoda p_jdum = (t_jdum_lsoda) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 10)));
+  t_dydt_liblsoda p_lls = (t_dydt_liblsoda) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 13)));
+  int p_jt = (strcmp(CHAR(STRING_ELT(trans, 1)), "fulluser") == 0) ? 1 : 2;
+  rx_peer_fns peer;
+  memset(&peer, 0, sizeof(peer));
+  peer.calc_lhs = (t_calc_lhs) R_GetCCallable(lib, CHAR(STRING_ELT(trans, 5)));
+  peer.nlhs = Rf_length(VECTOR_ELT(mv, RxMv_lhs));
+  peer.splitBolus = rx->splitBolus;
+  peer.splitBolusN = rx->splitBolusN;
+  assignFuns();
+  for (int j = 0; j < rx->nsim * rx->nsub; j++) {
+    ind_solve_peer(rx, (unsigned int)j, p_lls, p_lsoda, p_jdum, p_dydt, p_inis, p_jt, &peer);
+  }
+}
+
 // Test hook for the lhs store (slots 147-148), called through the pointer table
 // as a downstream package calls it: on the current (setup-only) solve, set the
-// store to `on` (unless NA), solve `nsolve` times and return list(nlhs, rows, evid) with
-// each subject's stored rows (NULL when not stored) and record evids.
-extern "C" SEXP _rxTestLhsStore(SEXP ptrs, SEXP onS, SEXP nsolveS) {
+// store to `on` (unless NA), solve `nsolve` times, then once more as the peer `peerS`
+// (unless NULL) and return list(nlhs, rows, evid, trans) with each subject's stored
+// rows (NULL when not stored), record evids and, under on == 2, transform values.
+extern "C" SEXP _rxTestLhsStore(SEXP ptrs, SEXP onS, SEXP nsolveS, SEXP peerS) {
   int (*set)(rx_solve *, int) = (int (*)(rx_solve *, int)) R_ExternalPtrAddrFn(VECTOR_ELT(ptrs, 147));
   const double *(*get)(rx_solve *, int, int *) =
     (const double *(*)(rx_solve *, int, int *)) R_ExternalPtrAddrFn(VECTOR_ELT(ptrs, 148));
@@ -12793,10 +12833,12 @@ extern "C" SEXP _rxTestLhsStore(SEXP ptrs, SEXP onS, SEXP nsolveS) {
   int on = Rf_asInteger(onS), nlhs = -1;
   if (on != NA_INTEGER) nlhs = set(rx, on); // NA leaves the store as the setup left it
   for (int k = Rf_asInteger(nsolveS); k-- > 0; ) par_solve(rx);
+  if (!Rf_isNull(peerS)) rxTestLhsStorePeerSolve(rx, peerS);
   int n = rx->nsub * rx->nsim;
   rxProtect rx_protect;
   SEXP rows = rx_protect.protect(Rf_allocVector(VECSXP, n));
   SEXP evid = rx_protect.protect(Rf_allocVector(VECSXP, n));
+  SEXP tr = rx_protect.protect(Rf_allocVector(VECSXP, n));
   for (int id = 0; id < n; ++id) {
     rx_solving_options_ind *ind = &(rx->subjects[id]);
     int nr = ind->n_all_times, w = 0;
@@ -12810,12 +12852,21 @@ extern "C" SEXP _rxTestLhsStore(SEXP ptrs, SEXP onS, SEXP nsolveS) {
       for (int c = 0; c < w; ++c) REAL(m)[j + (size_t)c * nr] = s[(size_t)j * w + c];
     }
     SET_VECTOR_ELT(rows, id, m);
+    if (on != 2) continue;
+    SEXP t = rx_protect.protect(Rf_allocMatrix(REALSXP, nr, 4));
+    const double *x = s + (size_t)nr * w;
+    for (int j = 0; j < nr; ++j) {
+      for (int c = 0; c < 4; ++c) REAL(t)[j + (size_t)c * nr] = x[(size_t)j * 4 + c];
+    }
+    SET_VECTOR_ELT(tr, id, t);
   }
-  SEXP ret = rx_protect.protect(Rf_allocVector(VECSXP, 3));
+  SEXP ret = rx_protect.protect(Rf_allocVector(VECSXP, 4));
   SET_VECTOR_ELT(ret, 0, Rf_ScalarInteger(nlhs));
   SET_VECTOR_ELT(ret, 1, rows);
   SET_VECTOR_ELT(ret, 2, evid);
-  SEXP nm = rx_protect.protect(Rf_allocVector(STRSXP, 3));
+  SET_VECTOR_ELT(ret, 3, tr);
+  SEXP nm = rx_protect.protect(Rf_allocVector(STRSXP, 4));
+  SET_STRING_ELT(nm, 3, Rf_mkChar("trans"));
   SET_STRING_ELT(nm, 0, Rf_mkChar("nlhs"));
   SET_STRING_ELT(nm, 1, Rf_mkChar("rows"));
   SET_STRING_ELT(nm, 2, Rf_mkChar("evid"));
