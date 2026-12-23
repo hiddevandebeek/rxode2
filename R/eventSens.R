@@ -2439,6 +2439,30 @@
   lapply(derivs, .fix)
 }
 
+#' History calls carry the variable in their C name, as codegen writes them
+#'
+#' `lag0(wt,1)` is `lag0_wt(wt,1)` and `lag(wt)` is `lag_wt1(wt)`.  A difference along the covariate
+#' leaves `lag0((wt)+h,1)`; the macros of `lag()` ignore their argument, so that difference is 0.
+#' @param expr C expression lines
+#' @return `expr` with every history call renamed
+#' @noRd
+.rxEventSensCHist <- function(expr) {
+  .m <- gregexpr("(?<![A-Za-z0-9_.])(lag0?|lead0?|diff0?|first|last)(\\(((?:[^()]|(?2))*)\\))", expr, perl = TRUE)
+  regmatches(expr, .m) <- lapply(regmatches(expr, .m), function(.calls) {
+    vapply(
+      .calls,
+      function(.call) {
+        .var <- regmatches(.call, regexpr("(?<=\\()\\(*\\s*\\K[A-Za-z.][A-Za-z0-9_.]*", .call, perl = TRUE))
+        .one <- if (grepl(",", .call, fixed = TRUE)) "" else "1"
+        sub("(", paste0("_", .var, .one, "("), .call, fixed = TRUE)
+      },
+      "",
+      USE.NAMES = FALSE
+    )
+  })
+  expr
+}
+
 #' Rewrite indexed nlmixr2 parameters into their codegen locals
 #'
 #' Maps nlmixr2's indexed `THETA[n]`/`ETA[n]` to the codegen locals
@@ -2479,12 +2503,7 @@
       perl = TRUE
     )
   }
-  # history calls carry the variable in their C name, as codegen writes them: lag0(wt,1) -> lag0_wt(wt,1),
-  # lag(wt) -> lag_wt1(wt).  lag()'s macro ignores its argument, so a difference along the covariate is 0.
-  .hist <- "(?<![A-Za-z0-9_.])(lag0?|lead0?|diff0?|first|last)\\("
-  .var <- "([A-Za-z.][A-Za-z0-9_.]*)"
-  expr <- gsub(paste0(.hist, "\\s*", .var, "\\s*\\)"), "\\1_\\21(\\2)", expr, perl = TRUE)
-  expr <- gsub(paste0(.hist, "(\\(*)\\s*", .var), "\\1_\\3(\\2\\3", expr, perl = TRUE)
+  expr <- .rxEventSensCHist(expr)
   # dosenum() is no C function: codegen reads the subject's dose count
   expr <- gsub("(?<![A-Za-z0-9_.])dosenum\\(\\s*\\)", "((double)_ind->dosenum)", expr, perl = TRUE)
   expr <- gsub("\\brx__tls_([0-9]+)__", "_rxTlS(\\1)", expr, perl = TRUE)

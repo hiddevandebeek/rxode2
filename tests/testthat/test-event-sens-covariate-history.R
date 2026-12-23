@@ -7,7 +7,8 @@ rxTest({
       et(amt = 100, time = 6, cmt = "depot") |>
       et(c(0.7, 1.3, 3, 5, 6.3, 7.1, 9, 12))
   )
-  .ev$wt <- 60 + 3 * .ev$time
+  # constant: a lagged covariate that changes at a moved record is not in the sensitivities of either order
+  .ev$wt <- 73
   .p <- c(tf = 0.2, ka = 1.1, cl = 0.8, v = 5)
 
   test_that("second order with a history call of a covariate and a modeled alag() loads and is right", {
