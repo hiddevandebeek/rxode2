@@ -800,6 +800,14 @@ rxD <- function(name, derivatives) {
 ## dGen, the generation the translation cache is keyed on.
 .rxSEstate$dTemplates <- NULL
 .rxSEstate$dGen <- 0L
+## The linCmtB() translation cache (.rxSElinGet(), .rxSElinPut()): one environment keyed by a
+## hash, its byte count, and hit / miss counters
+.rxSEstate$linCache <- NULL
+.rxSEstate$linBytes <- 0
+.rxSEstate$linN <- 0L
+.rxSEstate$linHits <- 0L
+.rxSEstate$linMiss <- 0L
+.rxSEstate$linNBusy <- NULL
 
 .rxSEinvalidate <- function() {
   .rxSEstate$dTemplates <- NULL
@@ -839,11 +847,107 @@ rxD <- function(name, derivatives) {
 ## decline reason names only the FIRST thing the C walk could not do.
 ## linCmt() also carries session state through rxToSE().
 .rxSEcallerFree <- function(txt, toSE = FALSE) {
-  .f <- regmatches(txt, gregexpr("[A-Za-z_.][A-Za-z0-9_.]*(?=\\()", txt, perl = TRUE))[[1]]
+  ## as.character() writes numbers by OutDec, which no key holds; a backtick can hide a name
+  if (!identical(getOption("OutDec", "."), ".") || grepl("`", txt, fixed = TRUE)) {
+    return(FALSE)
+  }
+  .f <- regmatches(txt, gregexpr("[A-Za-z_.][A-Za-z0-9_.]*(?=\\s*\\()", txt, perl = TRUE))[[1]]
   if (toSE && any(startsWith(.f, "linCmt"))) {
     return(FALSE)
   }
   all(.f %in% .rxDtemplates()$known)
+}
+
+## The R walker's linCmtB() translations are cached too (the C translator does not take that text).
+## An answer depends on the translation state: the C stamp, the event-sensitivity mode (stepZeroD),
+## whether a left-hand side is being written and whether the C translator is on.  The key is a hash
+## of the kind, that state and the text.  The hashes are kept in a fixed number of buckets (the
+## first three hex digits), each a named character vector: an environment binding per hash would
+## intern an R symbol that is never freed.  Only answers that call nothing from the caller's
+## environment are kept (.rxSEcallerFree()), an answer larger than the bound is not kept, and the
+## cache holds at most a quarter of options(rxode2.symengineCacheMB=) in answer bytes, then is
+## emptied.
+.rxSElinStamp <- function() {
+  c(
+    .rxSEstamp(),
+    as.integer(isTRUE(.rxSEstate$stepZeroD)),
+    as.integer(isTRUE(.rxSEstate$isLhs)),
+    ## a nested translation takes the C or the R route by this option
+    as.integer(isTRUE(getOption("rxode2.symengineC", TRUE)))
+  )
+}
+
+## The globals a nested rxToSE()/rxFromSE() resets (the caller's environment, the derivative
+## mode, the linCmt() context).  A walk that translates again restores them, so the rest of the
+## walk -- and a linCmtB() node cache hit, which skips that walk -- sees the caller's.
+.rxSEglobalsSave <- function() {
+  list(
+    fromParent = .rxFromSE.envir$parent,
+    toParent = .rxToSE.envir$parent,
+    st = mget(c("fromNumDer", "promoteLinB", "isLhs", "lastAssignedDdt"), envir = .rxSEstate),
+    lin = as.list(.rxToSElinCmt, all.names = TRUE)
+  )
+}
+
+.rxSEglobalsRestore <- function(s) {
+  .rxFromSE.envir$parent <- s$fromParent
+  .rxToSE.envir$parent <- s$toParent
+  list2env(s$st, envir = .rxSEstate)
+  rm(list = ls(.rxToSElinCmt, all.names = TRUE), envir = .rxToSElinCmt)
+  list2env(s$lin, envir = .rxToSElinCmt)
+  invisible()
+}
+
+.rxSElinKey <- function(kind, st, txt) {
+  digest::digest(paste(c(kind, st, txt), collapse = "\001"), algo = "md5", serialize = FALSE)
+}
+
+.rxSElinClear <- function() {
+  .rxSEstate$linCache <- NULL
+  .rxSEstate$linBytes <- 0
+  .rxSEstate$linN <- 0L
+  invisible()
+}
+
+.rxSElinGet <- function(key) {
+  .h <- unname(.rxSEstate$linCache[[substr(key, 1L, 3L)]][key])
+  if (is.null(.h) || is.na(.h)) {
+    .h <- NULL
+    .rxSEstate$linMiss <- .rxSEstate$linMiss + 1L
+  } else {
+    .rxSEstate$linHits <- .rxSEstate$linHits + 1L
+  }
+  .h
+}
+
+.rxSElinPut <- function(key, val, st, txt) {
+  ## the state must be what the walk started with (a nested translation may change it),
+  ## and the walk must not have called anything of the caller's
+  if (
+    !is.character(val) ||
+      length(val) != 1L ||
+      !identical(.rxSElinStamp(), st) ||
+      !.rxSEcallerFree(txt)
+  ) {
+    return(invisible())
+  }
+  .cap <- .rxSEstamp()[8L] * 262144
+  .sz <- nchar(val, "bytes") + 200
+  if (.sz > .cap) {
+    return(invisible())
+  }
+  if (!is.environment(.rxSEstate$linCache) || .rxSEstate$linBytes + .sz > .cap || .rxSEstate$linN >= 16384L) {
+    .rxSEstate$linCache <- new.env(parent = emptyenv())
+    .rxSEstate$linBytes <- 0
+    .rxSEstate$linN <- 0L
+  }
+  .rxSEstate$linBytes <- .rxSEstate$linBytes + .sz
+  .rxSEstate$linN <- .rxSEstate$linN + 1L
+  .bk <- substr(key, 1L, 3L)
+  .b <- .rxSEstate$linCache[[.bk]]
+  .b[key] <- val
+  assign(.bk, .b, envir = .rxSEstate$linCache)
+  invisible()
 }
 
 ## decline reasons the C translators report (seWhy in src/seFromSEarena.h):
@@ -869,6 +973,7 @@ rxD <- function(name, derivatives) {
 #' @family Symbolic tools
 rxSymEngineCacheReset <- function() {
   .Call(`_rxode2_seCacheResetR`)
+  .rxSElinClear()
   invisible()
 }
 
@@ -1827,6 +1932,14 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 ## the value of each in the `yes` branch; NULL when it is not a comparison or
 ## logical function (only those are 0 or 1)
 .rxSEifelseKnown <- function(cond) {
+  # a hard-switch placeholder is a comparison too
+  if (
+    inherits(cond, "Basic") &&
+      symengine::get_type(cond) == "Symbol" &&
+      exists(as.character(cond), envir = .rxSEstate$hardTab, inherits = FALSE)
+  ) {
+    return(list(list(c = cond, v = 1L)))
+  }
   if (
     !inherits(cond, "Basic") ||
       symengine::get_type(cond) != "FunctionSymbol" ||
@@ -3629,6 +3742,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 }
 
 .rxUnXi <- function(x) {
+  x <- .rxSEunHard(x)
   ## IDEMPOTENT.  The bare pattern also matches INSIDE an already-renamed
   ## `rx_xi_1`, turning it into `rxrx_xi_1` -- which then leaks into the
   ## generated model as a free parameter ("the following parameter(s) are
@@ -3872,7 +3986,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 }
 
 .rxFromSEvec <- function(x) {
-  .x <- as.character(x)
+  .x <- .rxSEunHard(as.character(x))
   if (.rxFromSEuseC()) {
     .step <- vapply(.x, .rxSEhasStepD, logical(1), USE.NAMES = FALSE)
     .ret <- rep(NA_character_, length(.x))
@@ -3906,6 +4020,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 ## emitter (with the cache) first, then -- only for what it declines -- the
 ## .rxUnXi()/tuple-Subs rewrites and the R walker, whose answer is cached too.
 .rxFromSEtxt <- function(txt) {
+  txt <- .rxSEunHard(txt)
   if (.rxSEhasStepD(txt)) {
     return(.rxFromSEstepD(txt))
   }
@@ -3930,10 +4045,33 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
     }
     .why <- attr(.c, "why")
   }
+  .lin <- !.useC && .rxFromSEuseC() && isTRUE(getOption("rxode2.symengineCache", TRUE))
+  if (.lin) {
+    ## linCmtB() text only reaches the R walker, whose second derivatives round-trip
+    ## through symengine: remember the answer
+    .st <- .rxSElinStamp()
+    .key <- .rxSElinKey("t", .st, txt)
+    .hit <- .rxSElinGet(.key)
+    if (!is.null(.hit)) {
+      return(.hit)
+    }
+  }
+  .stamp <- .rxSEstamp()
   .ret <- .rxFromSE(eval(parse(text = paste0("quote({", .x2, "})"))))
+  if (.lin) {
+    .rxSElinPut(.key, .ret, .st, txt)
+  }
   if (
-    .useC && is.character(.ret) && length(.ret) == 1L && !identical(.why, .rxSEwhyUnknownFn) && .rxSEcallerFree(txt)
+    .useC &&
+      is.character(.ret) &&
+      length(.ret) == 1L &&
+      !identical(.why, .rxSEwhyUnknownFn) &&
+      .rxSEcallerFree(txt) &&
+      identical(.rxSEstamp(), .stamp)
   ) {
+    ## the walk's nested translations may leave the cache on another state; an
+    ## empty translation puts it back on ours before the answer is stored
+    .rxFromSEC(character(0))
     .Call(`_rxode2_seCachePutR`, 0L, txt, .ret)
   }
   .ret
@@ -4295,6 +4433,41 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
   .g
 }
 
+## Is x a Subs(Derivative(linCmtB(...), v...), ...) or Derivative(linCmtB(...), v...) call?
+.rxFromSEnodeCacheable <- function(x) {
+  .d <- x[[1]]
+  if (identical(.d, quote(`Subs`))) {
+    if (length(x) != 4L || !is.call(x[[2]])) {
+      return(FALSE)
+    }
+    x <- x[[2]]
+    .d <- x[[1]]
+  }
+  identical(.d, quote(`Derivative`)) && length(x) >= 3L && is.call(x[[2]]) && identical(x[[2]][[1]], quote(`linCmtB`))
+}
+
+## The walker's answer for such a node: it depends on the call and the translation state alone,
+## and a model repeats the same few of them hundreds of times.
+.rxFromSEnode <- function(x) {
+  .st <- .rxSElinStamp()
+  .k <- paste(
+    deparse(x, width.cutoff = 500L, control = c("keepNA", "keepInteger", "niceNames", "digits17")),
+    collapse = ""
+  )
+  .key <- .rxSElinKey("n", .st, .k)
+  .hit <- .rxSElinGet(.key)
+  if (!is.null(.hit)) {
+    return(.hit)
+  }
+  .old <- .rxSEstate$linNBusy
+  .rxSEstate$linNBusy <- x
+  .ret <- tryCatch(.rxFromSE(x), finally = {
+    .rxSEstate$linNBusy <- .old
+  })
+  .rxSElinPut(.key, .ret, .st, .k)
+  .ret
+}
+
 ## Subs() splices a replacement's parse tree where its symbol stood.  The
 ## grouping class of a replacement: "" for a symbol, number or call, "a" a sum
 ## or difference, "m" a product or quotient, "p" a power, "u" a sign, "o" any
@@ -4356,6 +4529,15 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
 #' @rdname rxToSE
 .rxFromSE <- function(x) {
   rxReq("symengine")
+  if (
+    is.call(x) &&
+      isTRUE(getOption("rxode2.symengineCache", TRUE)) &&
+      !identical(.rxSEstate$linNBusy, x) &&
+      .rxFromSEnodeCacheable(x)
+  ) {
+    ## the walk calls .rxFromSE(x) again for the same x: linNBusy lets that one through
+    return(.rxFromSEnode(x))
+  }
   if (is.name(x) || is.atomic(x)) {
     .ret <- .rxFromSEnum(x)
     .ret <- .rxRepRxQ(.ret)
@@ -5008,6 +5190,9 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
           ## gradient for any such model (`ui$foceiOuter` returned NULL, and
           ## est="vae" nonMuTheta="grad" silently fell back).
           .derivMore <- function(.txt, .var) {
+            ## the nested rxToSE()/rxFromSE() below reset the walk's globals: put them back
+            .glob <- .rxSEglobalsSave()
+            on.exit(.rxSEglobalsRestore(.glob), add = TRUE)
             ## `rx__sens_<state>_BY_<param>` is the solved form's first-order
             ## sensitivity placeholder (`.rxLinCmtBstateGrad()`): an opaque
             ## symbol carrying no declared dependence on anything.  When the
@@ -5328,6 +5513,112 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
   NULL
 }
 
+## Hard switches.  A comparison of nlmixr2est's proportional-error zero guard,
+## `if (rx_rll_ * 1e30 <= 0)` or `v*1e30 < floor*1e30`, has exactly this form: a
+## symbolic value times 1e30 against a numeric constant.  It is a switch that is
+## exactly locally constant: its tanh bump has a width of ~1e-31, so it never
+## reaches a row.  symengine cannot know that: for a compound argument its
+## derivative is a Subs(Derivative(rxLeq(_xi_1, 0), _xi_1), ..) tuple that carries the
+## whole argument, nested into every higher order (megabytes at third order).  Such a
+## switch is therefore built as a constant placeholder symbol, so every derivative of it
+## is 0 at once, and the symbol is replaced by the comparison again in the text that
+## rxFromSE() converts (.rxSEunHard()).  Nothing else matches: the second operand must
+## be a numeric constant, the operator an inequality, and crossTime() expressions get
+## the comparison back (.rxSEunHardBasic()), as their frozen-state substitution has to
+## see the states in it, as does every free-symbol query (.rxEventSensFreeSyms()).
+## A placeholder is named by symengine's hash of the comparison,
+## so the names stay short however long the comparison is and the same comparison
+## is always the same name.  The table is NOT emptied by rxSymEngineCacheReset():
+## an environment loaded earlier (nlmixr2est keeps the outer model's) still holds
+## its placeholders when the next rxS() starts a new translation session, and
+## would lose the comparisons ("rx_hs_... required for solving").
+.rxSEhardOps <- c("rxLeq", "rxLt", "rxGt", "rxGeq")
+.rxSEstate$hardTab <- new.env(parent = emptyenv())
+.rxSEhardRe <- "(?<![A-Za-z0-9_.])rx_hs_[A-Za-z0-9]+(?![A-Za-z0-9_.])"
+
+.rxSEhardReset <- function() {
+  rm(list = ls(.rxSEstate$hardTab, all.names = TRUE), envir = .rxSEstate$hardTab)
+  invisible()
+}
+
+## TRUE when args are `v*1e30` and a numeric constant, the guard's form
+.rxSEhardForm <- function(args) {
+  if (length(args) != 2L) {
+    return(FALSE)
+  }
+  .a <- args[[1L]]
+  if (!inherits(.a, "Basic") || symengine::get_type(.a) != "Mul") {
+    return(FALSE)
+  }
+  .f <- symengine::get_args(.a)
+  if (
+    length(.f) < 2L || symengine::get_type(.f[[1L]]) != "RealDouble" || as.numeric(symengine::evalf(.f[[1L]])) != 1e30
+  ) {
+    return(FALSE)
+  }
+  !is.null(.rxSEconstNum(args[2L]))
+}
+
+.rxSEhardStep <- function(name, args) {
+  if (!any(name == .rxSEhardOps) || !.rxSEhardForm(args)) {
+    return(NULL)
+  }
+  .txt <- as.character(symengine::FunctionSymbol(name, args))
+  .base <- paste0("rx_hs_", symengine::get_hash(symengine::FunctionSymbol(name, args)))
+  .used <- vapply(symengine::free_symbols(args[[1L]]), as.character, "")
+  .nm <- .base
+  .i <- 1L
+  # a name that is a symbol of this comparison or another comparison's is not used
+  while (
+    any(.nm == .used) ||
+      (exists(.nm, envir = .rxSEstate$hardTab, inherits = FALSE) &&
+        !identical(.rxSEstate$hardTab[[.nm]]$txt, .txt))
+  ) {
+    .i <- .i + 1L
+    .nm <- paste0(.base, "x", .i)
+  }
+  assign(.nm, list(txt = .txt, fun = name, args = args), envir = .rxSEstate$hardTab)
+  symengine::S(.nm)
+}
+
+## symengine text with its hard-switch placeholders replaced by the comparisons
+.rxSEunHard <- function(x) {
+  if (length(.rxSEstate$hardTab) == 0L || !any(grepl("rx_hs_", x, fixed = TRUE))) {
+    return(x)
+  }
+  for (.k in 1:100) {
+    .nm <- unique(unlist(regmatches(x, gregexpr(.rxSEhardRe, x, perl = TRUE))))
+    .nm <- .nm[vapply(.nm, exists, NA, envir = .rxSEstate$hardTab, inherits = FALSE)]
+    if (length(.nm) == 0L) {
+      break
+    }
+    for (.n in .nm) {
+      .r <- gsub("\\", "\\\\", paste0("(", .rxSEstate$hardTab[[.n]]$txt, ")"), fixed = TRUE)
+      x <- gsub(paste0("(?<![A-Za-z0-9_.])", .n, "(?![A-Za-z0-9_.])"), .r, x, perl = TRUE)
+    }
+  }
+  x
+}
+
+## a symengine expression with its hard-switch placeholders replaced by the comparisons
+.rxSEunHardBasic <- function(x) {
+  if (length(.rxSEstate$hardTab) == 0L || !inherits(x, "Basic")) {
+    return(x)
+  }
+  for (.k in 1:100) {
+    .fs <- vapply(symengine::free_symbols(x), as.character, "")
+    .fs <- .fs[vapply(.fs, exists, NA, envir = .rxSEstate$hardTab, inherits = FALSE)]
+    if (length(.fs) == 0L) {
+      break
+    }
+    for (.n in .fs) {
+      .h <- .rxSEstate$hardTab[[.n]]
+      x <- symengine::subs(x, symengine::S(.n), symengine::FunctionSymbol(.h$fun, .h$args))
+    }
+  }
+  x
+}
+
 ## Every opaque FunctionSymbol closure shares one body, written once here and
 ## byte-compiled when the package is built (the factory is compiled explicitly
 ## because a closure made by an interpreted factory keeps an interpreted body).
@@ -5368,6 +5659,12 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
       .c <- .rxSEexactBasic(.args[[3L]])
       if (!is.null(.b) && !is.null(.c) && .rxSEsameValue(.b, .c)) {
         return(.b)
+      }
+    }
+    if (any(name == .rxSEstepFun)) {
+      .hs <- .rxSEhardStep(name, .args)
+      if (!is.null(.hs)) {
+        return(.hs)
       }
     }
     symengine::FunctionSymbol(name, .args)

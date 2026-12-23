@@ -14,6 +14,18 @@
 
 ## New features
 
+- Model libraries are built by calling `make` with the makefiles `R CMD SHLIB` would use, instead of through `R CMD SHLIB`
+  (Unix only; same flags and the same library, one R start-up less per model, about 0.2 s).
+  `R CMD SHLIB` is still used when the two could differ, and builds the model again if `make` fails.
+  `options(rxode2.compile.direct = FALSE)` always uses `R CMD SHLIB`.
+- Speed: the liblsoda adjoint sweep multiplies the step-matrix inverse with all vectors of a level in one call, with
+  loops of compile-time size for up to 8 states.  Gradients are bit-identical for up to 4 states; for 5 and more they
+  may differ in the last digits.
+
+- Speed: the liblsoda adjoint sweep inverts the step matrix in place and stores the inverse by columns, with loops of
+  compile-time size for up to 8 states (an 8-state FOCEi gradient takes about 20 % less time).  Gradients are the same
+  up to rounding (bit-identical for up to 4 states).
+
 - Time-varying covariates: the value a right-hand-side call reads strictly inside a record interval (locf, nocb, midpoint
   constant; linear from the two end records) is kept per thread for the subject's current interval instead of searched
   and filtered on every call, in the forward solve and in the backward sweep of the adjoint.  Results are bit-identical.
@@ -692,6 +704,11 @@
   the ones a model does not call and compiling a small model is faster.
 
 ## Bug fixes
+
+- `method = "indLin"` (and so `matExp()` models) now holds a switched-off compartment (`evid = 2`
+  with a negative `cmt`), and its sensitivity compartments, until it is turned on again, as the other
+  solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
+  moving into other compartments, which made the solution wrong.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
@@ -1832,6 +1849,10 @@
 
 ### Solving
 
+- The generated Jacobian now zeroes the rows of a compartment switched off
+  (`evid = 2`, negative `cmt`) and of its sensitivities, as the model's
+  `d/dt()` already does, so `method = "ros4"` keeps its accuracy while a
+  compartment is off.
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,
