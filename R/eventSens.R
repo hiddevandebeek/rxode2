@@ -2479,6 +2479,12 @@
       perl = TRUE
     )
   }
+  # history calls carry the variable in their C name, as codegen writes them: lag0(wt,1) -> lag0_wt(wt,1),
+  # lag(wt) -> lag_wt1(wt).  lag()'s macro ignores its argument, so a difference along the covariate is 0.
+  .hist <- "(?<![A-Za-z0-9_.])(lag0?|lead0?|diff0?|first|last)\\("
+  .var <- "([A-Za-z.][A-Za-z0-9_.]*)"
+  expr <- gsub(paste0(.hist, "\\s*", .var, "\\s*\\)"), "\\1_\\21(\\2)", expr, perl = TRUE)
+  expr <- gsub(paste0(.hist, "(\\(*)\\s*", .var), "\\1_\\3(\\2\\3", expr, perl = TRUE)
   # dosenum() is no C function: codegen reads the subject's dose count
   expr <- gsub("(?<![A-Za-z0-9_.])dosenum\\(\\s*\\)", "((double)_ind->dosenum)", expr, perl = TRUE)
   expr <- gsub("\\brx__tls_([0-9]+)__", "_rxTlS(\\1)", expr, perl = TRUE)
