@@ -13,6 +13,7 @@
 #include "par_solve.h"  // isIgnoredDoseRecord()
 #include "../inst/include/rxTls.h"
 #include <vector>
+extern void calc_lhs(int cSub, double t, double *A, double *lhs);  // par_solve.cpp (C++ linkage)
 
 // written by the main thread before a solve, only read by the solver threads
 typedef void (*tapeFn_t)(struct rx_solving_options_ind_s *, int);
@@ -35,34 +36,22 @@ void rxode2LinCmtAdjArm(rxLcAdjCb_t fn, void *ctx) {
 }
 
 // what the solve did with the dosing record at sorted position at (rxode2LinCmtAdj.h)
-// No tape was recorded (the forward sensitivities of rxode2lincmt ask here): f() of the dosing record at sorted
-// position at, as handle_evid() reads it, at the record's time and position in the solve.  The f() that gives an
-// infusion its length or rate is read at its data record (getAmtAtRecord())
-static double rxLcRecF(rx_solving_options_ind *ind, int at, int raw) {
-  rx_solving_options *op = (ind->op ? ind->op : &op_global);
-  const int idx = ind->idx, keep = ind->cmt;
-  int cmt, whI, x1, x2, x4;
-  getWh(getEvid(ind, raw), &x1, &cmt, &x2, &whI, &x4);
-  ind->idx = at;
-  double f;
-  if (whI == EVIDF_INF_RATE || whI == EVIDF_MODEL_RATE_ON || whI == EVIDF_MODEL_DUR_ON) {
-    ind->cmt = cmt;
-    f = getAmtAtRecordShiftNA(ind, raw, 1.0, getSolve(at), 0.0, 0);
-    ind->cmt = keep;
-  } else {
-    const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
-    f = getAmtNoFlag(ind, ind->id, cmt, 1.0, t, getSolve(at));
-  }
-  ind->idx = idx;
-  return f;
-}
-
 int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
   rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
   rx_solving_options *op = (ind->op ? ind->op : &op_global);
   const int raw = ind->ix[at], keep = ind->wh0;
   *f = NA_REAL;
-  if (adjFn == NULL) *f = rxLcRecF(ind, at, raw);
+  if (adjFn == NULL) {
+    // no tape was recorded (the forward sensitivities of rxode2lincmt ask here): f() as handle_evid() reads it, at
+    // the record's time and position in the solve
+    const int idx = ind->idx;
+    int cmt0, x1, x2, x3, x4;
+    getWh(getEvid(ind, raw), &x1, &cmt0, &x2, &x3, &x4);
+    const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
+    ind->idx = at;
+    *f = getAmtNoFlag(ind, ind->id, cmt0, 1.0, t, getSolve(at));
+    ind->idx = idx;
+  }
   for (size_t k = adjFn == NULL ? 0 : recs.size(); k-- > 0;) {
     if (recs[k].raw != raw) continue;
     if (recs[k].skip) return -2;
@@ -78,8 +67,6 @@ int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
   ind->wh0 = keep;
   return on < 0 ? -1 : ind->idose[on];
 }
-
-extern "C" void calc_lhs(int cSub, double t, double *A, double *lhs);
 
 // The model's output lines for the dosing record at sorted position at, with the record's own covariates, as alag(),
 // rate() and dur() read them: the output row where a lagged dose acts reads those of the time it lands.  rxode2lincmt
