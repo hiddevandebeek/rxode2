@@ -86,3 +86,14 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+addFirstPassEffect
+classic-evid-dose-cmt
+etTrans-cmt-alias
+etTrans-obs-density
+etTrans-sparse-rich
+etTrans-tieOrder
+ettrans-twice
+etTrans-value-covariate
+evid-push-split-bolus
+infusion-pair-1348
+lag-added-records
