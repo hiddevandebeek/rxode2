@@ -701,6 +701,11 @@
 
 ## Bug fixes
 
+- Forward event sensitivities (`eventSens = "jump"`) of an infusion: its stop now takes the derivatives of `f()` and
+  `alag()` from where the solve read them.  Silently wrong before: `f()` that reads the dose history (`tad()`,
+  `tlast()`, `dosenum()`, ...) when another dose is given during the infusion; an `alag()` that reads `t` or a changing
+  covariate with a fixed rate and `f()`, at steady state too, or with `doseAtRecord = TRUE`; a data duration whose
+  `f()` reads `t` when the start and the stop have different lags (second order) (#2933).
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
 - The endpoint compartment numbers of a model that combines a multi-compartment
