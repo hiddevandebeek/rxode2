@@ -737,6 +737,18 @@
   at the time the infusion stops (`locf`, `linear` and `midpoint`; `nocb` was right).  `lag()` of a calculated variable
   read it at the next record, and so did the `linCmt()` sensitivities of `nlmixr2est` with a covariate that changes
   during the infusion.  It is now read by time.  The states were right and do not change.
+- Event sensitivities: an `f()`, `alag()`, `rate()` or `dur()` expression is now translated to C by the model
+  parser.  Before, `abs()` was C's integer `abs()` and `gamma()` / `factorial()` were C's log-gamma, which gave
+  silently wrong sensitivities; `%%`, `dnorm()` and `is.na()` did not compile.  R user functions and `lag0()`,
+  `first()`, `last()` there are now refused with a message.
+
+- The derivative of `x %% y` to `y` is `-trunc(x/y)`; it was 0, so sensitivities of a model with an estimated
+  divisor were wrong.
+
+- `rxFromSE()` keeps the operands of `%%` together (`rxMod(x+1,3)` was written as `x+1%%3`).
+
+- `rxS()` no longer swaps the two arguments of `lowergamma()` and `uppergamma()`, so their sensitivities are
+  those of the model.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
