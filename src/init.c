@@ -11,6 +11,7 @@
 #define __DOINIT__
 #include "cbindThetaOmega.h"
 #include "../inst/include/rxode2.h"
+#include "linCmtAdj.h"
 #include "rxode2lincmtLink.h"
 #include "../inst/include/rxode2parseGetTime.h"
 #include "rxthreefry.h"
@@ -813,10 +814,13 @@ SEXP _rxode2_rxode2Ptr(void) {
   SEXP rxPeerSolvablePtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxPeerSolvable, R_NilValue, R_NilValue));
   SEXP rxLhsStoreSetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreSet, R_NilValue, R_NilValue));
   SEXP rxLhsStoreGetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreGet, R_NilValue, R_NilValue));
+  SEXP rxLcAdjSetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtAdjArm, R_NilValue, R_NilValue));
+  SEXP rxLcDoseRecPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtDoseRec, R_NilValue, R_NilValue));
 
 // slot 145 (RXODE2_PEER_SOLVE_SLOT + 1) is rxode2LinCmtSolveErr
 // slot 146 (RXODE2_PEER_SOLVE_SLOT + 2) is rxPeerSolvable
 // slots 147-148 are rxLhsStoreSet / rxLhsStoreGet
+// slot 149 is rxode2LinCmtAdjArm, slot 150 rxode2LinCmtDoseRec
 #define nVec (RXODE2_PEER_SOLVE_SLOT + 8)
   SEXP ret = rxP(Rf_allocVector(VECSXP, nVec));
   SET_VECTOR_ELT(ret, 0, rxode2rxRmvnSEXP);
@@ -977,6 +981,8 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 2, rxPeerSolvablePtr);
   SET_VECTOR_ELT(ret, 147, rxLhsStoreSetPtr);
   SET_VECTOR_ELT(ret, 148, rxLhsStoreGetPtr);
+  SET_VECTOR_ELT(ret, 149, rxLcAdjSetPtr);
+  SET_VECTOR_ELT(ret, 150, rxLcDoseRecPtr);
 
 
   SEXP retN = rxP(Rf_allocVector(STRSXP, nVec));
@@ -1140,6 +1146,8 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, RXODE2_PEER_SOLVE_SLOT + 2, Rf_mkChar("rxPeerSolvable"));
   SET_STRING_ELT(retN, 147, Rf_mkChar("rxLhsStoreSet"));
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
+  SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjArm"));
+  SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtDoseRec"));  // rxode2lincmt finds it by name
   for (int _r = 149; _r < RXODE2_SLOT_ADJKEEPCTL; ++_r) {
     if (LENGTH(STRING_ELT(retN, _r)) > 0) continue;
     char _nm[32];
