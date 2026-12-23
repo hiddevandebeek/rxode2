@@ -2380,8 +2380,8 @@ static inline double _esInfDurStartF(rx_solving_options_ind *ind, double xout) {
 }
 
 // Where the start of the data-duration infusion the current stop record ends read
-// f(): its lagged start (xout minus its raw duration), or with doseAtRecord its dose
-// record's data time; xout when unpaired.
+// f(): its lagged start (in a steady-state cycle xout minus its raw duration), or with
+// doseAtRecord its dose record's data time; xout when unpaired.
 static inline double _esInfDurStart(rx_solving_options_ind *ind, double xout) {
   ind->esFIdx = 0;
   if (!_esOn() || _rxEsNParam2 <= 0 || ind->idx < 0) return xout;
@@ -2400,6 +2400,8 @@ static inline double _esInfDurStart(rx_solving_options_ind *ind, double xout) {
     }
   }
   if (atRec) return getAllTimes(ind, ind->idose[st]);
+  // the start and the stop may have read alag() with other covariates
+  if (!ind->doSS && ind->timeThread != NULL) return ind->timeThread[ind->idose[st]];
   return xout - (getAllTimes(ind, ind->idose[en]) - getAllTimes(ind, ind->idose[st])) + ind->ssFOff;
 }
 
