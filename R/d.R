@@ -740,8 +740,22 @@
 ## alone can overflow
 .rxIncGammaDz <- function(a, z) {
   paste0(
-    "ifelse((", z, ")>0, exp(((", a, ")-1)*log(", z, ")-(", z, ")), ",
-    "(", z, ")^((", a, ")-1)*exp(-(", z, ")))"
+    "ifelse((",
+    z,
+    ")>0, exp(((",
+    a,
+    ")-1)*log(",
+    z,
+    ")-(",
+    z,
+    ")), ",
+    "(",
+    z,
+    ")^((",
+    a,
+    ")-1)*exp(-(",
+    z,
+    ")))"
   )
 }
 .rxD$lowergamma <- list(

@@ -1105,19 +1105,25 @@
   }
   .no <- function(v) {
     stop(
-      "sensitivities cannot differentiate through '", v, "', which lag()/first()/diff() read: ",
+      "sensitivities cannot differentiate through '",
+      v,
+      "', which lag()/first()/diff() read: ",
       "it is reassigned, or the history of a variable that is not constant",
       call. = FALSE
     )
   }
   .moves <- function(v) {
-    any(vapply(.def[names(.def) == v], function(d) {
-      .free <- .rxEventSensFreeSyms(d)
-      # a definition through other kept variables moves with what they move with
-      .kept <- setdiff(intersect(.free, names(.def)), v)
-      length(if (is.null(by)) setdiff(.free, "t") else intersect(.free, by)) > 0L ||
-        any(vapply(.kept, .moves, logical(1)))
-    }, logical(1)))
+    any(vapply(
+      .def[names(.def) == v],
+      function(d) {
+        .free <- .rxEventSensFreeSyms(symengine::S(d))
+        # a definition through other kept variables moves with what they move with
+        .kept <- setdiff(intersect(.free, names(.def)), v)
+        length(if (is.null(by)) setdiff(.free, "t") else intersect(.free, by)) > 0L ||
+          any(vapply(.kept, .moves, logical(1)))
+      },
+      logical(1)
+    ))
   }
   # asked before every replacement: it reaches into the history calls too
   .re <- "(?<![A-Za-z0-9_.])(lag|lead|diff|first|last)0?\\(([A-Za-z0-9_.]+)"
@@ -1141,7 +1147,9 @@
     }
     .z <- .z[1]
     if (sum(names(.def) == .z) > 1L || .i > length(.def)) {
-      if (.moves(.z)) .no(.z)
+      if (.moves(.z)) {
+        .no(.z)
+      }
       break
     }
     sym <- symengine::subs(sym, symengine::Symbol(.z), symengine::S(.def[[.z]]))

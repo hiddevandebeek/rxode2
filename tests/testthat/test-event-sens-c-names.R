@@ -115,7 +115,7 @@ rxTest({
 
   test_that("first()/last()/lag()/diff() of a parameter have their derivative in d/dt()", {
     .e <- et(c(0, 1, 2, 3))
-    # (lag(k) and lag(k,2) have no value at the first records)
+    # (lag(k), lag(k,2) and diff(k,2) have no value at the first records)
     for (.f in c("first(k)", "last(k)", "diff(k)", "lag0(k)", "diff0(k)", "lag0(k,2)", "diff0(k,2)")) {
       .m <- rxode2(sprintf("d/dt(a) = 0.5+0.1*%s*k", .f), calcSens = "k")
       .s <- function(k) {
@@ -148,14 +148,11 @@ rxTest({
   })
 
   test_that("a comparison in an event expression has its locally constant derivative", {
-    .m <- rxode2("d/dt(a) = 0\nalag(a) = p\nf(a) = 1+(5%%max(t,2))", calcSens = "p")
-    .s <- function(p) {
-      as.data.frame(rxSolve(.m, c(p = p), et(amt = 1) |> et(3), atol = 1e-12, rtol = 1e-12,
-                            atolSens = 1e-12, rtolSens = 1e-12))
+    # the smoothed derivative of max() gave 0.39 instead of 0 at p = 1.95
+    for (.p in c(1.95, 2.05)) {
+      .check("d/dt(a) = 0\nf(a) = 1+(5%%max(p,2))", c(p = .p), "p")
+      .check("d/dt(a) = 0\nf(a) = 1+(p>2)*(p-2)", c(p = .p), "p")
     }
-    expect_equal(.s(1.95)$rx__sens_a_BY_p__, (.s(1.95 + 1e-5)$a - .s(1.95 - 1e-5)$a) / 2e-5, tolerance = 1e-6)
-    .d <- rxode2:::.rxEventSensDerivs(.m)$f
-    expect_false(any(grepl("tanh", .d$expr)))
   })
 
   test_that("the adjoint companion differentiates first() of a parameter", {

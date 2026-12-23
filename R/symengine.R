@@ -234,8 +234,8 @@ regIfOrElse <- rex::rex(or(regIf, regElse))
   "tend" = 0,
   "first" = 1,
   "last" = 1,
-  "diff" = NA,
-  "diff0" = NA,
+  "diff" = 1,
+  "diff0" = 1,
   "tteTime" = 1,
   "tteCount" = 1,
   "crossTime" = NA,
@@ -2058,7 +2058,7 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
           }
         }
         assign("..lhs", c(envir$..lhs, .rx), envir = envir)
-        assign("..laggedDef", c(envir$..laggedDef, stats::setNames(list(.val), .var)), envir = envir)
+        assign("..laggedDef", c(envir$..laggedDef, stats::setNames(as.character(.val), .var)), envir = envir)
         .rxSEassign(.var, .sym, envir)
         return(invisible(NULL))
       }
@@ -2359,6 +2359,15 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
 .rxToSEDiff <- function(x, envir = NULL, progress = FALSE, isEnv = TRUE) {
   if (length(x) == 3L && length(x[[2]]) == 1L && identical(as.character(x[[3]]), "1")) {
     x <- x[1:2]
+  }
+  if (length(x) == 3L) {
+    # diff(x, n) is x - lag(x, n); symengine has no two-argument diff()
+    .lag <- as.name(sub("diff", "lag", as.character(x[[1]])))
+    return(.rxToSE(
+      call("(", call("-", x[[2]], call(as.character(.lag), x[[2]], x[[3]]))),
+      envir = envir,
+      progress = progress
+    ))
   }
   if (isEnv && is.environment(envir) && length(x) == 2L && is.name(x[[2]])) {
     .v <- as.character(x[[2]])
@@ -5735,7 +5744,7 @@ rxS <- function(x, doConst = TRUE, promoteLinSens = FALSE, envir = parent.frame(
   .env$..laggedVars <- .rxCollectLaggedVars(.expr)
   .env$..laggedAssignN <- .rxCountLaggedAssign(.expr, .env$..laggedVars)
   .env$..laggedAssignSeen <- integer(0)
-  .env$..laggedDef <- list()
+  .env$..laggedDef <- character(0)
   .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars)
   .env$..reassignSeen <- integer(0)
   .env$..inDdtRhs <- FALSE
