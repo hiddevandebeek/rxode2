@@ -36,6 +36,11 @@ void rxode2LinCmtAdjArm(rxLcAdjCb_t fn, void *ctx) {
 }
 
 // what the solve did with the dosing record at sorted position at (rxode2LinCmtAdj.h)
+// the f() that gives an infusion its length or rate is read with the record's own covariates
+static int rxLcFRecPos(int whI, int at, int rec) {
+  return whI == EVIDF_INF_RATE || whI == EVIDF_MODEL_RATE_ON || whI == EVIDF_MODEL_DUR_ON ? at + 1 : rec;
+}
+
 int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
   rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
   rx_solving_options *op = (ind->op ? ind->op : &op_global);
@@ -49,9 +54,8 @@ int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
     getWh(getEvid(ind, raw), &x1, &cmt0, &x2, &x3, &x4);
     const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
     ind->idx = at;
-    // the f() that gives an infusion its length or rate is read with the record's own covariates
     const int rec = ind->recCovPos;
-    if (x3 == EVIDF_INF_RATE || x3 == EVIDF_MODEL_RATE_ON || x3 == EVIDF_MODEL_DUR_ON) ind->recCovPos = at + 1;
+    ind->recCovPos = rxLcFRecPos(x3, at, rec);
     *f = getAmtNoFlag(ind, ind->id, cmt0, 1.0, t, getSolve(at));
     ind->recCovPos = rec;
     ind->idx = idx;
