@@ -20,6 +20,8 @@ rxTest({
       .solve(.m, p)[[out]]
     }
     .g <- .solve(.s, p)
+    # reading the start's dose history must leave the solve's own
+    expect_equal(.g[[out]], .y(), tolerance = 1e-10)
     .err <- function(a, b) max(abs(a - b)) / max(abs(b), 1e-3)
     .at <- function(n, d) stats::setNames(d, n)
     for (.i in names(p)) {
@@ -63,6 +65,12 @@ rxTest({
       .expectFd(.t0, .p[c("tcl", "tf")], .in(.rate()))
       .expectFd(.t0, .p[c("tcl", "tf")], .in(.dur()))
     }
+  })
+
+  test_that("doses after the stop still count from the whole history", {
+    .f <- "f(cent) <- exp(tf) * (1 + 0.1 * dosenum())\n"
+    .expectFd(.txt(.f), .p, .withWT(.rate() |> .cent(amt = 10, time = 2) |> .cent(amt = 10, time = 9)))
+    .expectFd(.txt(.f), .p, .withWT(.cent(et(), amt = 100, rate = 40, ii = 2, addl = 3)))
   })
 
   test_that("a data-duration stop reads f() at the time its start landed", {

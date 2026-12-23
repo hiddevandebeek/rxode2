@@ -2560,21 +2560,22 @@ static inline double _esWinTQ(int K, double tF, double xout) {
 // rate()/dur()
 // While f() of a data-rate or data-duration infusion is read at its stop (which sets
 // ind->esFIdx): at the start's record and with the dose history that start left, as
-// the solve read it
-struct esFStart {
-  rx_solving_options_ind *ind;
-  int idx, hist;
-  esFStart(rx_solving_options_ind *i) : ind(i), idx(i->idx), hist(0) {
-    if (ind->esFIdx <= 0) return;
-    hist = _esOnHistIn(ind, ind->esFIdx - 1);
+// the solve read it.  _esFStartOut() puts back what _esFStartIn() returns.  (Not a scope
+// object: its members would be shared between the compiled files, the kept histories
+// are not.)
+typedef struct { int idx, hist; } _esFStart;
+static inline _esFStart _esFStartIn(rx_solving_options_ind *ind) {
+  _esFStart o = {ind->idx, 0};
+  if (ind->esFIdx > 0) {
+    o.hist = _esOnHistIn(ind, ind->esFIdx - 1);
     ind->idx = ind->esFIdx - 1;
   }
-  esFStart(const esFStart &) = delete;
-  ~esFStart() {
-    ind->idx = idx;
-    _esOnHistOut(ind, hist);
-  }
-};
+  return o;
+}
+static inline void _esFStartOut(rx_solving_options_ind *ind, _esFStart o) {
+  ind->idx = o.idx;
+  _esOnHistOut(ind, o.hist);
+}
 
 // While a window's f() tables are read: f() at a lagged steady-state start
 // (ssFAtLag), and a fixed-duration window closed or opened by a record pushed as a
@@ -2603,12 +2604,13 @@ static inline void _esEv3WinTables(int kind, int K, int id, double xout, double 
   ES_AT_POS(ind, onPos,
             if (dLagEs != NULL) rxEsLag(dLagEs, id, tQ, y0, L1);
             if (d2LagEs != NULL) rxEsLag(d2LagEs, id, tQ, y0, L2);
+            _esFStart fStart = _esFStartIn(ind);
             {
-              esFStart fStart(ind);
               esWinFRead fRead(ind, kind);
               if (dF != NULL) dF(id, tF, y0, F1);
               if (d2FEs != NULL) d2FEs(id, tF, y0, F2);
             }
+            _esFStartOut(ind, fStart);
             _esEv3WinQTables(K, id, tQ, y0, Q1, Q2));
 }
 
@@ -2654,11 +2656,12 @@ static inline void _esEv3Win(int id, double xout, double *yp, double *IR, int cm
       _esEv3Free(&tr);
       return;
     }
+    _esFStart fStart = _esFStartIn(ind);
     {
-      esFStart fStart(ind);
       esWinFRead fRead(ind, kind);
       ES_AT_POS(ind, onPos, d3FEs(id, tF, y0, bF));
     }
+    _esFStartOut(ind, fStart);
     memcpy(tr.buf, bF, (size_t)(K >= 0 ? 4 : 1) * ns * n3 * sizeof(double));
     if (K >= 0 && tr.bufL != NULL) ES_AT_POS(ind, onPos, rxEsLag((t_dLag) d3FEs, id, tF, y0, tr.bufL));
     free(bF);
@@ -2766,12 +2769,13 @@ static inline void _esWin2Tables(int id, double xout, double *yp, int neq, int k
   double tQ = _esWinTQ(K, tF, xout);
   // the tables at onPos (see _esEv3WinTables()); the right-hand side below at the event
   ES_AT_POS(ind, onPos,
+            _esFStart fStart = _esFStartIn(ind);
             {
-              esFStart fStart(ind);
               esWinFRead fRead(ind, kind);
               if (dF != NULL) dF(id, tF, yp, Fp);
               if (d2FEs != NULL) d2FEs(id, tF, yp, Fpq);
             }
+            _esFStartOut(ind, fStart);
             if (dLagEs != NULL) rxEsLag(dLagEs, id, tQ, yp, Lp);
             if (d2LagEs != NULL) rxEsLag(d2LagEs, id, tQ, yp, Lpq);
             _esEv3WinQTables(K, id, tQ, yp, Qp, Qpq));
@@ -3774,10 +3778,9 @@ static inline int handle_evid(int evid, int neq,
           ind->esFIdx = getSortedPosition(ind, ind->idose[_esStart]) + 1;
           double *_esFB = (double*) calloc((size_t)_ns * _np, sizeof(double));
           if (_esFB != NULL) {
-            {
-              esFStart fStart(ind);
-              dF(id, _esT0, yp, _esFB);
-            }
+            _esFStart fStart = _esFStartIn(ind);
+            dF(id, _esT0, yp, _esFB);
+            _esFStartOut(ind, fStart);
             for (int _p = 0; _p < _np; _p++) {
               yp[_ns + _p * _ns + cmt] += -tmp * _esDur * _esFB[cmt * _np + _p];
             }
