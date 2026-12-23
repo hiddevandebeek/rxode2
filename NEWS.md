@@ -736,6 +736,9 @@
   second and third order; so do `evid = 7` records and `ss = 2` records with `ssAtDoseTime = FALSE` (first and
   second order).  A bolus into a compartment that is off is no longer solved as a replacement in a
   `matExp()` model with `eventSens = "jump"`.
+- `lag()` and the other backward reads of a calculated variable are right in `d/dt()` after a steady-state dose.
+  Solving the steady state cleared the calculated variables, so during the solve the dose's record read a missing
+  previous value (0 with `lag0()`), while the output columns showed the right one.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
