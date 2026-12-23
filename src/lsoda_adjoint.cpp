@@ -3015,7 +3015,9 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
     for (int o = 0; o < 3; ++o) for (size_t i = 0; i < a[o]->size(); ++i) { big = std::max(big, fabs((*a[o])[i])); bad = std::max(bad, fabs((*a[o])[i] - (*b[o])[i])); }
     return bad <= 1e-12 * std::max(1.0, big);
   };
-  struct lsInfEv { int seg, cmt; double sgn; lsJet R, tau; };   // a start (sgn 1) or stop (-1) at a segment's start
+  // a start (sgn 1) or stop (-1) at a segment's start; ss: the steady-state solve's own, with no state before it
+  // recorded
+  struct lsInfEv { int seg, cmt; double sgn; lsJet R, tau; bool ss; };
   std::vector<lsInfEv> infEv;
   // a steady-state infusion at t: its rate, lag time and lag plus duration
   struct lsSsInf { double t; int cmt; bool ss2; lsJet R, L, E; };
@@ -3175,8 +3177,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           const double ts = W.tOn + L.v - j * ii, te = W.tOn + E.v - j * ii, a = std::max(ts, W.tOn),
               tc = resetAfter(W.tOn, te, c);
           if (tc >= 0.0 && tc <= a) continue;
-          if (ts > W.tOn + 1e-8 && segAt(ts) >= 0) infEv.push_back({segAt(ts), c, 1.0, R, L});
-          if (tc < 0.0 && segAt(te) >= 0) infEv.push_back({segAt(te), c, -1.0, R, E});
+          if (ts > W.tOn + 1e-8 && segAt(ts) >= 0) infEv.push_back({segAt(ts), c, 1.0, R, L, true});
+          if (tc < 0.0 && segAt(te) >= 0) infEv.push_back({segAt(te), c, -1.0, R, E, true});
           for (size_t sg = 0; sg < LSg.size() && !jetFlat(R); ++sg)
             if (LSg[sg].t0 >= a - 1e-8 && LSg[sg].t0 < (tc < 0.0 ? te : tc) - 1e-8) rateF[sg].insert(rateF[sg].end(),
                 fs.begin(), fs.end());
@@ -3192,8 +3194,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           prEvBad = true; break; } }
       tOn = L; tOff = Ls;
       if (W.cut) jetC(tOff, W.tOff); else jetAxpy(1.0, d, tOff);   // (a cut window's end is a record's time)
-      infEv.push_back({sOn, c, 1.0, R, tOn});
-      if (sOff >= 0) infEv.push_back({sOff, c, -1.0, R, tOff});
+      infEv.push_back({sOn, c, 1.0, R, tOn, W.ss});
+      if (sOff >= 0) infEv.push_back({sOff, c, -1.0, R, tOff, W.ss});
       if (jetFlat(R)) continue;
       const std::vector<lsPF> fs = rateRows(c, R);
       for (size_t sg = 0; sg < LSg.size(); ++sg)
@@ -3291,12 +3293,12 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       for (const lsInfEv &V2 : infEv) if (V2.seg == seg) ++nAt;
       const double *yM = NULL; int cnt = 0;
       for (size_t i = 0; i < Tp.preT.size(); ++i) if (fabs(Tp.preT[i] - Sg.t0) < 1e-8) { yM = Tp.preY[i].data(); ++cnt; }
-      if (nAt != 1 || (cnt != 1 && ssInfs.empty())) return false;
+      if (nAt != 1 || (cnt != 1 && !V.ss)) return false;
       auto rates = [&](int s) {
         return s >= 0 && (int)LSg[s].infRate.size() == nBase ? LSg[s].infRate.data() : (const double *)NULL; };
       // (a start or stop the steady-state solve pushed: no state before it is recorded, it follows from the one
       // after)
-      if (!ssInfs.empty()) {
+      if (V.ss) {
         std::vector<double> y(Sg.y0.begin(), Sg.y0.begin() + nBase);
         if (!infStep(Sg.t0, rates(seg - 1), rates(seg), V.cmt, V.sgn, V.R, V.tau, y, -1.0)) return false;
         continue;
@@ -4184,8 +4186,17 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (c < 0 || c >= (int)S.search.current.size() || !S.search.current[c]) continue;
           ssBf[at] += nu[at]; nu[at] = 0.0;
         }
-        // (inis() reads the same covariates there as at the start: set 0)
-        if (!iniH.empty()) pairQ(P, nu, 1.0, pr.e2, pr.e3, rk4sAdj().h2Nb + pr.nOut, iniH[0].data());
+        if (iniH.empty()) return;
+        // (with the covariates the search's inis() read, as the first derivatives' q.dx0)
+        std::vector<double> own;
+        if (!S.search.par.empty()) {
+          const std::vector<double> outKeep = sp.out;
+          rk4sIniScope at(ind, cSub, -1, &S.search.par);
+          sp.eval(at.t, LSg[0].y0.data(), true);
+          own.assign(sp.H2(), sp.H2() + (sp.out.size() - nBx - nJ));
+          sp.out = outKeep;
+        }
+        pairQ(P, nu, 1.0, pr.e2, pr.e3, rk4sAdj().h2Nb + pr.nOut, own.empty() ? iniH[0].data() : own.data());
       };
       // the period's own dose (bioavailability): it is part of the period
       auto ssPairDose = [&](const XPlan &P, const lsSsP &Q, const lsSsSnap &S, const double *z) {
