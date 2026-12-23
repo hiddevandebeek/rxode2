@@ -2,6 +2,8 @@
 
 ## Deprecations
 
+- `eventSens = "fd"` sensitivities are now reset at replace, multiply and compartment-off records, as with `"jump"`;
+  finite differences of the dose parameters do not give these.
 - `rxSymInvCholCreate()`, `rxSymInvChol()`, `rxSymInvCholN()` and `rxBlockZeros()` (the Omega^-1 handle,
   its `rxSymInvCholEnv` class and the C entries `_rxode2_rxSymInvChol` and `_rxode2_rxSymInvCholEnvCalculate`)
   are deprecated and warn once per session when called directly (calls from nlmixr2est stay silent,
