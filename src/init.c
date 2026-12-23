@@ -652,7 +652,7 @@ SEXP _rxTestEtTranForModel(SEXP inData, SEXP obj);
 SEXP _rxTestLinCmtScaleUpgrade(SEXP keptS, SEXP linBS, SEXP sensTypeS, SEXP ncmtS,
                                SEXP oralS, SEXP ndiffS, SEXP fmtS);
 struct rx_solving_options_ind_s;
-int rxode2LinCmtDoseCovMoves(struct rx_solving_options_ind_s *ind, int at);
+int rxode2LinCmtDoseLhs(struct rx_solving_options_ind_s *ind, int at);
 
 SEXP _rxode2_rxode2Ptr(void) {
   rxProtectGuard;
@@ -820,7 +820,7 @@ SEXP _rxode2_rxode2Ptr(void) {
 // slot 145 (RXODE2_PEER_SOLVE_SLOT + 1) is rxode2LinCmtSolveErr
 // slot 146 (RXODE2_PEER_SOLVE_SLOT + 2) is rxPeerSolvable
 // slots 147-148 are rxLhsStoreSet / rxLhsStoreGet
-// slots 149-150 are #2674's, 151 is #2693's, 152 is rxode2IndIi, 153 rxode2LinCmtDoseCovMoves
+// slots 149-150 are #2674's, 151 is #2693's, 152 is rxode2IndIi, 153 rxode2LinCmtDoseLhs
 #define nVec (RXODE2_PEER_SOLVE_SLOT + 10)
   SEXP ret = rxP(Rf_allocVector(VECSXP, nVec));
   SET_VECTOR_ELT(ret, 0, rxode2rxRmvnSEXP);
@@ -980,7 +980,7 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_VECTOR_ELT(ret, 152, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2IndIi, R_NilValue, R_NilValue)));
 
 
-  SET_VECTOR_ELT(ret, 153, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtDoseCovMoves, R_NilValue, R_NilValue)));
+  SET_VECTOR_ELT(ret, 153, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtDoseLhs, R_NilValue, R_NilValue)));
   SEXP retN = rxP(Rf_allocVector(STRSXP, nVec));
   SET_STRING_ELT(retN, 0, Rf_mkChar("rxode2rxRmvnSEXP"));
   SET_STRING_ELT(retN, 1, Rf_mkChar("rxode2rxParProgress"));
@@ -1146,7 +1146,7 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtDoseRec"));  // rxode2lincmt finds it by name
   SET_STRING_ELT(retN, 151, Rf_mkChar("rxode2Reserved151"));
   SET_STRING_ELT(retN, 152, Rf_mkChar("rxode2IndIi"));
-  SET_STRING_ELT(retN, 153, Rf_mkChar("rxode2LinCmtDoseCovMoves"));  // rxode2lincmt finds it by name
+  SET_STRING_ELT(retN, 153, Rf_mkChar("rxode2LinCmtDoseLhs"));  // rxode2lincmt finds it by name
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
   // check that fails takes them all down at once and they cannot be patched

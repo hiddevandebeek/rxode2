@@ -46,9 +46,17 @@ int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
     const int idx = ind->idx;
     int cmt0, x1, x2, x3, x4;
     getWh(getEvid(ind, raw), &x1, &cmt0, &x2, &x3, &x4);
-    const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
     ind->idx = at;
-    *f = getAmtNoFlag(ind, ind->id, cmt0, 1.0, t, getSolve(at));
+    if (x3 == EVIDF_INF_RATE || x3 == EVIDF_MODEL_RATE_ON || x3 == EVIDF_MODEL_DUR_ON) {
+      // the f() that gives such an infusion its length or rate is read at its data record (getAmtAtRecord())
+      const int c = ind->cmt;
+      ind->cmt = cmt0;
+      *f = getAmtAtRecordShiftNA(ind, raw, 1.0, getSolve(at), 0.0, 0);
+      ind->cmt = c;
+    } else {
+      const double t = raw < 0 ? getAllTimes(ind, raw) : ind->timeThread[raw];
+      *f = getAmtNoFlag(ind, ind->id, cmt0, 1.0, t, getSolve(at));
+    }
     ind->idx = idx;
   }
   for (size_t k = adjFn == NULL ? 0 : recs.size(); k-- > 0;) {
@@ -65,6 +73,36 @@ int rxode2LinCmtDoseRec(rx_solving_options_ind *ind, int at, double *f) {
   const int on = getInfusionStartDose(raw, rx, op, ind);
   ind->wh0 = keep;
   return on < 0 ? -1 : ind->idose[on];
+}
+
+extern "C" void calc_lhs(int cSub, double t, double *A, double *lhs);
+
+// The model's output lines for the dosing record at sorted position at, with the record's own covariates, as alag(),
+// rate() and dur() read them: the output row where a lagged dose acts reads those of the time it lands.  rxode2lincmt
+// takes d parameter / d eta of a dose from them.  0: they cannot be run again (the model pushes doses)
+int rxode2LinCmtDoseLhs(rx_solving_options_ind *ind, int at) {
+  rx_solve *rx = (ind->rx ? ind->rx : &rx_global);
+  rx_solving_options *op = (ind->op ? ind->op : &op_global);
+  const int raw = ind->ix[at];
+  if (raw < 0 || op->indOwnAlloc) return 0;
+  const int idx = ind->idx, rec = ind->recCovPos, parent = ind->lagParent;
+  const std::vector<double> lhs(ind->lhs, ind->lhs + op->nlhs);
+  std::vector<double> cov;
+  for (int k = 0; k < op->ncov; ++k)
+    if (op->par_cov[k]) cov.push_back(ind->par_ptr[op->par_cov[k] - 1]);
+  ind->idx = at;
+  ind->recCovPos = at + 1;
+  ind->lagParent = getAddlParentPosition(ind) + 1;
+  calc_lhs(ind->id, getAllTimes(ind, raw), getSolve(at), ind->lhs);
+  for (int k = 0, j = 0; k < op->ncov; ++k)
+    if (op->par_cov[k]) ind->par_ptr[op->par_cov[k] - 1] = cov[j++];
+  std::copy(lhs.begin(), lhs.end(), ind->lhs);
+  ind->cacheME = 0;
+  ind->covSetRd = NULL;
+  ind->idx = idx;
+  ind->recCovPos = rec;
+  ind->lagParent = parent;
+  return 1;
 }
 
 int rxLcAdjActive(void) { return adjFn != NULL; }
