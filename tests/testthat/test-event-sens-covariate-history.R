@@ -31,3 +31,15 @@ rxTest({
     }
   })
 })
+
+rxTest({
+  test_that("the adjoint expansion defines a lagged covariate ahead of the d/dt that reads it", {
+    .ev <- as.data.frame(et(amt = 100) |> et(c(1, 6, 13)))
+    .ev$wt <- 70 + .ev$time
+    .x <- .rxAdjointExpand(rxode2("cl <- exp(tcl)\nw <- lag0(wt)\nd/dt(cen) <- -cl*(1 + w/700)/5*cen"), "tcl")
+    .m <- rxode2("cl <- exp(tcl)\nw <- lag0(wt)\nd/dt(cen) <- -cl*(1 + w/700)/5*cen")
+    .s <- function(m) rxSolve(m, c(tcl = 0), .ev, method = "liblsoda", atol = 1e-12, rtol = 1e-12)$cen
+    # (liblsoda takes up a changed lagged value within a step of its record)
+    expect_equal(.s(rxode2(.x$text)), .s(.m), tolerance = 1e-6)
+  })
+})

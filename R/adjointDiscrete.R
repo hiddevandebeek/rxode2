@@ -381,10 +381,14 @@
   .param <- if (length(mv$params)) sprintf("param(%s)", paste(mv$params, collapse = ", ")) else character(0)
   .mtime <- sub(";[[:space:]]*$", "", grep("^mtime[(]", .norm, value = TRUE))
   list(
-    head = c(.param, .decl, unname(.prior[!.isStrP]), unname(.lhs0[!.isStr])),
+    # as in the sensitivity model, a lagged variable is defined ahead of the d/dt lines that read it
+    head = c(.param, .decl, unname(.prior[!.isStrP]), unname(.lhs0[!.isStr]), .rxLhsPre(model, FALSE)),
     ode = c(.ini, .rxPastBaseLinesFromEnv(model)),
     tail = c(
-      .rxAdjointOutputLines(c(.mtime, unname(.prior[.isStrP]), unname(.lhs0[.isStr]), .outConst, model$..lhs), mv),
+      .rxAdjointOutputLines(
+        c(.mtime, unname(.prior[.isStrP]), unname(.lhs0[.isStr]), .outConst, .rxLhsPost(model, FALSE)),
+        mv
+      ),
       model$..restoreLines,
       .state[c("statef", "dvid")]
     )
