@@ -4185,6 +4185,12 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
   return(.ret)
 }
 
+## C's round() (a half away from zero) and fmod() (the sign of the dividend), as
+## the compiled model has them; base R's round() and `%%` differ
+.rxCRound <- function(x) trunc(x + sign(x) * 0.5)
+.rxCFmod <- function(x, y) sign(x) * (abs(x) %% abs(y))
+.rxSEfoldEnv <- list2env(list(round = .rxCRound, `%%` = .rxCFmod), parent = baseenv())
+
 ## The number translated text stands for, or NULL when it is not a constant.
 ## Evaluated in baseenv() so only numeric-constant subexpressions fold: the
 ## default frame's scope chain reaches the user's global environment, leaking
@@ -4196,7 +4202,7 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
   if (inherits(.e, "try-error") || !all(all.vars(.e) == "pi")) {
     return(NULL)
   }
-  .v <- try(eval(.e, envir = baseenv()), silent = TRUE)
+  .v <- try(eval(.e, envir = .rxSEfoldEnv), silent = TRUE)
   if (inherits(.v, "numeric") && length(.v) == 1L) {
     return(.v)
   }

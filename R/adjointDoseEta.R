@@ -42,7 +42,7 @@
   # rxFromSE() deparses its argument: hand it a bound symbol
   .fromSE <- function(e) {
     .e <- e
-    rxode2::rxFromSE(.e)
+    .rxEventSensFromSE(.e)
   }
   .d <- function(e, p) symengine::D(e, .rxSEres(p))
   .dep <- function(e) {

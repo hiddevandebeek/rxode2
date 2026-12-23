@@ -72,6 +72,8 @@
   .env <- new.env(parent = baseenv())
   assign("Rx_pow_di", function(a, b) a^b, .env)
   assign("Rx_pow", function(a, b) a^b, .env)
+  assign("round", .rxCRound, .env)
+  assign("%%", .rxCFmod, .env)
   assign("expit", function(x, a = 0, b = 1) a + (b - a) / (1 + exp(-x)), .env)
   assign("logit", function(x, a = 0, b = 1) log((x - a) / (b - x)), .env)
   # model defaults such as `k <- 0.5` stay symbolic; supplied params override
@@ -292,6 +294,10 @@
     return("0")
   }
   .d <- symengine::D(se, .rxSEres(wrt))
+  # read at events: comparisons (max() in a divisor) have their locally constant derivative
+  .old <- .rxSEstate$stepZeroD
+  .rxSEstate$stepZeroD <- TRUE
+  on.exit(.rxSEstate$stepZeroD <- .old)
   rxode2::rxFromSE(.d, parent = parent)
 }
 
@@ -842,7 +848,7 @@
         } else if (!is.null(.dSE)) {
           # dur(): d(1/dur)/dtheta = -dur'/dur^2
           .d <- -symengine::D(.dSE, .rxSEres(calcSens[p])) / (.dSE * .dSE)
-          rxode2::rxFromSE(.d)
+          .rxEventSensFromSE(.d)
         } else {
           "0"
         }

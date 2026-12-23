@@ -128,7 +128,7 @@
   .zero <- symengine::S("0")
   .fromSE <- function(e) {
     .e <- e
-    rxode2::rxFromSE(.e)
+    .rxEventSensFromSE(.e)
   }
   .lines <- character(0)
   .tg <- character(0)

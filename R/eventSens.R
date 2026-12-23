@@ -1631,6 +1631,11 @@
   if (is.null(map)) {
     return(NULL)
   }
+  # these are read at events: every comparison (also inside max() or abs()) has
+  # its locally constant derivative, not the smoothed one
+  .oldStep <- .rxSEstate$stepZeroD
+  .rxSEstate$stepZeroD <- TRUE
+  on.exit(.rxSEstate$stepZeroD <- .oldStep)
   # numeric defaults (`lg <- 0.3`) stay symbolic so their derivatives survive
   # lazy: the costly symbolic load runs only if a modeled alag/F/rate/dur reads it
   delayedAssign(".model", .rxLoadPrune(obj, doConst = FALSE))
