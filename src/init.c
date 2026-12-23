@@ -1154,6 +1154,8 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
   SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjArm"));
   SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtDoseRec"));  // rxode2lincmt finds it by name
+  for (int _r = 149; _r < RXODE2_SLOT_ADJKEEPCTL; ++_r) {
+    if (LENGTH(STRING_ELT(retN, _r)) > 0) continue;
     char _nm[32];
     snprintf(_nm, sizeof(_nm), "rxode2Reserved%d", _r);
     SET_STRING_ELT(retN, _r, Rf_mkChar(_nm));
