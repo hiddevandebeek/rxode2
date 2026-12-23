@@ -1065,23 +1065,65 @@ static inline int etTransModeledPairType(int evid, int *cmt) {
   return 0;
 }
 
+static inline bool etTransIsSsFlg(int wh0) {
+  return wh0 == EVID0_SS || wh0 == EVID0_SS0 || wh0 == EVID0_SS2 || wh0 == EVID0_SS20;
+}
+
 // The stop record of a modeled rate or duration only ends the infusion its start
 // record began, steady state or not.  A hand-encoded stop that repeats its
 // start's steady-state flag or ii (90110 with 70110, ii on both) would be solved
 // as a steady-state dose of its own, so it becomes the stop written for a data
-// dose: flag 1, no ii.
+// dose: flag 1, no ii.  A negative ii is not an interval but the mark of a split
+// copy in a table translated before (rxIiNetZero(), rxIiFOnly()): it stays.
 static inline void etTransModeledStopPlain(int *evid, double *ii) {
   int wh, cmt, wh100, whI, wh0;
   if (*evid < 100) return;
   getWh(*evid, &wh, &cmt, &wh100, &whI, &wh0);
   if (whI != EVIDF_MODEL_RATE_OFF && whI != EVIDF_MODEL_DUR_OFF) return;
-  if (wh0 == EVID0_SS || wh0 == EVID0_SS0 || wh0 == EVID0_SS2 || wh0 == EVID0_SS20) {
+  if (etTransIsSsFlg(wh0) || wh0 == EVID0_SSINF) {
     *evid += EVID0_REGULAR - _rxRawFlg(*evid);
   } else if (wh0 != EVID0_REGULAR) {
     return;
   }
-  *ii = 0.0;
+  if (*ii > 0.0) *ii = 0.0;
 }
+
+// The flag the addl series of a record goes by: a classic evid carries its own
+static inline int etTransSeriesFlg(bool classicEvid, int cevid, int flg) {
+  if (!classicEvid) return flg;
+  int wh, cmt, wh100, whI, wh0;
+  getWh(cevid, &wh, &cmt, &wh100, &whI, &wh0);
+  return etTransIsSsFlg(wh0) ? wh0 : flg;
+}
+
+// The classic evid of an occurrence of its addl series whose flag went from
+// seriesFlg to occFlg: a repeat of a steady-state dose is a plain dose (see
+// _rxAddlOccurrence()).  A lagged one (flag 9, 19) stays: the plain dose is a
+// record of its own, with its own addl.
+static inline int etTransOccEvid(int cevid, int seriesFlg, int occFlg) {
+  if (occFlg == seriesFlg || seriesFlg == EVID0_SS0 || seriesFlg == EVID0_SS20) return cevid;
+  return cevid + occFlg - _rxRawFlg(cevid);
+}
+
+// Steady-state flags of hand-encoded modeled infusions: a stop with one whose
+// start has none is solved as a plain dose, which is reported
+struct etTransModeledSs {
+  typedef std::pair<std::pair<int, double>, int> key; // (id, time), start evid with flag 1
+  std::set<key> starts, stops;
+  void note(int id, double time, int evid, double ii) {
+    int wh, cmt, wh100, whI, wh0;
+    getWh(evid, &wh, &cmt, &wh100, &whI, &wh0);
+    bool on = whI == EVIDF_MODEL_RATE_ON || whI == EVIDF_MODEL_DUR_ON;
+    if (!on && whI != EVIDF_MODEL_RATE_OFF && whI != EVIDF_MODEL_DUR_OFF) return;
+    if (!(etTransIsSsFlg(wh0) && ii > 0.0) && wh0 != EVID0_SSINF) return;
+    int start = evid - _rxRawFlg(evid) + EVID0_REGULAR + (on ? 0 : 20000);
+    (on ? starts : stops).insert(key(std::make_pair(id, time), start));
+  }
+  void warn() const {
+    if (std::includes(starts.begin(), starts.end(), stops.begin(), stops.end())) return;
+    Rf_warningcall(R_NilValue, "%s", _("the stop record of a modeled infusion has a steady-state 'EVID' but its start has not; it is not solved as a steady-state dose"));
+  }
+};
 
 // Modeled rate/duration doses are emitted as a start record immediately
 // followed by its stop record sharing one time; the solver pairs the two
@@ -2556,6 +2598,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
   // (addl repeat dose, the dose record it repeats) (rxode2#1583)
   std::vector<std::pair<int,int>> addlParents;
   std::vector<int> infClassic;               // see etTransNoteInfClassic()
+  etTransModeledSs modeledSs;
   std::vector<int> cmtF; // Final compartment
   cmtF.reserve(resSize);
   std::vector<int> dvidF;
@@ -3719,6 +3762,8 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
       int addlParent = (int)evid.size();
       double addlStop = etTransAddlStop(addlLastOut, nOcc, cid, classicEvid,
                                         cevid, cmt, curAlag, knotSplit);
+      const int seriesFlg = etTransSeriesFlg(classicEvid, cevid, flg);
+      if (classicEvid) modeledSs.note(cid, ctime, cevid, cii);
       for (int rep = 0; rep < nOcc; ++rep) {
         if (rep > 0) ctime += cii;
         if (rep > 0 && !addlCap.empty() &&
@@ -3726,11 +3771,11 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
           break;
         }
         double occIi = 0.0;
-        int occFlg = _rxAddlOccurrence(rep, flg, cii, caddl, addlDropSs, &occIi);
+        int occFlg = _rxAddlOccurrence(rep, seriesFlg, cii, caddl, addlDropSs, &occIi);
         rx_translated_event ev;
         if (classicEvid) {
           ev.n = 1;
-          ev.evid[0] = cevid;
+          ev.evid[0] = etTransOccEvid(cevid, seriesFlg, occFlg);
           ev.time[0] = ctime;
           ev.amt[0] = camt;
           ev.ii[0] = occIi;
@@ -3782,7 +3827,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
         } else {
           etTransNoteInfPairs(ev, (int)evid.size() - ev.n, infPairs);
         }
-        if (_rxAddlZeroLastIi(rep, flg, cii, caddl) && !ii.empty()) {
+        if (_rxAddlZeroLastIi(rep, seriesFlg, cii, caddl) && !ii.empty()) {
           ii[ii.size() - 1] = 0.0;
         }
         // alag() moves the dose, but its record's time stays a covariate
@@ -3800,6 +3845,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
       }
     }
   }
+  modeledSs.warn();
   // Dose-splitting directives: splitBolus() (bolus records), splitInfusion()
   // (infusion records), splitInfusionBolus() and splitBolusInfusion() (either).
   // Under the two mixed directives, a plain bolus record is split so the
