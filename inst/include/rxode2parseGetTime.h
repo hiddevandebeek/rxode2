@@ -86,12 +86,7 @@ static inline int getLagNewind(rx_solving_options_ind *ind) {
 static inline double getLag(rx_solving_options_ind *ind, int id, int cmt, double time, double *y) {
   rx_solving_options *op = (ind->op ? ind->op : &op_global);
   returnBadTime(time);
-  // a compartment turn-off or turn-on (evid=2) stays at its data time, as in
-  // NONMEM, where ALAG moves doses only
-  if (ind->wh0 == EVID0_SS0 || ind->wh0 == EVID0_SS20 ||
-      ind->wh0 == EVID0_OFF || ind->wh0 == EVID0_ONDOSE) {
-    return time;
-  }
+  if (!isLaggedRecord(ind)) return time;
   if (ind->fns == NULL || ind->fns->lag == NULL) return time;
   // an addl repeat that does not keep its covariates evaluates its alag()
   // with the nocb covariates of the dose record it repeats, as NONMEM's ALAG1
@@ -315,7 +310,8 @@ static inline void updateDur(int idx, rx_solving_options_ind *ind, double *yp, i
   dur  = getDur(ind, ind->id, ind->cmt, amt, t, yp);
   double laggedStart = modeledLaggedStart(ind, idx, oldIdx, t, yp, started);
   ind->cmt = oCmt;
-  double rateT = win ? updateDurWinRate(ind, idx, oCmt, iiS, t, yp) : ((dur > 0) ? amt/dur : 0.0);
+  // + 0.0: an amount of -0 gives +0, so f() = 0 always stores -0 (_esZeroWin())
+  double rateT = win ? updateDurWinRate(ind, idx, oCmt, iiS, t, yp) : ((dur > 0) ? amt/dur + 0.0 : 0.0);
   if (dur > 0) {
     setDoseP1(ind, idx, -rateT);
     setAllTimesP1(ind, idx, laggedStart + dur);
