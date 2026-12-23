@@ -11,6 +11,7 @@
 #define __DOINIT__
 #include "cbindThetaOmega.h"
 #include "../inst/include/rxode2.h"
+#include "linCmtAdj.h"
 #include "rxode2lincmtLink.h"
 #include "../inst/include/rxode2parseGetTime.h"
 #include "rxthreefry.h"
@@ -344,11 +345,16 @@ int rxode2AdjCheckStat(int nsub, int *status);
 void rxode2AdjXComb(int nRow, int src, int nBlk, const double *coef);
 // its slot in the pointer table (140 - 142 are left to other branches: NULL placeholders; renumber here and in rxode2ptr.h)
 #define RXODE2_SLOT_ADJXCOMB 143
+// slots 149-150 are taken by the linCmt adjoint (rxode2 #2674)
+#define RXODE2_SLOT_ADJKEEPCTL 151   /* RXODE2_PEER_SOLVE_SLOT + 7 */
+int rxode2AdjKeepCtl(int what, int sub, const int *lay);
 void rxode2AdjCheckSet(const int *tan, const int *par, int nE, int nB);
 SEXP _rxode2_rxAdjPairFixedGet(void);
 SEXP _rxode2_rxAdjOutHvpFixed(SEXP, SEXP, SEXP);
 SEXP _rxode2_rxAdjLayoutOf(SEXP, SEXP);
 SEXP _rxode2_rxAdjAllBaseSet(SEXP);
+SEXP _rxode2_rxAdjCompParseSet(SEXP);
+SEXP _rxode2_rxAdjScCtl(SEXP, SEXP);
 SEXP _rxode2_rxPriorBuildSpec(SEXP);
 SEXP _rxode2_rxPriorLogDensity(SEXP, SEXP, SEXP);
 SEXP _rxode2_rxPriorOmegaToCholOmegaInvGrad(SEXP, SEXP);
@@ -811,13 +817,15 @@ SEXP _rxode2_rxode2Ptr(void) {
   SEXP rxPeerSolvablePtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxPeerSolvable, R_NilValue, R_NilValue));
   SEXP rxLhsStoreSetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreSet, R_NilValue, R_NilValue));
   SEXP rxLhsStoreGetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxLhsStoreGet, R_NilValue, R_NilValue));
+  SEXP rxLcAdjSetPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtAdjArm, R_NilValue, R_NilValue));
+  SEXP rxLcDoseRecPtr = rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtDoseRec, R_NilValue, R_NilValue));
 
 // slot 145 (RXODE2_PEER_SOLVE_SLOT + 1) is rxode2LinCmtSolveErr
 // slot 146 (RXODE2_PEER_SOLVE_SLOT + 2) is rxPeerSolvable
 // slots 147-148 are rxLhsStoreSet / rxLhsStoreGet
-// slots 149-151 belong to #2674 and #2693; slot 152 is rxode2IndIi
-// slot 153 is rxode2LinCmtDoseCovMoves
-#define nVec (RXODE2_PEER_SOLVE_SLOT + 10)
+// slot 149 is rxode2LinCmtAdjArm, slot 150 rxode2LinCmtDoseRec, slot 151 rxode2AdjKeepCtl, slot 154
+// rxode2LinCmtAdjArmThread; slot 152 is rxode2IndIi, slot 153 rxode2LinCmtDoseCovMoves
+#define nVec (RXODE2_PEER_SOLVE_SLOT + 11)
   SEXP ret = rxP(Rf_allocVector(VECSXP, nVec));
   SET_VECTOR_ELT(ret, 0, rxode2rxRmvnSEXP);
   SET_VECTOR_ELT(ret, 1, rxode2rxParProgress);
@@ -966,15 +974,21 @@ SEXP _rxode2_rxode2Ptr(void) {
   }
   SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJXCOMB, rxode2AdjXCombPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT, rxode2IndSolvePeerPtr);
+  // slots 149-150 belong to the linCmt costate-sweep branch (#2674): reserved here the same way
+  for (int _r = 149; _r < RXODE2_SLOT_ADJKEEPCTL; ++_r) {
+    if (!Rf_isNull(VECTOR_ELT(ret, _r))) continue;   // (filled)
+    SET_VECTOR_ELT(ret, _r, rxP(R_MakeExternalPtrFn((DL_FUNC)NULL, R_NilValue, R_NilValue)));
+  }
+  SET_VECTOR_ELT(ret, RXODE2_SLOT_ADJKEEPCTL,
+                 rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2AdjKeepCtl, R_NilValue, R_NilValue)));
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 1, rxode2LinCmtSolveErrPtr);
   SET_VECTOR_ELT(ret, RXODE2_PEER_SOLVE_SLOT + 2, rxPeerSolvablePtr);
   SET_VECTOR_ELT(ret, 147, rxLhsStoreSetPtr);
   SET_VECTOR_ELT(ret, 148, rxLhsStoreGetPtr);
-  // slots 149-151 belong to other open branches: reserved, with a NULL address
-  for (int _r = 149; _r < 152; ++_r) {
-    SET_VECTOR_ELT(ret, _r, rxP(R_MakeExternalPtrFn((DL_FUNC)NULL, R_NilValue, R_NilValue)));
-  }
+  SET_VECTOR_ELT(ret, 149, rxLcAdjSetPtr);
+  SET_VECTOR_ELT(ret, 150, rxLcDoseRecPtr);
   SET_VECTOR_ELT(ret, 152, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2IndIi, R_NilValue, R_NilValue)));
+  SET_VECTOR_ELT(ret, 154, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtAdjArmThread, R_NilValue, R_NilValue)));
 
 
   SET_VECTOR_ELT(ret, 153, rxP(R_MakeExternalPtrFn((DL_FUNC)&rxode2LinCmtDoseCovMoves, R_NilValue, R_NilValue)));
@@ -1139,13 +1153,18 @@ SEXP _rxode2_rxode2Ptr(void) {
   SET_STRING_ELT(retN, RXODE2_PEER_SOLVE_SLOT + 2, Rf_mkChar("rxPeerSolvable"));
   SET_STRING_ELT(retN, 147, Rf_mkChar("rxLhsStoreSet"));
   SET_STRING_ELT(retN, 148, Rf_mkChar("rxLhsStoreGet"));
-  for (int _r = 149; _r < 152; ++_r) {
+  SET_STRING_ELT(retN, 149, Rf_mkChar("rxode2LinCmtAdjArm"));
+  SET_STRING_ELT(retN, 150, Rf_mkChar("rxode2LinCmtDoseRec"));  // rxode2lincmt finds it by name
+  for (int _r = 149; _r < RXODE2_SLOT_ADJKEEPCTL; ++_r) {
+    if (LENGTH(STRING_ELT(retN, _r)) > 0) continue;
     char _nm[32];
     snprintf(_nm, sizeof(_nm), "rxode2Reserved%d", _r);
     SET_STRING_ELT(retN, _r, Rf_mkChar(_nm));
   }
-  SET_STRING_ELT(retN, 152, Rf_mkChar("rxode2IndIi"));  // rxode2lincmt finds it by name
-  SET_STRING_ELT(retN, 153, Rf_mkChar("rxode2LinCmtDoseCovMoves"));  // rxode2lincmt finds it by name
+  SET_STRING_ELT(retN, RXODE2_SLOT_ADJKEEPCTL, Rf_mkChar("rxode2AdjKeepCtl"));
+  SET_STRING_ELT(retN, 152, Rf_mkChar("rxode2IndIi"));
+  SET_STRING_ELT(retN, 153, Rf_mkChar("rxode2LinCmtDoseCovMoves"));
+  SET_STRING_ELT(retN, 154, Rf_mkChar("rxode2LinCmtAdjArmThread"));
 
   // Nothing is validated here.  Every reverse dependency calls this at load, so a
   // check that fails takes them all down at once and they cannot be patched
@@ -1399,6 +1418,8 @@ void R_init_rxode2(DllInfo *info){
     {"_rxode2_rxAdjOutHvpFixed", (DL_FUNC) &_rxode2_rxAdjOutHvpFixed, 3},
     {"_rxode2_rxAdjLayoutOf", (DL_FUNC) &_rxode2_rxAdjLayoutOf, 2},
     {"_rxode2_rxAdjAllBaseSet", (DL_FUNC) &_rxode2_rxAdjAllBaseSet, 1},
+    {"_rxode2_rxAdjCompParseSet", (DL_FUNC) &_rxode2_rxAdjCompParseSet, 1},
+    {"_rxode2_rxAdjScCtl", (DL_FUNC) &_rxode2_rxAdjScCtl, 2},
     {"_rxode2_rxAdjointTrajSweep", (DL_FUNC) &_rxode2_rxAdjointTrajSweep, 9},
     {"_rxode2_rxPriorBuildSpec", (DL_FUNC) &_rxode2_rxPriorBuildSpec, 1},
     {"_rxode2_rxPriorLogDensity", (DL_FUNC) &_rxode2_rxPriorLogDensity, 3},

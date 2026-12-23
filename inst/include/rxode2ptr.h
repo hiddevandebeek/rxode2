@@ -2,6 +2,7 @@
 #define __RXODE2PTR_H__
 
 #include "rxode2.h"
+#include "rxode2LinCmtAdj.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -467,6 +468,19 @@ extern "C" {
   // solve stored all of them.  Slot 148
   typedef const double *(*rxLhsStoreGet_t)(rx_solve *rx, int solveid, int *nlhs);
   extern rxLhsStoreGet_t rxLhsStoreGet;
+  // the hook of the linCmt() costate sweep (rxode2LinCmtAdj.h).  Slot 149
+  typedef void (*rxode2LinCmtAdjArm_t)(rxLcAdjCb_t fn, void *ctx);
+  extern rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm;
+  extern rxode2LinCmtAdjArm_t rxode2LinCmtAdjArmThread;
+  // what the solve did with a dosing record (rxode2LinCmtAdj.h).  Slot 150
+  typedef int (*rxode2LinCmtDoseRec_t)(rx_solving_options_ind *ind, int at, double *f);
+  extern rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec;
+  // est's control of the kept forward records of liblsodaadj (slot 151): what = 0 size to sub subjects, 1 the adjoint
+  // layout of the solve (lay, NULL: off), 2 this thread's inner solves keep their record (sub 0 / 1), 3 subject sub
+  // may replay its record (lay non-NULL), 4 drop (sub < 0: all), 5 is subject sub's record kept, 6 its bytes, 7 did
+  // its last gradient solve replay
+  typedef int (*rxode2AdjKeepCtl_t)(int what, int sub, const int *lay);
+  extern rxode2AdjKeepCtl_t rxode2AdjKeepCtl;
 
   typedef void (*mexpit_t)(double *x, double *p, int n);
   extern mexpit_t mexpit;
@@ -545,6 +559,17 @@ extern "C" {
   typedef void (*rxRemoveDydtForce_t)(t_rxDydtForce cb);
   extern rxRemoveDydtForce_t rxRemoveDydtForce;
 
+  // slots 149 and 150, the hook of the linCmt() costate sweep and its dosing records; an older rxode2 gave a shorter table
+  static inline void iniRxodePtrsLcAdj(SEXP p) {
+    if (Rf_length(p) > 149) rxode2LinCmtAdjArm = (rxode2LinCmtAdjArm_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 149));
+    if (Rf_length(p) > 150) rxode2LinCmtDoseRec = (rxode2LinCmtDoseRec_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 150));
+    if (Rf_length(p) > 154) rxode2LinCmtAdjArmThread = (rxode2LinCmtAdjArm_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 154));
+  }
+  // slot 151, the kept-record control of liblsodaadj
+  static inline void iniRxodePtrsKeep(SEXP p) {
+    if (Rf_length(p) > 151) rxode2AdjKeepCtl = (rxode2AdjKeepCtl_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 151));
+  }
+
   // the adjoint slots, 126 and up (called by iniRxodePtrs0() when the table has them)
   static inline void iniRxodePtrsAdj(SEXP p) {
     rxode2AdjVjpSetModel = (rxode2AdjVjpSetModel_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 126));
@@ -571,6 +596,8 @@ extern "C" {
       rxLhsStoreSet = (rxLhsStoreSet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 147));
       rxLhsStoreGet = (rxLhsStoreGet_t) R_ExternalPtrAddrFn(VECTOR_ELT(p, 148));
     }
+    iniRxodePtrsLcAdj(p);
+    iniRxodePtrsKeep(p);
   }
 
   static inline SEXP iniRxodePtrs0(SEXP p) {
@@ -859,6 +886,10 @@ extern "C" {
   rxPeerSolvable_t rxPeerSolvable = NULL;               \
   rxLhsStoreSet_t rxLhsStoreSet = NULL;                 \
   rxLhsStoreGet_t rxLhsStoreGet = NULL;                 \
+  rxode2LinCmtAdjArm_t rxode2LinCmtAdjArm = NULL;       \
+  rxode2LinCmtAdjArm_t rxode2LinCmtAdjArmThread = NULL; \
+  rxode2LinCmtDoseRec_t rxode2LinCmtDoseRec = NULL;     \
+  rxode2AdjKeepCtl_t rxode2AdjKeepCtl = NULL;           \
   SEXP iniRxodePtrs(SEXP ptr) {                         \
     return iniRxodePtrs0(ptr);                          \
   }                                                     \
