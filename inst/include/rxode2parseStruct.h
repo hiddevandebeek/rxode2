@@ -604,7 +604,7 @@ struct rx_solving_options_ind_s {
   // infusion's start, for its stop); 0 otherwise (_rxEsFAtRec())
   int    esFRec;
   // 1 + the sorted index of a data-rate or data-duration infusion's start, while
-  // its stop's event sensitivities read f() at that start (esFStart); 0 otherwise
+  // its stop's event sensitivities read f() at that start (_esFStartIn()); 0 otherwise
   int    esFIdx;
   // Values of the model lines computed once per subject (#1726): the solving
   // thread's slice of gsolve, set with the other per-thread pointers; NULL when
