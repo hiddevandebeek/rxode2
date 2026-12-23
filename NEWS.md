@@ -725,6 +725,16 @@
   solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
   moving into other compartments, which made the solution wrong.
 
+- Event sensitivities (`eventSens = "jump"`) of an `alag()` that reads the time or `delay()` are now right after a fixed-rate infusion, or a fixed-duration one with `doseAtRecord = TRUE`, stops; the stop read the lag's derivative at its own time instead of its start's (#2780).
+
+- A `delay()` time written with `THETA[n]`/`ETA[n]` in a right-hand side now carries its sensitivity, including the jump a dose causes when it reaches the delayed state; it was silently 0 (#2780).
+
+- Sensitivities to a parameter-dependent delay time read the slope of a non-constant `past()` pre-history, which was taken as 0, and third-order sensitivities (`calcSens3`) read the third derivative of `past()` (#2780).
+
+- Event sensitivities (`eventSens = "jump"`) of a model whose `f()`, `alag()`, `rate()` or `dur()` reads `delay()` now compile; the derivative called `delay()` directly instead of the generated `_rxDelay()` (#2765).  The derivative carries the sensitivity of the delayed state, a parameter-dependent delay time and the arrival time a modeled `alag()` moves, up to third order; an `alag()` that reads `delay()` no longer falls back to `eventSens = "fd"` (#2780).
+
+- Event sensitivities (`eventSens = "jump"`) of an `f()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `tafd()` and their `0` forms, of any compartment) with a modeled `alag()`: each dose time the `f()` reads now moves with that dose's lag (first and second order were silently wrong). Steady-state doses move only their own `tlast()` (the `tad0()`/`tafd0()` of another compartment still moves, also at third order).  An `alag()` that itself reads the dose history leaves these dose times as they were.
+- Event sensitivities: a dose pushed by the solve (`evid_()`, or an earlier interval's bolus of a steady state whose lag is longer than `ii`) records its dose time like a data dose.
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
 - The endpoint compartment numbers of a model that combines a multi-compartment
@@ -1616,6 +1626,37 @@
   side at a dose with a modeled `alag()`: the moving-lag row takes the time
   partial, with its delayed-state term, by a central difference in time instead
   of refusing the model (#1922).
+- The event sensitivities (first to third order) of an infusion with its rate
+  in the data now read the derivatives of an `f()` that reads a state at the
+  state its start saw, not the one at its stop (#2890).
+- The second-order event sensitivities of a bolus whose `f()` reads a state are
+  now right; the second derivatives of `f()` were read after the dose had already
+  changed the first-order sensitivities (#2810).
+- The event sensitivities of a bolus, replace or multiply dose whose `f()` reads a
+  state are now right in the direction of a parameter-dependent `alag()`; they
+  missed how the state at the dose changes with the lag (#2810).
+- The first- and second-order event sensitivities of a fixed-duration infusion
+  (not at steady state) whose `f()` reads a state are now right: its stop reads `f()`'s derivatives at
+  the state its start read them at, and both include how that state changes with a
+  parameter-dependent `alag()` (#2810).
+- The stop of a steady-state fixed-duration infusion (no longer than `ii`) whose
+  `f()` reads a state now removes the first-order sensitivity forcing its start
+  added, also with a lag that runs the infusion over `ii` (#2810).
+- The second-order event sensitivities of a bolus now keep the second derivative
+  of an `alag()` whose first derivatives are all 0 (#2810).
+- The first- and second-order event sensitivities of a modeled infusion whose
+  `rate()`, `dur()` or `f()` reads a state are now right when a
+  parameter-dependent `alag()` moves its start; they missed how the state at the
+  start changes with the lag (#2779).
+- The event sensitivities of a modeled `rate()` or `dur()` that reads a state
+  now read the state and its sensitivities at the infusion's stop where its
+  start read them.  Before, the stop removed a different forcing than the start
+  added, so the dosed compartment's sensitivity stayed off 0 after the infusion
+  (#2641).
+- The pushed infusions of a steady-state modeled `rate()`/`dur()`, or of a steady-state
+  fixed duration whose `f()` reads a state, read their event-sensitivity tables at the state
+  their start read them at.  The stops read their own state, which left a residual sensitivity
+  after the infusion (#2777).
 - A pruned first-order sensitivity build (`.rxSens(prune = TRUE)`, nlmixr2est's
   default `sensPrune` with `fast = TRUE`) of a model with a modeled
   `alag()`/`f()`/`rate()`/`dur()` or `mtime()` again keeps the equations of every
@@ -1699,6 +1740,11 @@
   `f()`, instead of at the backward time; a modeled `rate()`/`dur()` or `f()`
   that depends on time, `newind` or a time-varying covariate
   (`durAtDoseTime = TRUE` / `rateAtDoseTime = TRUE`) gave a wrong gradient (#2475).
+- With the default (jump) event sensitivities, an `alag()` that reads
+  `tlast()`, `tad()`, `tfirst()` or `tafd()` now carries how the earlier doses'
+  modeled lag moves that dose time in its first- and second-order lag
+  sensitivities.  Third-order sensitivities (`calcSens3`) of such an `alag()`
+  now stop with an error instead of leaving that term out (#2537).
 - With `alag()` exactly 0, the lag sensitivity column of a dose whose `f()` reads
   a linearly interpolated covariate now carries the covariate's time slope, as
   the one-sided (right) derivative at that kink, for a bolus, an infusion with a
@@ -1876,6 +1922,15 @@
   (`evid = 2`, negative `cmt`) and of its sensitivities, as the model's
   `d/dt()` already does, so `method = "ros4"` keeps its accuracy while a
   compartment is off.
+- An infusion with its rate in the data (`rate=`) into a compartment whose
+  `f()` reads a state now solves: `f()` is read when the infusion starts, as
+  for a modeled `rate()`.  It used to stop with "'amt()' calculation and maybe
+  more items produce NA" (#2890).
+
+- The `f()` of an infusion with its rate given by `infuse()` or `evid_()` now
+  sees its own dose in `dosenum()`, `podo()` and `tlast()`, as that of an
+  infusion in the data does (#2890).
+
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,
@@ -2198,6 +2253,14 @@
   time could read the state of an earlier record.
 
 ### Steady state
+- A steady-state infusion with a modeled `rate()` or `dur()`, where that or `f()`
+  reads a state, now reaches the steady state of the same regimen given as repeated
+  doses.  Every cycle kept the duration read before the cycles, and an infusion
+  longer than `ii` never ended after the dose (#2638).
+- A steady-state infusion shorter than `ii` with a modeled `rate()` reading a
+  state now stops with the rate its last start adds.  The stop removed the rate
+  read before the steady-state cycles, so the difference kept infusing after
+  the infusion ended (#2636).
 - A steady-state infusion shorter or longer than `ii` in a model whose
   `alag()` is 0 now enters the right-hand side's dose history, so `dosenum()`, `tlast()`,
   `tad()` and `dose()` in the ODEs agree with the lhs, as they do without an
