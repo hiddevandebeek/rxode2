@@ -86,3 +86,12 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-companion-rows
+adjoint-companions
+adjoint-dotted-names
+adjoint-pairs-discrete
+adjoint-pairs-events
+adjoint-pairs-lag
+adjoint-pairs-laplace
+adjoint-pairs-ss
+adjoint-share
