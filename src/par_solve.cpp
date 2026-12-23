@@ -29,6 +29,7 @@
 #include "../inst/include/rxMemAlloc.h"
 #include "linCmtDiffConstant.h"
 #include "linCmtSensType.h"
+#include "linCmtAdj.h"
 
 #define SORT gfx::timsort
 
@@ -1087,7 +1088,10 @@ static thread_local int rxPeerSplitN = 0;
 // the solve layout of a peer (ind_solve_impl()): {blkN, blkMax} for ros4, an rxLsodaLay for liblsoda (prja.c)
 thread_local const int *rxRos4LayTls = NULL;
 extern "C" __thread const rxLsodaLay *rxLsodaLayTls;
+// the layout of the model this thread solves, for its sensitivity orders (NULL: the installed model)
+static thread_local const void *rxSsLayTls = NULL;
 static void rxDydtSwapReset(void) {
+  rxSsLayTls = NULL;
   rxDydtLlsSwap = NULL;
   rxLsodaLayTls = NULL;
   rxRos4LayTls = NULL;
@@ -1186,6 +1190,8 @@ extern "C" {
   const void *rxSensLayPeer(const char *const *state, int nState);
   const rxLsodaLay *rxSensLayLsoda(const void *lay);
   const int *rxSensLayRos4(const void *lay);
+  const void *rxSensLayNone(void);
+  const int *rxSensLayDepth(const void *lay, int neq);
 }
 static const rxLsodaLay rxLsodaNoLay = {0, 0, NULL, NULL, NULL};
 static const int rxRos4NoLay[2] = {0, 0};
@@ -4604,7 +4610,7 @@ public:
   rxSsBolusAnderson(rx_solving_options *op, rx_solving_options_ind *ind,
                     int neq, int minSS, int maxSS) : n(neq) {
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, op->ssAtol, op->ssRtol, rxSensLayDepth(rxSsLayTls, neq));
       if (aa.on) xin.assign(ind->solveLast, ind->solveLast + neq);
     }
   }
@@ -4621,7 +4627,7 @@ public:
     }
     bool ret = ssBolusDone(nDose, minSS, maxSS, neq, yp, i, op, ind, canBreak);
     if (failed || !aa.on) return ret;
-    if (ret && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+    if (ret && *canBreak && !aa.settled(xin.data(), yp, op->ssAtol, op->ssRtol)) {
       // a small residual alone is not enough: the input must have settled too
       *canBreak = 0;
       ret = nDose >= maxSS;
@@ -4890,15 +4896,18 @@ extern "C" void handleSSbolus(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->ix[*i])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
-                         istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
-                         canBreak, adjustEvidBolusLag, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      handleSSbolusIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx,
+                           istate, op, ind, u_inis, ctx, xout2, xp2, curIi,
+                           canBreak, adjustEvidBolusLag, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20; *istate = 1;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20; *istate = 1;
     if (handleSSbolusLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i,
                             nx, istate, op, ind, u_inis, ctx, xout2, xp2,
                             curIi, adjustEvidBolusLag)) {
@@ -5168,7 +5177,7 @@ public:
     // never for a delay() model, whose recorded history must come from
     // consecutive cycles
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, op->ssAtol, op->ssRtol, rxSensLayDepth(rxSsLayTls, neq));
       if (aa.on) xin.assign(yp, yp + neq);
     }
   }
@@ -5193,8 +5202,8 @@ public:
     return true;
   }
   // a small residual alone is not enough: the input must have settled too
-  void checkSettled(rx_solving_options *op, int *canBreak) {
-    if (aa.on && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+  void checkSettled(rx_solving_options *op, const double *yp, int *canBreak) {
+    if (aa.on && *canBreak && !aa.settled(xin.data(), yp, op->ssAtol, op->ssRtol)) {
       *canBreak = 0;
     }
   }
@@ -5350,7 +5359,7 @@ static inline int solveSSinfIterate(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(op, yp, canBreak);
       if (*canBreak){
         return 0;
       }
@@ -5397,15 +5406,18 @@ extern "C" void solveSSinf(int *neq,
   if (minSS < maxSS && canHandleSSLinear(op, ind, ind->idose[*infBixds])) {
     std::vector<double> y0(yp, yp + neq[0]);
     double xp20 = *xp2, xout20 = *xout2;
-    solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
-                      op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
-                      ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
-    if (*canBreak) {
-      ind->ssTime = NA_REAL;
-      return;
+    // the linCmt() adjoint follows the closed form only: no iterate-first stop for it
+    if (!rxLcAdjActive()) {
+      solveSSinfIterate(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
+                        op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
+                        ei, curIi, dur, dur2, canBreak, ssStart, minSS, minSS);
+      if (*canBreak) {
+        ind->ssTime = NA_REAL;
+        return;
+      }
+      std::copy(y0.begin(), y0.end(), yp);
+      *xp2 = xp20; *xout2 = xout20;
     }
-    std::copy(y0.begin(), y0.end(), yp);
-    *xp2 = xp20; *xout2 = xout20;
     if (solveSSinfLinear(neq, BadDose, InfusionRate, dose, yp, xout, id, i, nx, istate,
                          op, ind, u_inis, ctx, xout2, xp2, infBixds, bi, infEixds,
                          ei, curIi, dur, dur2, canBreak, ssStart)) {
@@ -5563,7 +5575,7 @@ extern "C" void solveSSinfLargeDur(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(op, yp, canBreak);
       if (*canBreak){
         nDup++;
       }
@@ -7401,7 +7413,8 @@ updateSolve(rx_solving_options_ind *ind, rx_solving_options *op, int *neq,
     // way).  So updateSolveFire()'s push state is not read.  It is
     // thread-local storage, which costs a __tls_get_addr() per record (see
     // _rxTidRaw() in rxData.cpp).
-    calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
+    // An armed linCmt() costate sweep reads the outputs itself after the solve: nothing uses these.
+    if (!rxLcAdjActive() || _rxLhsStoreFn != NULL) calc_lhs(neq[1], xout, getSolve(i), ind->lhs);
   } else {
     updateSolveFire(ind, op, neq, xout, i);
   }
@@ -8271,6 +8284,9 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
   ind->solveTime += rxSolveClock() - t0;
 }
 
+// lsoda_adjoint.cpp (#included below): an inner solve that keeps its forward record (rxode2AdjKeepCtl)
+extern "C" void ind_liblsodaOrKeep(rx_solve *rx, int solveid, t_dydt_liblsoda dydt_lls, t_dydt c_dydt,
+                                   t_update_inis u_inis);
 extern "C" void ind_liblsoda(rx_solve *rx, int solveid,
                              t_dydt_liblsoda dydt, t_update_inis u_inis){
   rx_solving_options *op = rx->op;
@@ -9341,6 +9357,8 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
   int localBadSolve = 0;
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
 
+  // linCmt costate sweep (rxode2LinCmtAdjArm()): the tape records while the subject solves
+  rxLcAdjBegin(ind);
   nx = ind->n_all_times;
   rc= ind->rc;
   double xp = ind->all_times[0];
@@ -9395,6 +9413,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
                     xp, ind->id, &i, nx, &istate, op, ind, u_inis, ctx);
         xp = xout;
       }
+      rxLcAdjRecord(ind, xout, yp);
       int _mtime_requeued = rxRetimeAfterRecord(rx, ind, yp, i, xout);
       // evid_() fires inside updateSolve(), shared by every method.
       updateSolve(ind, op, neq, xout, i, nx);
@@ -9408,6 +9427,7 @@ extern "C" void ind_linCmt0(rx_solve *rx, rx_solving_options *op, int solveid, i
     rxNewindAfterRecord(ind, i);
     ind->solvedIdx = i;
   }
+  rxLcAdjEnd(ind, solveid);
   ind->solveTime += rxSolveClock() - t0;
 }
 
@@ -11535,7 +11555,7 @@ static void ind_solve0(rx_solve *rx, unsigned int cid,
         ind_indLin(rx, cid, u_inis);
         break;
       case 2:
-        ind_liblsoda(rx, cid, dydt_lls, u_inis);
+        ind_liblsodaOrKeep(rx, cid, dydt_lls, c_dydt, u_inis);
         break;
       case 1:
         ind_lsoda(rx,cid, dydt_lsoda, u_inis, jdum, jt);
@@ -11899,13 +11919,16 @@ static void rxPeerFnsFill(rx_fn_pointers *tab, rx_solve *rx, const rx_peer_fns *
 static void rxSetSolveLayout(const rx_peer_fns *peer, bool other) {
   if (peer != NULL && peer->state != NULL && peer->nState > 0) {
     const void *pl = rxSensLayPeer(peer->state, peer->nState);
+    rxSsLayTls = pl;
     rxLsodaLayTls = rxSensLayLsoda(pl);
     rxRos4LayTls = rxSensLayRos4(pl);
   } else if (other) {
+    rxSsLayTls = rxSensLayNone();
     rxLsodaLayTls = &rxLsodaNoLay;
     rxRos4LayTls = rxRos4NoLay;
   } else {
     // the installed model, also inside a peer's solve: never the outer peer's layout
+    rxSsLayTls = NULL;
     rxLsodaLayTls = NULL;
     rxRos4LayTls = NULL;
   }
@@ -11939,6 +11962,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   bool lhsSwapped = false;   // ind->lhs points at the peer's own row until the solve is done
   const rxLsodaLay *prevLay = rxLsodaLayTls;
   const int *prevRosLay = rxRos4LayTls;
+  const void *prevSsLay = rxSsLayTls;
   rxSetSolveLayout(peer, rxIsPeerRhs(dydt_lls, dydt_lsoda, c_dydt));
   bool noRow = false;   // no memory for the peer's lhs row: the solve fails, the pool's row is too short for it
   if (peer != NULL) {
@@ -11979,6 +12003,7 @@ static void ind_solve_impl(rx_solve *rx, unsigned int cid,
   rxPeerSplitN = prevSplitN;
   rxLsodaLayTls = prevLay;
   rxRos4LayTls = prevRosLay;
+  rxSsLayTls = prevSsLay;
   ind->fns = prevTab != NULL ? prevTab : &(rx->fns);
 }
 
