@@ -86,3 +86,17 @@ addl-drop-past-obs
 cross
 cross-solve
 cross-sens
+adjoint-companion-block
+adjoint-hoist
+adjoint-infusion-dose-time
+adjoint-lsoda-small-block
+adjoint-pairs-events
+adjoint-pairs-lag
+adjoint-pairs-ss
+adjoint-seeded-cvodes
+codegen-chunk
+compile-direct
+event-sens-ss-const-rate
+pow-di-const
+step-record-failed-solve
+symengine-second-derivative
