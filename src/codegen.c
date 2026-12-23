@@ -1299,6 +1299,26 @@ static inline int mexpNState(void) {
   return n;
 }
 
+// ME() and IndF() tail: zero the row of a switched-off compartment, and of its
+// sensitivity compartments, as the _ON factors of d/dt() do (parseDdt.h).
+// ME() is column-major (nCol = states); IndF() is a vector (nCol = 0).  ME()
+// also zeroes the compartment's column: it is propagated with the raw state,
+// while d/dt() reads an off compartment as 0.
+static void cgMexpOffRows(int nCol) {
+  for (int i = 0; i < tb.de.n; i++) {
+    if (tb.idu[i] != 1) continue;
+    int base = sensBaseDe(tb.de.line[i]);
+    sAppend(&sbOut, "  if (!_ON[__DDT%d__]", i);
+    if (base >= 0) sAppend(&sbOut, " || !_ON[__DDT%d__]", base);
+    if (nCol) {
+      sAppend(&sbOut, ") for (int _c = 0; _c < %d; _c++) _mat[_c * %d + __DDT%d__] = 0.0;\n", nCol, nCol, i);
+      sAppend(&sbOut, "  if (!_ON[__DDT%d__]) for (int _r = 0; _r < %d; _r++) _mat[__DDT%d__ * %d + _r] = 0.0;\n", i, nCol, i, nCol);
+    } else {
+      sAppend(&sbOut, ") _matf[__DDT%d__] = 0.0;\n", i);
+    }
+  }
+}
+
 // Cut the long function codegen(show_ode) has just written into smaller ones
 static void ckApplyFn(int show_ode) {
   if (show_ode == ode_dydt) ckApply("dydt", 1);
@@ -1949,6 +1969,7 @@ void codegen(int show_ode, const char *prefix, const char *libname, const char *
           }
         }
       }
+      cgMexpOffRows(nState);
       sAppendN(&sbOut,  "}\n", 2);
     } else if (show_ode == ode_indLinVec && tb.isMexp) {
       sAppend(&sbOut, "\n  for (int _i = 0; _i < %d; _i++) _matf[_i] = _IR[_i];\n", mexpNState());
@@ -1969,6 +1990,7 @@ void codegen(int show_ode, const char *prefix, const char *libname, const char *
           }
         }
       }
+      cgMexpOffRows(0);
       sAppendN(&sbOut,  "}\n", 2);
     } else {
       sAppendN(&sbOut,  "}\n", 2);
