@@ -366,7 +366,13 @@
   for (.s in st[order(.iniPos)]) {
     .iSE <- .rxAdjointGet(model, "rx_", .s, "_ini_0__")
     if (!is.null(.iSE)) {
-      .ini <- c(.ini, sprintf("%s(0)=%s", .s, rxFromSE(.iSE)))
+      .rhs <- rxFromSE(.iSE)
+      # an expression that simplifies to a number has to stay an expression (.rxIniKeepExpr())
+      .rhs0 <- if (is.finite(.iniPos[[.s]])) .rxIniRhs(.norm[.iniPos[[.s]]])$rhs else "0"
+      if (length(mv$params) > 0L && .rxIsNumText(.rhs) && !.rxIsNumText(.rhs0)) {
+        .rhs <- sprintf("%s+0*%s", .rhs, mv$params[1])
+      }
+      .ini <- c(.ini, sprintf("%s(0)=%s", .s, .rhs))
     }
   }
   # an output of the original model whose last value is a substituted constant

@@ -714,6 +714,14 @@
   derivative is read with the covariates of the record the solve set the initial condition at, the subject's first record or
   the reset (`evid = 3` / `4`).  Every adjoint method used the first record's covariates after a reset, and the second-order
   pair rows of `liblsodaadj` those of an observation, without a warning.
+- A steady-state dose applies initial conditions that are expressions (such
+  as `x(0) = exp(tb)`) again; the sensitivities of those states are now
+  restarted with them.  Before, a sensitivity whose initial condition is zero
+  kept the value of the preceding doses, so forward sensitivities (and the
+  FOCEi gradients built on them) after a later `ss = 1` or `ss = 2` dose could
+  be wrong without a message when the steady state depends on where its search
+  starts (for example a conserved receptor total).  A numeric `x(0)` is not
+  applied again, and neither are its sensitivities.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
