@@ -47,7 +47,7 @@ static inline int calcRecLag(void) {
 
 static inline SEXP calcSLinCmt(void) {
   rxProtectGuard;
-  SEXP sLinCmt = rxP(Rf_allocVector(INTSXP,26));
+  SEXP sLinCmt = rxP(Rf_allocVector(INTSXP,27));
   INTEGER(sLinCmt)[0] = tb.ncmt;
   INTEGER(sLinCmt)[1] = tb.hasKa;
   INTEGER(sLinCmt)[2] = tb.linB;
@@ -88,8 +88,10 @@ static inline SEXP calcSLinCmt(void) {
   // reads a dose history that changes with every dose (not tafd()/tfirst())
   INTEGER(sLinCmt)[24] = tb.doseHist;
   INTEGER(sLinCmt)[25] = calcRecLag();
+  // d/dt() reads lag()/diff()/... history, which steps at every record
+  INTEGER(sLinCmt)[26] = tb.histRec;
 
-  SEXP sLinCmtN = rxP(Rf_allocVector(STRSXP, 26));
+  SEXP sLinCmtN = rxP(Rf_allocVector(STRSXP, 27));
   SET_STRING_ELT(sLinCmtN, 0, Rf_mkChar("ncmt"));
   SET_STRING_ELT(sLinCmtN, 1, Rf_mkChar("ka"));
   SET_STRING_ELT(sLinCmtN, 2, Rf_mkChar("linB"));
@@ -116,6 +118,7 @@ static inline SEXP calcSLinCmt(void) {
   SET_STRING_ELT(sLinCmtN, 23, Rf_mkChar("nCross"));
   SET_STRING_ELT(sLinCmtN, 24, Rf_mkChar("doseHist"));
   SET_STRING_ELT(sLinCmtN, 25, Rf_mkChar("recLag"));
+  SET_STRING_ELT(sLinCmtN, 25, Rf_mkChar("histRec"));
   Rf_setAttrib(sLinCmt,   R_NamesSymbol, sLinCmtN);
   rxUPAll();
   return(sLinCmt);
