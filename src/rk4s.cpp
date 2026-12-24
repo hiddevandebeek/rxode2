@@ -8061,6 +8061,8 @@ static rksTableau rksGetTableau(int method) {
   return T;
 }
 
+// heap bytes a vector holds, for the memory caps on kept records
+template <class V> static inline size_t rxVecBytes(const V &v) { return v.capacity() * sizeof(typename V::value_type); }
 struct rk4s_rec {
   int s = 0;                 // stages per step (homogeneous methods); composite uses per-step
   rk4sTan *tan = NULL;       // the record list of the solve's dosing records (NULL: none)
@@ -8098,6 +8100,12 @@ struct rk4s_rec {
     aOff.clear(); JOff.clear(); kOff.clear(); cxStep.clear(); cxOn.clear(); cxDose.clear(); cxOff = false; yEnd.clear();
     yStart.clear(); }
   size_t nStep() const { return h.size(); }
+  size_t bytes() const {   // (heap only: every vector above)
+    return rxVecBytes(h) + rxVecBytes(t0) + rxVecBytes(a) + rxVecBytes(J) + rxVecBytes(k) + rxVecBytes(fx0) +
+      rxVecBytes(ftOn) + rxVecBytes(to) + rxVecBytes(method) + rxVecBytes(aOff) + rxVecBytes(JOff) + rxVecBytes(kOff) +
+      rxVecBytes(cxStep) + rxVecBytes(cxOn) + rxVecBytes(cxDose) + rxVecBytes(cxSvOn) + rxVecBytes(cxSvD) +
+      rxVecBytes(yEnd) + rxVecBytes(yStart);
+  }
 };
 
 // The time a steady-state period's dose reads f() and rate()/dur() at: its dose
@@ -9956,12 +9964,20 @@ static void rk4sBuildInfusMaps(rx_solving_options *op, rx_solving_options_ind *i
 // right-hand side (f, for the lag) and the Jacobian entries there (as the engine keeps them; only with etas in the
 // modifiers)
 struct rxAdjPerRec {
-  struct Ev { size_t step; double t; std::vector<double> y, z, f, J0, J1; };
+  struct Ev {
+    size_t step; double t; std::vector<double> y, z, f, J0, J1;
+    size_t bytes() const { return rxVecBytes(y) + rxVecBytes(z) + rxVecBytes(f) + rxVecBytes(J0) + rxVecBytes(J1); }
+  };
   rxAdjPer per;
   std::vector<Ev> ev;
   Ev sh;                      // the state the record leaves, for the entry of the lag
   std::vector<double> y0;     // the state the interval starts from: that one, its tangents without the term of the lag
   std::vector<double> yEnd;   // the state at the end, before the bolus that ends it
+  size_t bytes() const {   // (heap only)
+    size_t b = rxVecBytes(per.ev) + rxVecBytes(ev) + sh.bytes() + rxVecBytes(y0) + rxVecBytes(yEnd);
+    for (const Ev &e : ev) b += e.bytes();
+    return b;
+  }
   // the state y that the record leaves, for the entry of the lag; y goes on without the lag's term in its tangents
   template <class Eng>
   void leave(rx_solving_options_ind *ind, t_dydt dydt, int *neq, const rxAdjRecList &jl, int nBase,
@@ -10214,6 +10230,11 @@ struct rk4sSsPath {
   std::vector<std::vector<double> > y; std::vector<double> len, end, top;
   // the solve's absolute tolerances, per state: what a value at the trough may differ by (tolerances())
   std::vector<double> atol;
+  size_t bytes() const {   // (heap only)
+    size_t b = rxVecBytes(y) + rxVecBytes(len) + rxVecBytes(end) + rxVecBytes(top) + rxVecBytes(atol);
+    for (const std::vector<double> &v : y) b += rxVecBytes(v);
+    return b;
+  }
   void tolerances(const rx_solving_options *op, int n) {
     rxMemResize(adjointSweep, atol, n, 0.0);
     for (int i = 0; i < n; ++i) atol[i] = 100.0 * std::max(op->ssAtol[i], op->atol2[i]);
@@ -10374,7 +10395,9 @@ static bool rk4sSsSteady(const rx_solving_options *op, const adjSsSearch &q, con
   std::vector<double> B(A, A + (size_t)n*n), P((size_t)n*n, 0.0);
   for (double &b : B) b = -b;
   for (int i = 0; i < n; ++i) { B[i*n+i] += 1.0; P[i*n+i] = 1.0; }
-  for (int k = q.n > 0 ? q.n : op->maxSS; k > 0; k >>= 1) {   // (accelerated: not more than maxSS)
+  // q.n == 0: an infusion longer than ii, whose search gives maxSS periods in all.  An accelerated search that maxSS cuts
+  // off starts again as a plain one, so it has its count
+  for (int k = q.n > 0 ? q.n : op->maxSS; k > 0; k >>= 1) {
     if (k & 1) rk4sSsTimes(P, B, n);
     if (k > 1) rk4sSsTimes(B, std::vector<double>(B), n);
   }
@@ -10448,6 +10471,8 @@ struct rk4sSsIc {
   std::vector<double> FXc, contFP; std::vector<int> contPiv; std::vector<char> contRest; bool contBad = false;
   int winSt = 0; rxAdjVec winS;
   bool active() const { return winE != NULL || !S2K.empty() || !SssK.empty(); }
+  // the heap of a steady-state record's own copy (init(): the period-transpose scratch)
+  size_t bytes() const { return rxVecBytes(Ybar) + rxVecBytes(kbar) + rxVecBytes(abar); }
 
   // Precompute the per-step stiff data for one recorded period (Rosenbrock/imex).
   void precomputeStiff(int cSub, rx_solving_options_ind *ind, rx_solving_options *op,

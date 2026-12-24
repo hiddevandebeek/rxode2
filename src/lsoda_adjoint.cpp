@@ -1792,7 +1792,14 @@ struct lsSsRecord : rxAdjPerRec {
   int st = 0; std::vector<double> Mx;
   rk4sSsPath way; std::vector<char> unB; std::vector<std::shared_ptr<lsSsRecord> > W;
   std::shared_ptr<lsSsRecord> head;   // a lagged bolus's stretch before them
-  size_t bytes() const { return sizeof(*this) + (rec.a.size() + xssP.size() + yEnd.size()) * sizeof(double); }
+  // all it holds, so that the cap on the kept periods (ssWay) holds
+  size_t bytes() const {
+    size_t b = sizeof(*this) + rxAdjPerRec::bytes() + ic.bytes() + rec.bytes() + rxVecBytes(xssP) + rxVecBytes(xssJ) +
+      rxVecBytes(MiS) + rxVecBytes(unread) + rxVecBytes(rest) + rxVecBytes(Mx) + way.bytes() + rxVecBytes(unB) +
+      rxVecBytes(W) + (head ? head->bytes() : 0);
+    for (const std::shared_ptr<lsSsRecord> &w : W) b += w->bytes();
+    return b;
+  }
   bool told = false;                   // the warning is given
   int near = 0;                        // a constant state: 1 the steady state, -1 not reached
 };
