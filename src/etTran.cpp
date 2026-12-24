@@ -1863,6 +1863,108 @@ static inline void etTransModeledCheckWarn(const etTransModeledCheck& chk,
   }
 }
 
+// Which record stands for an input row first, see etTransNotDataRows(); the
+// evid 9 record of a table that is translated again never does (3)
+static inline int etTransRowRank(int evid) {
+  if (evid == 9) return 3;
+  return evid == 8 ? 0 : (evid == 2 ? 1 : 2);
+}
+
+// The one record that stands for each input row: the record at its data time
+// when alag() adds one (evid 8; knots false ignores these), else its evid 2
+// record (its compartment records are not in the output), else the first that is
+// not implied (an addl repeat or a record a dose expands to).  seen starts
+// with the input rows that a former translation added (etTransAddedRows()).
+// Returns the output rows (1-based) of all other records.
+static std::vector<int> etTransNotDataRows(const std::vector<int> &idxOutput,
+                                           const std::vector<int> &idxInput,
+                                           const std::vector<char> &recImplied,
+                                           const std::vector<int> &evid,
+                                           std::vector<char> seen, bool knots) {
+  std::vector<char> isData(idxInput.size(), 0);
+  bool hasImplied = recImplied.size() == idxInput.size();
+  for (int pass = knots ? 0 : 1; pass < 3; ++pass) {
+    for (int q : idxOutput) {
+      if (q < 0 || etTransRowRank(evid[q]) != pass) continue;
+      int row = idxInput[q];
+      if (row < 0 || (hasImplied && recImplied[q])) continue;
+      if (!seen[row]) isData[q] = seen[row] = 1;
+    }
+  }
+  std::vector<int> rows;
+  int row = 0;
+  for (int q : idxOutput) {
+    if (q == -1) continue;
+    row++;
+    if (!isData[q]) rows.push_back(row);
+  }
+  return rows;
+}
+
+// By input row, whether the ".rxAdded" column of a translated table (see
+// rxEtTransAsDataFrame_()) marks it as added; so is a row bound to it (NA)
+static std::vector<char> etTransAddedRows(const List &inData, const CharacterVector &lName) {
+  std::vector<char> added(Rf_xlength(inData[0]), 0);
+  for (int c = lName.size(); c--;) {
+    if (strcmp(CHAR(STRING_ELT(lName, c)), ".rxadded")) continue;
+    NumericVector col = as<NumericVector>(inData[c]);
+    for (int i = col.size(); i--;) added[i] = !(col[i] == 0.0);
+  }
+  return added;
+}
+
+// For a model with lag() of a covariate or of time: by input row, the records a
+// former translation added; empty for any other model
+static std::vector<char> etTransLagInAdded(const List &mv, const CharacterVector &pars,
+                                           const List &inData,
+                                           const CharacterVector &lName) {
+  IntegerVector flags = mv[RxMv_flags];
+  if (flags.size() <= RxMvFlag_recLag || flags[RxMvFlag_recLag] == 0) {
+    return std::vector<char>();
+  }
+  for (int p = pars.size(); p--;) {
+    std::string par = as<std::string>(pars[p]);
+    std::transform(par.begin(), par.end(), par.begin(), ::tolower);
+    if (par == ".rxadded") {
+      stop(_("'.rxAdded' marks the records etTrans() added; a model with lag() of "
+             "a covariate or of time cannot use it as a covariate, rename it"));
+    }
+  }
+  return etTransAddedRows(inData, lName);
+}
+
+// Does the lagged dose of input row `row` stand at its data time: with covariate
+// data there, or as a data record of a model with such a lag()
+static inline bool etTransDataTime(const std::vector<char> &inAdded, int row,
+                                   bool hasCov) {
+  return hasCov || (!inAdded.empty() && !inAdded[row]);
+}
+
+// Does input row `row` replace row `old` as the one a lagged dose's record at
+// its data time stands for?
+static inline bool etTransKnotTakes(const std::vector<char> &inAdded, int row,
+                                    int old, bool oldHasCov) {
+  bool oldAdded = !inAdded.empty() && inAdded[old];
+  bool newAdded = !inAdded.empty() && inAdded[row];
+  return oldAdded == newAdded ? !oldHasCov : oldAdded;
+}
+
+// lag()/lead() of a covariate or of time count one record per input row: for a
+// model that reads one, the attribute "rxNotData" lists the other rows of the
+// table.  "rxAddedRows" does so for rxEtTransAsDataFrame_(): there a lagged dose
+// stands for its row, since translating it again adds its evid 8 record again
+static void etTransMarkNotData(List &lstF, const IntegerVector &mvFlags,
+                               const std::vector<int> &idxOutput,
+                               const std::vector<int> &idxInput,
+                               const std::vector<char> &recImplied,
+                               const std::vector<int> &evid,
+                               const List &inData, const CharacterVector &lName) {
+  if (mvFlags.size() <= RxMvFlag_recLag || mvFlags[RxMvFlag_recLag] == 0) return;
+  std::vector<char> added = etTransAddedRows(inData, lName);
+  lstF.attr("rxNotData") = etTransNotDataRows(idxOutput, idxInput, recImplied, evid, added, true);
+  lstF.attr("rxAddedRows") = etTransNotDataRows(idxOutput, idxInput, recImplied, evid, added, false);
+}
+
 //' Event translation for rxode2
 //'
 //' @param inData Data frame to translate
@@ -2074,6 +2176,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
             j++;
           }
         }
+        Rf_copyMostAttrib(inData, lstF); // the record marks and links
         Rf_setAttrib(lstF, R_NamesSymbol, nmeF);
         Rf_setAttrib(lstF, R_ClassSymbol, cls);
         IntegerVector tmp = lstF[0];
@@ -2520,6 +2623,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
   // re-translated table's own knots and its dose records never emit the same
   // knot twice
   std::map<std::pair<int, double>, int> knotRow;
+  std::vector<char> inAdded = etTransLagInAdded(mv, pars, inData, lName);
   // does input row r carry time-varying covariate data (a covariate knot)?
   // A translated table's implied records (addl repeats, steady-state
   // companions, infusion stops) carry none.
@@ -2588,7 +2692,10 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
     std::pair<int, double> key = std::make_pair(kid, ktime);
     std::map<std::pair<int, double>, int>::iterator it = knotRow.find(key);
     if (it != knotRow.end()) {
-      if (row >= 0 && (idxInput[it->second] < 0 || !rowHasCovData(idxInput[it->second]))) {
+      // a data record replaces an added one, never the other way around
+      int old = idxInput[it->second];
+      if (row >= 0 &&
+          (old < 0 || etTransKnotTakes(inAdded, row, old, rowHasCovData(old)))) {
         idxInput[it->second] = row;
       }
       return;
@@ -3710,7 +3817,9 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
             lagged = (wCmt + 1 == curAlag[jj]);
           }
         }
-        lagCmt = lagged && rowHasCovData((int)i);
+        // lag() of a covariate or of time: a data record at a lagged dose
+        // stands at its data time even without covariate data
+        lagCmt = lagged && etTransDataTime(inAdded, (int)i, rowHasCovData((int)i));
         // not a stop (a replacement or multiplication may set 0 or less); an
         // infusion's stop, modeled rate()/dur() included, moves with its start
         lagState = lagged && stateLag &&
@@ -5135,6 +5244,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
   if (infPairAttr.size() > 0) {
     Rf_setAttrib(lstF, Rf_install("rxInfPair"), infPairAttr);
   }
+  etTransMarkNotData(lstF, mvFlags, idxOutput, idxInput, recImplied, evid, inData, lName);
   if (pkSkipRows.size() > 0) {
     std::reverse(pkSkipRows.begin(), pkSkipRows.end());
     Rf_setAttrib(lstF, Rf_install("rxPkSkip"), wrap(pkSkipRows));
@@ -5194,6 +5304,27 @@ List rxEtTransAsDataFrame_(List inData1) {
     time[j] += curShift;
     //lastTime = time[j];
     }
+  }
+  // For a model with lag() of a covariate or of time: the records etTrans()
+  // added, so that translating this table again does not take them for data
+  SEXP addedRows = Rf_getAttrib(inData, Rf_install("rxAddedRows"));
+  if (TYPEOF(addedRows) == INTSXP) {
+    IntegerVector added(Rf_xlength(inData[0]));
+    for (int k = Rf_length(addedRows); k--;) added[INTEGER(addedRows)[k] - 1] = 1;
+    int n = inData.size();
+    List out(n + 1);
+    CharacterVector nmIn = inData.names(), nmOut(n + 1);
+    for (int k = n; k--;) {
+      out[k] = inData[k];
+      nmOut[k] = nmIn[k];
+    }
+    out[n] = added;
+    nmOut[n] = ".rxAdded";
+    Rf_copyMostAttrib(inData, out); // row.names too
+    out.names() = nmOut;
+    Rf_setAttrib(out, Rf_install("rxNotData"), R_NilValue);
+    Rf_setAttrib(out, Rf_install("rxAddedRows"), R_NilValue);
+    inData = out;
   }
   cls = CharacterVector::create("data.frame");
   Rf_setAttrib(inData, R_ClassSymbol, cls);
