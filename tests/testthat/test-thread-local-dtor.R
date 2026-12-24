@@ -23,6 +23,7 @@ rxTest({
       "void",
       "esSSReg",
       "esSSLagRegT",
+      "_esLagHistT",
       "rxAdjArenaState",
       "lsAdjLimCache",
       "rxCovCacheT",
