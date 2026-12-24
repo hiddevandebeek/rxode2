@@ -231,7 +231,7 @@ void rxAdjSolveKey(std::vector<double> &key, rx_solve *rx, const rx_solving_opti
   }
   // the subject's tolerances as iniSubject makes them (its sticky tolFactor)
   for (const double *tol : {op->rtol2, op->atol2}) {
-    for (int q = 0; tol != NULL && q < op->neq; ++q) key.push_back(min2(tol[q] * ind->tolFactor, maxAtolRtolFactor));
+    for (int q = 0; tol != NULL && q < op->neq; ++q) key.push_back(rxIndTol(ind, tol[q]));
   }
 }
 // the subject's solve table span (the states of every record)
@@ -4516,7 +4516,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
           if (!(d <= stat)) stat = d;   // (NaN counts)
         }
       }
-      const double thr = std::max(chkKappa * op->RTOL, chkFloor);
+      const double thr = std::max(chkKappa * rxIndTol(ind, op->RTOL), chkFloor);
       double *inf = rxAdjKFixInfoRow(cSub);
       if (inf != NULL) { inf[5] = stat; inf[6] = thr; inf[7] = (stat > thr || stat != stat) ? 1.0 : 0.0; }
       return stat > thr || stat != stat;

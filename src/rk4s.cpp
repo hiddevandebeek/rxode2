@@ -8338,7 +8338,7 @@ static inline void rks_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
                                          double xp, double xout, rk4s_rec *rec,
                                          std::vector<double> &scratch) {
   int s = T.s;
-  double atol = op->ATOL > 0 ? op->ATOL : 1e-8, rtol = op->RTOL > 0 ? op->RTOL : 1e-6;
+  double atol = op->ATOL > 0 ? rxIndTol(ind, op->ATOL) : 1e-8, rtol = op->RTOL > 0 ? rxIndTol(ind, op->RTOL) : 1e-6;
   double t = xp; int sign = (xout > xp) ? 1 : -1;
   double span = fabs(xout - xp); if (span == 0.0) return;
   double dt = op->H0 > 0 ? op->H0 : span / 100.0; if (dt <= 0.0) dt = span / 100.0;
@@ -8606,7 +8606,7 @@ static inline void ros_do_steps_adaptive(rx_solving_options_ind *ind, rx_solving
                                          zero_copy_state &chk, int sign) {
   int nBase = op->adjNbase, fxOff = op->adjFxOff, cSub = neq[1], s = T.s;
   double t = xp;
-  double atol = op->ATOL > 0 ? op->ATOL : 1e-8, rtol = op->RTOL > 0 ? op->RTOL : 1e-6;
+  double atol = op->ATOL > 0 ? rxIndTol(ind, op->ATOL) : 1e-8, rtol = op->RTOL > 0 ? rxIndTol(ind, op->RTOL) : 1e-6;
   double span = fabs(xout - xp); if (span == 0.0) return;
   double dta = radau_first_step(ind, op, rec, span, sign);
   std::vector<double> ytry(nAll), yold(nAll);
@@ -8820,9 +8820,10 @@ static inline bool radau_reject(rx_solving_options_ind *ind, rk4s_rec *rec, size
 }
 
 // absolute and relative tolerance of the error-controlled driver
-static inline void radau_tols(const rx_solving_options *op, double &atol, double &rtol) {
-  atol = op->ATOL > 0 ? op->ATOL : 1e-8;
-  rtol = op->RTOL > 0 ? op->RTOL : 1e-6;
+static inline void radau_tols(const rx_solving_options_ind *ind, const rx_solving_options *op,
+                              double &atol, double &rtol) {
+  atol = op->ATOL > 0 ? rxIndTol(ind, op->ATOL) : 1e-8;
+  rtol = op->RTOL > 0 ? rxIndTol(ind, op->RTOL) : 1e-6;
 }
 // the step the next window starts with, when the window ended cleanly
 static inline void radau_set_hnext(const rx_solving_options_ind *ind, rk4s_rec *rec, double hLast) {
@@ -8837,7 +8838,7 @@ static inline void radau_do_steps_adaptive(rx_solving_options_ind *ind, rx_solvi
                                            rk4s_rec *rec) {
   int n = op->adjNbase, fxOff = op->adjFxOff, cSub = neq[1], sn = T.s * n;
   double t = xp, atol, rtol;
-  radau_tols(op, atol, rtol);
+  radau_tols(ind, op, atol, rtol);
   double span = fabs(xout - xp); if (span == 0.0) return;
   int sign = (xout > xp) ? 1 : -1;
   double dta = radau_first_step(ind, op, rec, span, sign);

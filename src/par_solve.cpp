@@ -4201,9 +4201,10 @@ static inline void _rxSolveOneInterval(int method, bool autoSwitchPrimary,
           int _lrw = 22 + op->neq * max(16, op->neq + 9);
           int _liw = 20 + op->neq;
           int _itol = 1, _itask = 1, _iopt = 1, _mf = 10;
+          double rtolInd = rxIndTol(ind, op->RTOL), atolInd = rxIndTol(ind, op->ATOL);
           double _rpar = 0.0; int _ipar = 0;
           F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, xp, &xout,
-                           &_itol, &(op->RTOL), &(op->ATOL), &_itask,
+                           &_itol, &rtolInd, &atolInd, &_itask,
                            istate, &_iopt, __rworkPool[0].rworkp,
                            &_lrw, __rworkPool[0].iworkp, &_liw,
                            rxode2_dlsode_JAC, &_mf, &_rpar, &_ipar);
@@ -4225,11 +4226,12 @@ static inline void _rxSolveOneInterval(int method, bool autoSwitchPrimary,
           int _lrw = 22 + 9 * op->neq + 2 * op->neq * op->neq;
           int _liw = 20 + op->neq;
           int _itol = 1, _itask = 1, _iopt = 1;
+          double rtolInd = rxIndTol(ind, op->RTOL), atolInd = rxIndTol(ind, op->ATOL);
           // MF 25 (banded finite difference) with iwork(1:2) = ml, mu, as jt 5
           int _mf = rxLsodaBandJt(2, neq[0], __rworkPool[0].iworkp) == 5 ? 25 : 22;
           double _rpar = 0.0; int _ipar = 0;
           F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, xp, &xout,
-                           &_itol, &(op->RTOL), &(op->ATOL), &_itask,
+                           &_itol, &rtolInd, &atolInd, &_itask,
                            istate, &_iopt, __rworkPool[0].rworkp,
                            &_lrw, __rworkPool[0].iworkp, &_liw,
                            rxode2_dlsode_JAC, &_mf, &_rpar, &_ipar);
@@ -4251,9 +4253,10 @@ static inline void _rxSolveOneInterval(int method, bool autoSwitchPrimary,
           int _lrw = 22 + op->neq * max(16, op->neq + 9);
           int _liw = 20 + op->neq;
           int _itol = 1, _itask = 1, _iopt = 1;
+          double rtolInd = rxIndTol(ind, op->RTOL), atolInd = rxIndTol(ind, op->ATOL);
           int _jt = rxLsodaBandJt(rxLsodaJtFor(), neq[0], __rworkPool[0].iworkp);
           F77_CALL(dlsoda)(dydt_lsoda_dum, neq, yp, xp, &xout,
-                           &_itol, &(op->RTOL), &(op->ATOL), &_itask,
+                           &_itol, &rtolInd, &atolInd, &_itask,
                            istate, &_iopt, __rworkPool[0].rworkp,
                            &_lrw, __rworkPool[0].iworkp, &_liw, jdum_lsoda, &_jt);
         }
@@ -4281,8 +4284,8 @@ static inline void _rxSolveOneInterval(int method, bool autoSwitchPrimary,
                        *xp,
                        yp,
                        xout,
-                       op->rtol2,
-                       op->atol2,
+                       ind->rtol2,
+                       ind->atol2,
                        itol,
                        solout,
                        0,
@@ -4588,7 +4591,7 @@ static inline int ssBolusDone(int nDose, int minSS, int maxSS, int *neq,
     return 1;
   }
   for (int k = neq[0]; k--;){
-    if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
+    if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
       *canBreak=0;
     }
     ind->solveLast[k] = yp[k];
@@ -4605,7 +4608,7 @@ public:
   rxSsBolusAnderson(rx_solving_options *op, rx_solving_options_ind *ind,
                     int neq, int minSS, int maxSS) : n(neq) {
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, ind->ssAtol, ind->ssRtol);
       if (aa.on) xin.assign(ind->solveLast, ind->solveLast + neq);
     }
   }
@@ -4622,7 +4625,7 @@ public:
     }
     bool ret = ssBolusDone(nDose, minSS, maxSS, neq, yp, i, op, ind, canBreak);
     if (failed || !aa.on) return ret;
-    if (ret && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+    if (ret && *canBreak && !aa.settled(xin.data(), ind->ssAtol, ind->ssRtol)) {
       // a small residual alone is not enough: the input must have settled too
       *canBreak = 0;
       ret = nDose >= maxSS;
@@ -4645,7 +4648,7 @@ public:
     if (!aa.on) return;
     if (nDose > 1 && nDose >= minSS) {
       if (nDoseAA == 0) nDoseAA = nDose;
-      if (!aa.step(yp, xin.data(), op->ssAtol, op->ssRtol) && aa.fellBack) {
+      if (!aa.step(yp, xin.data(), ind->ssAtol, ind->ssRtol) && aa.fellBack) {
         // no fixed point reached: iterate plainly from where acceleration
         // started, as if it had never run
         std::copy(aa.start(), aa.start() + n, yp);
@@ -5169,7 +5172,7 @@ public:
     // never for a delay() model, whose recorded history must come from
     // consecutive cycles
     if (ssMethod_global == 1 && minSS < maxSS && !op->hasDelay) {
-      aa.init(neq, op->ssAtol, op->ssRtol);
+      aa.init(neq, ind->ssAtol, ind->ssRtol);
       if (aa.on) xin.assign(yp, yp + neq);
     }
   }
@@ -5195,7 +5198,7 @@ public:
   }
   // a small residual alone is not enough: the input must have settled too
   void checkSettled(rx_solving_options *op, int *canBreak) {
-    if (aa.on && *canBreak && !aa.settled(xin.data(), op->ssAtol, op->ssRtol)) {
+    if (aa.on && *canBreak && !aa.settled(xin.data(), ind->ssAtol, ind->ssRtol)) {
       *canBreak = 0;
     }
   }
@@ -5212,7 +5215,7 @@ public:
         nDupAA = nDupPrev;
       }
       if ((j + 1 >= maxSS && aa.giveUp()) ||
-          (!aa.step(yp, xin.data(), op->ssAtol, op->ssRtol) && aa.fellBack)) {
+          (!aa.step(yp, xin.data(), ind->ssAtol, ind->ssRtol) && aa.fellBack)) {
         // no fixed point reached: iterate plainly from where acceleration
         // started, as if it had never run
         std::copy(aa.start(), aa.start() + n, yp);
@@ -5311,7 +5314,7 @@ static inline int solveSSinfIterate(int *neq,
         }
       }
       for (int k = neq[0]; k--;) {
-        if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
+        if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
           *canBreak=0;
         }
         ind->solveLast[k] = yp[k];
@@ -5346,7 +5349,7 @@ static inline int solveSSinfIterate(int *neq,
         return 0;
       }
       for (int k = neq[0]; k--;){
-        if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast2[k])){
+        if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast2[k])){
           *canBreak=0;
         }
         ind->solveLast2[k] = yp[k];
@@ -5589,7 +5592,7 @@ extern "C" void solveSSinfLargeDur(int *neq,
         }
       }
       for (int k = neq[0]; k--;) {
-        if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
+        if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
           *canBreak=0;
         }
         ind->solveLast[k] = yp[k];
@@ -5620,7 +5623,7 @@ extern "C" void solveSSinfLargeDur(int *neq,
         break;
       }
       for (int k = neq[0]; k--;){
-        if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast2[k])){
+        if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast2[k])){
           *canBreak=0;
         }
         ind->solveLast2[k] = yp[k];
@@ -5732,10 +5735,10 @@ extern "C" void handleSSinf8(int *neq,
       for (int k = 0; k < neq[0]; k++){
         // if (k == 0) REprintf("\n");
         // REprintf("j: %d rtol[k:%d]: %f  Atol: %f xout: %f:  y: %f diff: %f\n", j, k,
-        //          op->ssRtol[k], op->ssAtol[k], *xout2,
+        //          ind->ssRtol[k], ind->ssAtol[k], *xout2,
         //          yp[k],
         //          fabs(yp[k]-ind->solveLast[k]));
-        if (op->ssRtol[k]*fabs(yp[k]) + op->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
+        if (ind->ssRtol[k]*fabs(yp[k]) + ind->ssAtol[k] <= fabs(yp[k]-ind->solveLast[k])){
           *canBreak=0;
         }
         ind->solveLast[k] = yp[k];
@@ -8962,6 +8965,8 @@ extern "C" void ind_lsoda0(rx_solve *rx, rx_solving_options *op, int solveid, in
   int localBadSolve = 0;
 
   if (!iniSubject(neq[1], 0, ind, op, rx, u_inis)) return;
+  // the subject's own tolerances (a failed solve may have loosened them)
+  double rtolInd = rxIndTol(ind, op->RTOL), atolInd = rxIndTol(ind, op->ATOL);
   rxLsodaStop lsStop; // where the solver must stop (tcrit)
   ind->solvedIdx = 0;
   for(i=0; i < ind->n_all_times; i++) {
@@ -9003,7 +9008,7 @@ extern "C" void ind_lsoda0(rx_solve *rx, rx_solving_options *op, int solveid, in
             preSolve(op, ind, xp, ind->extraDoseNewXout, yp);
             neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
             rwork[0] = ind->extraDoseNewXout;
-            F77_CALL(dlsoda)(dydt_lsoda, neq, yp, &xp, &ind->extraDoseNewXout, &itol, &(op->RTOL), &(op->ATOL), &itask,
+            F77_CALL(dlsoda)(dydt_lsoda, neq, yp, &xp, &ind->extraDoseNewXout, &itol, &rtolInd, &atolInd, &itask,
                              &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
             neq[0] = eff;
             copyLinCmt(neq, ind, op, yp);
@@ -9022,8 +9027,8 @@ extern "C" void ind_lsoda0(rx_solve *rx, rx_solving_options *op, int solveid, in
           rwork[0] = lsStop.at(ind, i, xp, xout);
           F77_CALL(dlsoda)(dydt_lsoda, neq, yp,
                            &xp, &xout, &itol,
-                           &(op->RTOL),
-                           &(op->ATOL),
+                           &rtolInd,
+                           &atolInd,
                            &itask,
                            &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
           neq[0] = eff;
@@ -9179,6 +9184,8 @@ static void ind_lsode0(rx_solve *rx, rx_solving_options *op, int solveid,
   int localBadSolve = 0;
 
   if (!iniSubject(neq[1], 0, ind, op, rx, update_inis)) return;
+  // the subject's own tolerances (a failed solve may have loosened them)
+  double rtolInd = rxIndTol(ind, op->RTOL), atolInd = rxIndTol(ind, op->ATOL);
   rxLsodaStop lsStop; // where the solver must stop (tcrit)
   ind->solvedIdx = 0;
   for (int i = 0; i < ind->n_all_times; i++) {
@@ -9219,7 +9226,7 @@ static void ind_lsode0(rx_solve *rx, rx_solving_options *op, int solveid,
             neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
             rwork[0] = ind->extraDoseNewXout;
             F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &ind->extraDoseNewXout,
-                             &itol, &(op->RTOL), &(op->ATOL), &itask, &istate, &iopt,
+                             &itol, &rtolInd, &atolInd, &itask, &istate, &iopt,
                              rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
             neq[0] = eff;
             copyLinCmt(neq, ind, op, yp);
@@ -9244,7 +9251,7 @@ static void ind_lsode0(rx_solve *rx, rx_solving_options *op, int solveid,
           neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
           rwork[0] = lsStop.at(ind, i, xp, xout);
           F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &xout,
-                           &itol, &(op->RTOL), &(op->ATOL), &itask, &istate, &iopt,
+                           &itol, &rtolInd, &atolInd, &itask, &istate, &iopt,
                            rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
           neq[0] = eff;
           copyLinCmt(neq, ind, op, yp);
@@ -9859,7 +9866,7 @@ static int rxSegmentAutoSwitch(rx_solve *rx, rx_solving_options *op,
   *hNext = 0.0;
   // Non-composite: plain dop853.
   if (op->stiff2 <= 0) {
-    return dop853Next(neq, c_dydt, xp, yp, xout, op->rtol2, op->atol2, itol,
+    return dop853Next(neq, c_dydt, xp, yp, xout, ind->rtol2, ind->atol2, itol,
                       solout, 0, NULL, DBL_EPSILON, 0, 0, 0, 0,
                       ind->HMAX, h0, op->mxstep, 1, -1,
                       0, NULL, 0, NULL, ind->id, NULL, hNext);
@@ -9882,7 +9889,7 @@ static int rxSegmentAutoSwitch(rx_solve *rx, rx_solving_options *op,
     memcpy(ypSave, yp, (size_t)eff * sizeof(double));
     dop853_stiff_t st;
     rxStiffLoad(&st, op, ind);
-    idid = dop853Next(neq, c_dydt, xp, yp, xout, op->rtol2, op->atol2, itol,
+    idid = dop853Next(neq, c_dydt, xp, yp, xout, ind->rtol2, ind->atol2, itol,
                       solout, 0, NULL, DBL_EPSILON, 0, 0, 0, 0,
                       ind->HMAX, h0, op->mxstep, 1, RX_AUTOSWITCH_NSTIFF,
                       0, NULL, 0, NULL, ind->id, &st, hNext);
@@ -10639,7 +10646,7 @@ static int denseSegmentSolveSingle(rx_solve *rx, rx_solving_options *op,
     return rxRos4DenseSegment(rx, op, ind, neq, c_dydt, xp, xout, yp,
                               dc->obs_next, dc->segment_end, solveid);
   }
-  return dop853(neq, c_dydt, xp, yp, xout, op->rtol2, op->atol2, itol,
+  return dop853(neq, c_dydt, xp, yp, xout, ind->rtol2, ind->atol2, itol,
                 dopDenseSolout, 2, NULL, DBL_EPSILON, 0, 0, 0, 0,
                 rxDelayCapHmax(ind), op->H0, op->mxstep, 1, -1,
                 neq[0], NULL, 0, dc, ind->id, NULL);
@@ -10683,7 +10690,7 @@ static int denseSegmentSolve(rx_solve *rx, rx_solving_options *op,
     memcpy(ypSave, yp, (size_t)eff * sizeof(double));
     dop853_stiff_t st;
     rxStiffLoad(&st, op, ind);
-    idid = dop853(neq, c_dydt, xp, yp, xout, op->rtol2, op->atol2, itol,
+    idid = dop853(neq, c_dydt, xp, yp, xout, ind->rtol2, ind->atol2, itol,
                   dopDenseSolout, 2, NULL, DBL_EPSILON, 0, 0, 0, 0,
                   rxDelayCapHmax(ind), op->H0, op->mxstep, 1, RX_AUTOSWITCH_NSTIFF,
                   neqOde, NULL, 0, dc, ind->id, &st);
