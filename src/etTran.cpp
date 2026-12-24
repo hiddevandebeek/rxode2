@@ -1863,6 +1863,14 @@ static inline void etTransModeledCheckWarn(const etTransModeledCheck& chk,
   }
 }
 
+// The records [first, second) at record j's id and time, next to each other however many doses are among them
+static std::pair<int, int> etCoTimedRun(const std::vector<int> &id, const std::vector<double> &time, int j) {
+  int first = j, last = j + 1;
+  while (first > 0 && id[first - 1] == id[j] && time[first - 1] == time[j]) --first;
+  while (last < (int)id.size() && id[last] == id[j] && time[last] == time[j]) ++last;
+  return std::make_pair(first, last);
+}
+
 //' Event translation for rxode2
 //'
 //' @param inData Data frame to translate
@@ -3922,10 +3930,8 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
           if (splitCmts[k] == splitSrc) continue;
           ++nOther;
           bool found = false;
-          auto coTimed = [&](int q) { return q >= 0 && q < (int)evid.size() && id[q] == id[j] && time[q] == time[j]; };
-          int q0 = j;  // the records at the source's time are next to each other, however many doses are among them
-          while (coTimed(q0 - 1)) --q0;
-          for (int q = q0; coTimed(q) && !found; ++q) {
+          std::pair<int, int> run = etCoTimedRun(id, time, j);
+          for (int q = run.first; q < run.second && !found; ++q) {
             if (q == j || !internalRow(q)) continue;
             int wq, cq, w100q, wIq, w0q;
             getWh(evid[q], &wq, &cq, &w100q, &wIq, &w0q);
