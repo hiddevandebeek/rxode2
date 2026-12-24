@@ -6281,10 +6281,7 @@ static inline void esSS2LagFix(rx_solving_options_ind *ind, int id, int cmt, int
   rxMemAssign(fixed, s.dLag, (size_t)ns * np, 0.0);
   rxEsLag(dLagEs, id, t, yp, s.dLag.data());
   // (with zero first derivatives the second ones can still move the record)
-  if (_rxEsNParam2 <= 0 &&
-      std::all_of(s.dLag.begin() + cmt * np, s.dLag.begin() + (cmt + 1) * np, [](double v) { return v == 0.0; })) {
-    return;
-  }
+  if (_rxEsNParam2 <= 0 && !_esAnyNonzero(s.dLag.data() + cmt * np, np)) return;
   std::vector<double> D, f[3];
   if (!esSS2LagD(s, false, f, D)) return;
   esSS2LagFix2(s, D);  // reads the first-order rows before they change

@@ -1793,6 +1793,10 @@ static inline int _esIdx2(int ns, int np, int np2, int p, int q, int k) {
   }
   return _rxEsUseCalcJac ? ns * (1 + np) + k + ns * (p * np2 + q) : ns * (1 + np) + k + ns * (p + q * np);
 }
+static inline int _esAnyNonzero(const double *v, int n) {
+  for (int i = 0; i < n; i++) if (v[i] != 0.0) return 1;
+  return 0;
+}
 // Compartments needed through the second-order block.
 static inline int _esNeed2(int ns, int np, int np2) {
   if (_rxEsSym > 0 && _rxEsI2 != NULL) return _rxEsI2Need;
@@ -3123,7 +3127,7 @@ static inline int _esTlLag(_esTl *s) {
     rxEsLag(d2LagEs, s->id, s->xout, s->yp, s->L2);
     for (int q = 0; q < np2; q++) moves |= s->LQ[c * np2 + q] != 0.0;
     // 0.5 + th * eta at th = eta = 0 has only the mixed derivative
-    for (int i = 0; i < np * np2; i++) moves |= s->L2[c * np * np2 + i] != 0.0;
+    moves |= _esAnyNonzero(s->L2 + c * np * np2, np * np2);
   }
   s->ind->esTlUsed = 0;
   return moves && !_rxEsUseCalcJac && !s->ind->doSS &&
@@ -4330,10 +4334,7 @@ static inline int handle_evid(int evid, int neq,
               // different parameter) -- so the p-loop below cannot skip on
               // dLag_p alone once this is true (that skip previously hid the
               // Leibniz contribution to the "mirror" compartment entirely).
-              int _esAnyLagQ = 0;
-              for (int _qq = 0; _qq < _np2; _qq++) {
-                if (_esDLagQB[cmt * _np2 + _qq] != 0.0) { _esAnyLagQ = 1; break; }
-              }
+              int _esAnyLagQ = _esAnyNonzero(_esDLagQB + cmt * _np2, _np2);
               // d(Salt)/dtau along the trajectory: the moving-boundary term's
               // tau_p*tau_q piece (zero for a linear, autonomous RHS).
               double *_esDSaltDt = NULL;
@@ -4348,9 +4349,8 @@ static inline int handle_evid(int evid, int neq,
               }
               for (int _p = 0; _p < _np; _p++) {
                 double _esDLagP2 = _esDLagB2[cmt * _np + _p];
-                int _esLagP = _esAnyLagQ || _esDLagP2 != 0.0; // or only a mixed derivative
-                for (int _q = 0; _q < _np2; _q++) _esLagP |= _esD2LagB[(cmt * _np + _p) * _np2 + _q] != 0.0;
-                if (!_esLagP) continue;
+                if (_esDLagP2 == 0.0 && !_esAnyLagQ &&
+                    !_esAnyNonzero(_esD2LagB + (cmt * _np + _p) * _np2, _np2)) continue;
                 // Leibniz term prerequisite: g+ - g- = dS^p_./dt|post -
                 // dS^p_./dt|pre, computed ONCE per active p (independent of
                 // q). ODE: two real dydt() evaluations (handles state-
