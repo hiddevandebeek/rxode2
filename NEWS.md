@@ -683,6 +683,10 @@
 
 ## Bug fixes
 
+- A derivative of order 3 of a function without a derivative rule (`rxD()`) is refused with the function's
+  name.  It was a difference of differences of differences with the step of a first derivative, which is rounding
+  noise (100% wrong); first and second derivatives are unchanged.
+
 - `rxFromSE(unknownDerivatives = "central")` returned the negative of the derivative.
 - Second and higher derivatives of the `llik*()` functions are exact.  The derivative of `llikExpDrate()`,
   `llikPoisDlambda()` and the other first derivatives was a finite difference with a fixed step of 6e-6, which is
