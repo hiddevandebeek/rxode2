@@ -17,6 +17,7 @@
 - Pointer-table slot 152, `rxode2IndIi()`, tells rxode2lincmt the dose interval of a record, and the solve tells it
   which of `f()`, `alag()`, `rate()` and `dur()` a `linCmt()` compartment models.  With an rxode2lincmt that uses them,
   and `rxode2LinCmtDoseRec()` (nlmixr2/rxode2#2674), `linCmtB(which1 = -16)` is the sensitivity to each of these.
+  Slot 156, `rxode2IndSolveNo()`, numbers a subject's solves, so nothing kept from one is read in the next.
 
 - The pure `linCmt()` solve can record the tape of rxode2lincmt's costate sweep and hand each solved subject to a
   registered callback after its last record: `rxode2LinCmtAdjArm()` (pointer table entry 149, header
