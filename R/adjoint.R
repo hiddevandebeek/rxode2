@@ -664,9 +664,7 @@ rxSolveAdjoint <- function(
 #' @export
 #' @keywords internal
 .rxAdjointGradBuild <- function(object, calcSens, pred, events, errModel = NULL) {
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$parHistD <- TRUE
-  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
+  .rxSElocal(parHistD = TRUE)
   .rxAdjRefuseEvents(events, c(3L, 4L), .rxAdjResetMsg)
   object <- .rxAdjointObject(object)
   pred <- .rxSensNameSE(pred)

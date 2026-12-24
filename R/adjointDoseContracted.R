@@ -126,10 +126,7 @@
 .rxAdjointDoseContractedLines <- function(model, st, cmt, dose, dirs, contracted, weight, E) {
   .get <- function(nm) .rxSEfollow(model, get0(nm, envir = model, inherits = FALSE), by = .rxSEres(c(st, dirs)))
   .zero <- symengine::S("0")
-  .fromSE <- function(e) {
-    .e <- e
-    .rxEventSensFromSE(.e)
-  }
+  .fromSE <- .rxEventSensFromSE
   .lines <- character(0)
   .tg <- character(0)
   .q <- length(dirs)

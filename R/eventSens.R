@@ -1410,14 +1410,7 @@
 #'   derivatives are 0.
 #' @noRd
 .rxEventSensFromSE <- function(x) {
-  .old <- .rxSEstate$stepZeroD
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
-  .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .old
-    .rxSEstate$parHistD <- .oldHist
-  })
+  .rxSElocal(stepZeroD = TRUE, parHistD = TRUE)
   .x <- rxFromSE(x) # NSE: a plain variable
   if (.x == "0" || .x == "0.0") {
     return("0")
@@ -1689,14 +1682,7 @@
   # these are read at events: every comparison (also inside max() or abs()) has
   # its locally constant derivative, not the smoothed one
   # history functions of a parameter have its derivative (.rxSEparHistD())
-  .oldStep <- .rxSEstate$stepZeroD
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
-  .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .oldStep
-    .rxSEstate$parHistD <- .oldHist
-  })
+  .rxSElocal(stepZeroD = TRUE, parHistD = TRUE)
   # numeric defaults (`lg <- 0.3`) stay symbolic so their derivatives survive
   # lazy: the costly symbolic load runs only if a modeled alag/F/rate/dur reads it
   delayedAssign(".model", .rxLoadPrune(obj, doConst = FALSE))

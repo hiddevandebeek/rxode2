@@ -822,6 +822,13 @@ rxD <- function(name, derivatives) {
 .rxSEstate$fromNumDer <- 0L
 .rxSEstate$stepZeroD <- FALSE
 .rxSEstate$parHistD <- FALSE
+## Set fields of .rxSEstate until the calling function returns
+.rxSElocal <- function(..., envir = parent.frame()) {
+  .new <- list(...)
+  .old <- mget(names(.new), envir = .rxSEstate)
+  list2env(.new, envir = .rxSEstate)
+  do.call(on.exit, list(bquote(list2env(.(.old), envir = .rxSEstate)), add = TRUE), envir = envir)
+}
 ## rxSumProdModel() (R/dsl.R) rewrites +/* as pairwise sum()/prod() while a
 ## model is translated; same state, same environment
 .rxSEstate$sumProdSum <- FALSE

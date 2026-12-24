@@ -739,32 +739,13 @@
 ## gamma(a)*gammaq(a, z); d/dz is +/- z^(a-1)*exp(-z), in log space since z^(a-1)
 ## alone can overflow
 .rxIncGammaDz <- function(a, z) {
-  paste0(
-    "ifelse((",
-    z,
-    ")>0, exp(((",
-    a,
-    ")-1)*log(",
-    z,
-    ")-(",
-    z,
-    ")), ",
-    "(",
-    z,
-    ")^((",
-    a,
-    ")-1)*exp(-(",
-    z,
-    ")))"
-  )
+  paste0("ifelse((", z, ")>0, exp(((", a, ")-1)*log(", z, ")-(", z, ")), (", z, ")^((", a, ")-1)*exp(-(", z, ")))")
 }
 .rxD$lowergamma <- list(
   function(a, z) {
     paste0("(lowergamma(", a, ",", z, ")*digamma(", a, ")+gamma(", a, ")*gammapDera(", a, ",", z, "))")
   },
-  function(a, z) {
-    .rxIncGammaDz(a, z)
-  }
+  .rxIncGammaDz
 )
 .rxD$uppergamma <- list(
   function(a, z) {

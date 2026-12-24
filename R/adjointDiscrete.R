@@ -296,14 +296,7 @@
   }
   .d <- symengine::D(se, .rxSEres(wrt))
   # read at events: comparisons (max() in a divisor) have their locally constant derivative
-  .old <- .rxSEstate$stepZeroD
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
-  .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .old
-    .rxSEstate$parHistD <- .oldHist
-  })
+  .rxSElocal(stepZeroD = TRUE, parHistD = TRUE)
   rxode2::rxFromSE(.d, parent = parent)
 }
 
@@ -564,9 +557,7 @@
   outputs1 = character(0),
   stiffSp = FALSE
 ) {
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$parHistD <- TRUE
-  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
+  .rxSElocal(parHistD = TRUE)
   # (a quadrature parameter may be one only the outputs read)
   calcSens <- .rxSensVarNames(
     calcSens,

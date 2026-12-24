@@ -96,9 +96,7 @@ rxExpandGrid <- function(x, y, type = 0L) {
 #' @keywords internal
 .rxJacobian <- function(model, vars = TRUE) {
   # the columns are parameters: their history moves with them (.rxSEparHistD())
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$parHistD <- TRUE
-  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
+  .rxSElocal(parHistD = TRUE)
   .rxInjectMatExpOdes(model)
   if (rxIs(vars, "logical")) {
     if (vars) {
@@ -821,9 +819,7 @@ rxExpandGrid <- function(x, y, type = 0L) {
   prune = getOption("rxode2.sensPrune", FALSE),
   share = FALSE
 ) {
-  .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$parHistD <- TRUE
-  on.exit(.rxSEstate$parHistD <- .oldHist, add = TRUE)
+  .rxSElocal(parHistD = TRUE)
   .state <- rxStateOde(model)
   if (length(.state) > 0L) {
     if (missing(vars)) {

@@ -40,11 +40,7 @@
   .model$..followBy <- .rxSEres(c(.st, dirs))
   .get <- function(nm) .rxSEfollow(.model, get0(nm, envir = .model, inherits = FALSE))
   .one <- symengine::S("1")
-  # rxFromSE() deparses its argument: hand it a bound symbol
-  .fromSE <- function(e) {
-    .e <- e
-    .rxEventSensFromSE(.e)
-  }
+  .fromSE <- .rxEventSensFromSE
   .d <- function(e, p) symengine::D(e, .rxSEres(p))
   .dep <- function(e) {
     # the dirs the expression moves with
