@@ -2184,6 +2184,10 @@
   time could read the state of an earlier record.
 
 ### Steady state
+- A steady-state infusion with a data `rate` or a modeled `rate()` and
+  `f() = 0` gave its rate without ever stopping it, with a warning that steady
+  state was not reached.  It now gives nothing, and its forward sensitivities
+  keep the `dF/dp` term (#2899).
 - A steady-state infusion shorter or longer than `ii` in a model whose
   `alag()` is 0 now enters the right-hand side's dose history, so `dosenum()`, `tlast()`,
   `tad()` and `dose()` in the ODEs agree with the lhs, as they do without an
