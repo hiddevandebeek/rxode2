@@ -5197,7 +5197,7 @@ public:
     return true;
   }
   // a small residual alone is not enough: the input must have settled too
-  void checkSettled(rx_solving_options *op, int *canBreak) {
+  void checkSettled(rx_solving_options_ind *ind, int *canBreak) {
     if (aa.on && *canBreak && !aa.settled(xin.data(), ind->ssAtol, ind->ssRtol)) {
       *canBreak = 0;
     }
@@ -5354,7 +5354,7 @@ static inline int solveSSinfIterate(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(ind, canBreak);
       if (*canBreak){
         return 0;
       }
@@ -5628,7 +5628,7 @@ extern "C" void solveSSinfLargeDur(int *neq,
         }
         ind->solveLast2[k] = yp[k];
       }
-      aa.checkSettled(op, canBreak);
+      aa.checkSettled(ind, canBreak);
       if (*canBreak){
         nDup++;
       }
