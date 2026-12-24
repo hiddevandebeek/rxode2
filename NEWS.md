@@ -719,6 +719,9 @@
   end of the column.  A kept column now belongs to its data record; a record the solve
   added has `NA`, or with `keepInterpolation = "locf"` / `"nocb"` the value of the record
   before / after it.
+- A dose the model gives just after the current time (`evid_()`, `bolus()` with
+  `alag()`) no longer makes `lsoda` / `liblsoda` fail with `tcrit behind tcur`: the
+  solver restarts at the record that gave the dose.
 
 - With more than one core, subjects made with `et(ev, id = 1:n)` (and the simulations `nSub` / `nStud` make of
   one subject) no longer overwrite each other's infusion stops of a modeled `rate()` / `dur()`, which gave wrong
