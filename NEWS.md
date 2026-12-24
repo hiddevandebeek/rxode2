@@ -1862,6 +1862,19 @@
 
 ### Solving
 
+- The states after an `evid = 3` record that restarts time are integrated from the
+  reset.  Every method ran on from there across the shift that keeps the subject's
+  records in order, so states not at rest at the reset (and their sensitivities)
+  were wrong without a warning.  A `linCmt()` mixed with ODEs was advanced over a
+  negative time there (#2821).
+- After an `evid = 3` record that restarts time, `alag()`, and the `f()` that sets
+  a fixed-rate infusion's stop, read the time since the reset, and an event pushed
+  with `evid_()` (`bolus()`, `infuse()`, ...) lands at the time it is given; both
+  used the internal, shifted time.  A pushed reset no longer moves the time back
+  in such data (#2821).
+- A steady state after an `evid = 3` record that restarts time, in a model whose
+  equations read `t`, was solved with times shifted by the resets before it
+  (#2821).
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,
