@@ -714,6 +714,12 @@
 
 ## Bug fixes
 
+- `rxSolve(keep = )`: after the model gave its own doses (`bolus()`, `evid_()`, ...)
+  the kept columns of later rows held the values of other data records and read past the
+  end of the column.  A kept column now belongs to its data record; a record the solve
+  added has `NA`, or with `keepInterpolation = "locf"` / `"nocb"` the value of the record
+  before / after it.
+
 - With more than one core, subjects made with `et(ev, id = 1:n)` (and the simulations `nSub` / `nStud` make of
   one subject) no longer overwrite each other's infusion stops of a modeled `rate()` / `dur()`, which gave wrong
   concentrations that differed from run to run (#3059).
