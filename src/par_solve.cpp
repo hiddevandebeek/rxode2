@@ -6835,8 +6835,11 @@ void handleSS(int *neq,
         // order, is on while the solve reaches steady state, as the rate itself is
         int ssModRate = doSSinf && ind->whI == EVIDF_MODEL_RATE_ON;
         double *ssRateYp = ssRateY.empty() ? yp : ssRateY.data();
-        double ssRateT = doSSinf ? getAllTimes(ind, ind->idose[infBixds]) : 0.0;
-        if (ssModRate) _esSSInfRate(id, ind->cmt, ssRateT, ssRateYp, ind->InfusionRate, neq[0], 1.0);
+        auto ssInfEnd = [&](int stop) {
+          _esSSInfEnd(ind, id, ind->cmt, stop, getAllTimes(ind, ind->idose[infBixds]),
+                      getTime_(ind->idose[infBixds], ind), yp, ssRateYp, ind->InfusionRate, neq[0], ssModRate, rateOn);
+        };
+        if (ssModRate) ssInfEnd(0);
         handleSSinf8(neq,
                      BadDose,
                      InfusionRate,
@@ -6858,10 +6861,7 @@ void handleSS(int *neq,
                      &canBreak,
                      &notConverged);
         // the constant infusion ends here: forcing off and, with alag(), the moved stop
-        if (doSSinf) {
-          _esSSInfStop(ind, id, ind->cmt, ssRateT, getTime_(ind->idose[infBixds], ind), yp,
-                       ssRateYp, ind->InfusionRate, neq[0], ssModRate, rateOn);
-        }
+        if (doSSinf) ssInfEnd(1);
         if (readsF && ssInfDurRead(ind, id, infBixds2, infEixds, tF, yp) !=
             ssInfDurRead(ind, id, infBixds2, infEixds, tF, yPre.data())) {
           // f() moved only later: start over with cycles
