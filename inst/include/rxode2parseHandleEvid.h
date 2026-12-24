@@ -2208,7 +2208,7 @@ static inline double _esEv3T(const _esEv3Tr *tr, const _esEv3Side *sd, const dou
 static int _esEv3JumpSides(const _esEv3Tr *tr, _esEv3Side *sd, double **sbp, int id,
                            double xout, double *y0, const double *ir0, double *y1,
                            double *IR, int neq, const double *tauS, int c,
-                           int onPre, int onPost, rx_solving_options_ind *ind) {
+                           int onPre, int onPost, rx_solving_options_ind *ind, int idxPost) {
   int ns = tr->ns, np = tr->np, n3 = tr->n3, mv = 0;
   *sbp = NULL;
   if (tr->flag & 2) {
@@ -2230,7 +2230,10 @@ static int _esEv3JumpSides(const _esEv3Tr *tr, _esEv3Side *sd, double **sbp, int
   if (onPre >= 0) ind->on[c] = onPre;
   int ok = _esEv3SideEval(tr, sd, id, xout, y0, IR, ir0, neq, 1, w, e, ind);
   ind->on[c] = onPost >= 0 ? onPost : onSave;
+  int idxSave = ind->idx;
+  if (idxPost >= 0) ind->idx = idxPost;
   ok = ok && _esEv3SideEval(tr, sd + 1, id, xout, y1, IR, NULL, neq, 1, w, e, ind);
+  ind->idx = idxSave;
   ind->on[c] = onSave;
   return ok;
 }
@@ -2256,11 +2259,13 @@ static inline double _esEv3JumpKind(const _esEv3Tr *tr, const _esEv3Side *sd,
 static void _esEv3Jump(const _esEv3Tr *tr, int id, double xout, double *yp, double *y0,
                        const double *ir0, double *y1, double *IR, int neq, int c,
                        int kind, const double *tauS, const double *gS,
-                       int onPre, int onPost, rx_solving_options_ind *ind) {
+                       int onPre, int onPost, rx_solving_options_ind *ind,
+                       int idxPost = -1) {
   int ns = tr->ns, n3 = tr->n3;
   _esEv3Side sd[2];
   double *sb = NULL;
-  int mv = _esEv3JumpSides(tr, sd, &sb, id, xout, y0, ir0, y1, IR, neq, tauS, c, onPre, onPost, ind);
+  int mv = _esEv3JumpSides(tr, sd, &sb, id, xout, y0, ir0, y1, IR, neq, tauS, c, onPre, onPost,
+                           ind, idxPost);
   for (int s = 0; s < n3; s++) {
     const double *sl = _esEv3Sl(tr, s), *tau = tauS + 8 * s, *g = gS + 8 * s;
     for (int k = 0; k < ns; k++) {
@@ -4653,6 +4658,147 @@ static inline void _esMtJump(rx_solve *rx, rx_solving_options_ind *ind, int id,
   free(b0);
 }
 
+// Moved records.  lag(), diff(), first() and the like (and a covariate kept with
+// its moved dose) are read by the record that ends the interval, so the
+// right-hand side switches from f_A (read at the record) to f_B (read at the
+// next one) at the record's own time.  When alag() moves that time, tau(p),
+// the sensitivities jump by (f_A - f_B) dtau/dp, after the event's own jumps:
+// a moving switch with no state jump, as _esMtJump() has it for mtime().
+// Where both sides read the same values every term is zero.
+typedef struct {
+  double *fA, *fP, *fB, *rA, *rB, *jA, *jB, *gA, *gB, *lag, *lag2, *lagQ;
+  int id, neq, ns, np, np2, cmt, idxA, idxB;
+  double xout;
+} _esSw;
+
+static inline int _esSwRhs(const _esSw *s, int idx, double *y, double *out,
+                           rx_solving_options_ind *ind) {
+  int idx0 = ind->idx;
+  ind->idx = idx;
+  int ok = _esRhsFull(s->id, s->xout, y, s->neq, out, ind);
+  ind->idx = idx0;
+  return ok;
+}
+
+// J v + f_t of the side read at `idx` into `out`, and its d(f)/dq table into G
+static inline int _esSwSide(const _esSw *s, int idx, double *y, double *out, double *G,
+                            double *w, rx_solving_options_ind *ind) {
+  int idx0 = ind->idx;
+  ind->idx = idx;
+  int ok = _esJv(s->id, s->xout, y, s->ns, s->neq, s->fA, out, NULL, ind) &&
+    _esFtFd(s->id, s->xout, y, s->ns, s->neq, w, out, ind);
+  if (ok) {
+    double *g = _esRhsQ(s->id, s->xout, y, s->ns, s->np2);
+    ok = g != NULL;
+    if (ok) {
+      _esGOverlay(s->id, s->xout, y, s->ns, s->np, s->np2, s->neq, s->cmt, g, ind);
+      memcpy(G, g + (size_t)s->cmt * s->ns * s->np2, (size_t)s->ns * s->np2 * sizeof(double));
+      free(g);
+    }
+  }
+  ind->idx = idx0;
+  return ok;
+}
+
+// second-order rows; `y0` is before the first-order switch jump, `y` after it
+static inline void _esSw2(const _esSw *s, double *yp, double *y0, double *y,
+                          rx_solving_options_ind *ind) {
+  int ns = s->ns, np = s->np, np2 = s->np2, c = s->cmt;
+  if (np2 <= 0 || d2LagEs == NULL || dLagQEs == NULL || dLagJacEs == NULL) return;
+  rxEsLag(d2LagEs, s->id, s->xout, y0, s->lag2);
+  rxEsLag(dLagQEs, s->id, s->xout, y0, s->lagQ);
+  double *w = (double*) rxMemCalloc(fixed, 2 * (size_t)ns, sizeof(double));
+  if (w == NULL) return;
+  if (_esSwRhs(s, s->idxB, y, s->fP, ind) &&
+      _esSwSide(s, s->idxA, y0, s->jA, s->gA, w, ind) &&
+      _esSwSide(s, s->idxB, y0, s->jB, s->gB, w, ind)) {
+    for (int p = 0; p < np; p++) {
+      double tp = s->lag[c * np + p];
+      for (int q = 0; q < np2; q++) {
+        double tq = s->lagQ[c * np2 + q], tpq = s->lag2[c * (np * np2) + p * np2 + q];
+        if (tp == 0.0 && tq == 0.0 && tpq == 0.0) continue;
+        for (int k = 0; k < ns; k++) {
+          if (_esIdx2(ns, np, np2, p, q, k) < 0) continue;
+          double v = (s->fA[k] - s->fB[k]) * tpq +
+            tq * (s->rA[ns + p * ns + k] - s->fP[ns + p * ns + k]) +
+            tp * (s->gA[k * np2 + q] - s->gB[k * np2 + q]) +
+            tp * tq * (s->jA[k] - s->jB[k]);
+          _esAdd2(yp, ns, np, np2, p, q, k, v);
+        }
+      }
+    }
+  }
+  free(w);
+}
+
+// third-order rows (the ev3 jump with two sides); `y0` as above, `yp` after
+// orders 1 and 2
+static inline void _esSw3(const _esSw *s, double *yp, double *y0, double *IR,
+                          rx_solving_options_ind *ind) {
+  _esEv3Tr tr;
+  if (!_esEv3Load(&tr, s->id, s->xout, y0, s->neq)) return;
+  int ns = tr.ns, np = tr.np, np2 = tr.np2, n3 = tr.n3;
+  size_t n1 = (size_t)ns * np, n2 = n1 * np2;
+  double *b = (double*) rxMemCalloc(fixed, n1 + n2 + 16 * (size_t)n3, sizeof(double));
+  double *y1 = _esEv3Copy(ind, yp, s->neq);
+  if (b != NULL && y1 != NULL) {
+    double *L1 = b, *L2 = L1 + n1, *tauS = L2 + n2, *gS = tauS + 8 * (size_t)n3;
+    rxEsLag(dLagEs, s->id, s->xout, y0, L1);
+    if (d2LagEs != NULL) rxEsLag(d2LagEs, s->id, s->xout, y0, L2);
+    for (int i = 0; i < n3; i++) {
+      double *tau = tauS + 8 * i;
+      _esEv3Q(&tr, _esEv3Sl(&tr, i), i, s->cmt, L1, L2, tr.bufL, 1, tau);
+      tau[0] = 0.0;
+    }
+    _esEv3Jump(&tr, s->id, s->xout, yp, y0, NULL, y1, IR, s->neq, s->cmt, _ES_EV3_NONE,
+               tauS, gS, -1, -1, ind, s->idxB);
+  }
+  if (b != NULL) free(b);
+  if (y1 != NULL) free(y1);
+  _esEv3Free(&tr);
+}
+
+static inline void _esRecSwitch(rx_solving_options_ind *ind, int id, int neq, double *yp,
+                                double *IR, double xout) {
+  int ns = _rxEsNState, np = _rxEsNParam, np2 = _rxEsNParam2, cmt = ind->cmt;
+  if (!_esOn() || dLagEs == NULL || np <= 0 || ind->doSS || !_esDense(neq) ||
+      cmt < 0 || cmt >= ns || ind->idx + 1 >= ind->n_all_times) return;
+  int raw = ind->ix[ind->idx];
+  if (!isDose(getEvid(ind, raw)) || raw >= ind->n_all_times_orig ||
+      ind->timeThread[raw] == ind->all_times[raw]) return;
+  size_t nn = (size_t)neq, n1 = (size_t)ns * np;
+  double *b = (double*) rxMemCalloc(fixed, 7 * nn + 2 * (size_t)ns * (1 + np2) +
+                                    n1 * (1 + np2) + (size_t)ns * np2, sizeof(double));
+  double *y0 = _esEv3Copy(ind, yp, neq), *y = _esEv3Copy(ind, yp, neq);
+  if (b != NULL && y0 != NULL && y != NULL) {
+    _esSw s;
+    s.id = id; s.neq = neq; s.ns = ns; s.np = np; s.np2 = np2; s.cmt = cmt;
+    s.xout = xout; s.idxA = ind->idx; s.idxB = ind->idx + 1;
+    s.fA = b; s.fP = s.fA + nn; s.fB = s.fP + nn; s.rA = s.fB + nn; s.rB = s.rA + nn;
+    s.jA = s.rB + nn; s.jB = s.jA + nn; s.gA = s.jB + nn; s.gB = s.gA + (size_t)ns * np2;
+    s.lag = s.gB + (size_t)ns * np2; s.lag2 = s.lag + n1; s.lagQ = s.lag2 + n1 * np2;
+    rxEsLag(dLagEs, id, xout, y0, s.lag);
+    int any = 0;
+    for (int p = 0; p < np; p++) any |= s.lag[cmt * np + p] != 0.0;
+    if (any && _esSwRhs(&s, s.idxA, y0, s.fA, ind) && _esSwRhs(&s, s.idxB, y0, s.fB, ind)) {
+      memcpy(s.rA, s.fA, nn * sizeof(double));
+      for (int p = 0; p < np; p++) {
+        double tp = s.lag[cmt * np + p];
+        for (int k = 0; k < ns; k++) {
+          double v = (s.fA[k] - s.fB[k]) * tp;
+          y[ns + p * ns + k] += v;
+          yp[ns + p * ns + k] += v;
+        }
+      }
+      _esSw2(&s, yp, y0, y, ind);
+      _esSw3(&s, yp, y0, IR, ind);
+    }
+  }
+  if (b != NULL) free(b);
+  if (y0 != NULL) free(y0);
+  if (y != NULL) free(y);
+}
+
 // An observation record a dense driver may interpolate over.  An mtime()
 // record (EVID 10-99) of an event-sensitivity solve is not one: _esMtJump()
 // must run there (handleEvid1()) and the integration must restart from the
@@ -4688,6 +4834,7 @@ static inline int handleEvid1(int *i, rx_solve *rx, int *neq, double *yp, double
   if (ev >= 10 && ev <= 99 && _esOn() && dMtEs != NULL && !ind->doSS) {
     _esMtJump(rx, ind, neq[1], neq[0] + op->extraCmt, yp, *xout, ev - 10);
   }
+  _esRecSwitch(ind, neq[1], neq[0] + op->extraCmt, yp, ind->InfusionRate, effectiveXout);
   if (!ind->doSS &&
       updateModeledRates(rx, ind, *i, yp, ind->InfusionRate)) {
     ind->mainSorted = 0;
