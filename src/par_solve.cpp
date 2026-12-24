@@ -6384,6 +6384,16 @@ struct ssRecCovScope {
   ~ssRecCovScope() { ind->recCovPos = old; }
 };
 
+// An ss = 2 dose that keeps the pending doses keeps the running infusions too:
+// their rates are set aside while its steady state is solved, then added back
+struct ss2KeepRates {
+  double *rate;
+  std::vector<double> saved;
+  ~ss2KeepRates() {
+    for (size_t j = saved.size(); j--;) rate[j] += saved[j];
+  }
+};
+
 void handleSS(int *neq,
               int *BadDose,
               double *InfusionRate,
@@ -6398,6 +6408,7 @@ void handleSS(int *neq,
               void *ctx) {
   ssAdvanceScope ssAdvanceOn(ind, yp, neq[0], istate);
   ssRecCovScope ssRecCov(ind, *i);
+  ss2KeepRates ss2Keep;
   rx_solve *rx = &rx_global;
   _ssComp.clear();
   _ssInfComp.clear(); _ssInfLeadNetZero = false;
@@ -6778,18 +6789,19 @@ void handleSS(int *neq,
     std::vector<double> esRate0;
     if (doSS2 && _esOn()) rxMemAssign(fixed, esRate0, ind->InfusionRate, ind->InfusionRate + neq[0]);
     // First Reset
-    cancelRunningInfusionStops(ind, rx, op, *i, neq[0], -1);
-    dropInfDurOn(ind);
     if (!rx->ss2cancelAllPending && doSS2) {
-      // the pending stops of running steady-state infusions are kept too
-      for (j = neq[0]; j--;) cancelRunningExtraInfusionStops(ind, j, startTimeD);
+      ss2Keep.rate = ind->InfusionRate;
+      ss2Keep.saved.assign(ind->InfusionRate, ind->InfusionRate + neq[0]);
+    } else {
+      cancelRunningInfusionStops(ind, rx, op, *i, neq[0], -1);
     }
+    dropInfDurOn(ind);
+    cancelInfusionsThatHaveStarted(ind, neq[1], startTimeD);
     for (j = neq[0]; j--;) {
       ind->InfusionRate[j] = 0;
       // ind->on[j] = 1; // nonmem doesn't reset on according to doc
     }
     // REprintf("reset & cancel pending doses\n");
-    cancelInfusionsThatHaveStarted(ind, neq[1], startTimeD);
     if (!rx->ss2cancelAllPending && doSS2) {
     } else {
       cancelPendingDoses(ind, neq[1]);
