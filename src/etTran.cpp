@@ -3922,7 +3922,10 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
           if (splitCmts[k] == splitSrc) continue;
           ++nOther;
           bool found = false;
-          for (int q = std::max(0, j - splitN); q < std::min((int)evid.size(), j + splitN + 1) && !found; ++q) {
+          auto coTimed = [&](int q) { return q >= 0 && q < (int)evid.size() && id[q] == id[j] && time[q] == time[j]; };
+          int q0 = j;  // the records at the source's time are next to each other, however many doses are among them
+          while (coTimed(q0 - 1)) --q0;
+          for (int q = q0; coTimed(q) && !found; ++q) {
             if (q == j || !internalRow(q)) continue;
             int wq, cq, w100q, wIq, w0q;
             getWh(evid[q], &wq, &cq, &w100q, &wIq, &w0q);
@@ -3930,7 +3933,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
             // boluses there, at every translation)
             bool lagBolus = splitKind == 1 && (whIJ == EVIDF_INF_RATE || whIJ == EVIDF_INF_DUR) && tangentLagBolus(splitCmts[k] - 1);
             // (the compartment from the evid: a translated table without a CMT column has none of its own)
-            found = id[q] == id[j] && time[q] == time[j] && cq + 1 == splitCmts[k] && (wIq == whIJ || (lagBolus && wIq == 0)) &&
+            found = cq + 1 == splitCmts[k] && (wIq == whIJ || (lagBolus && wIq == 0)) &&
               w0q == wh0J;
           }
           done = found;
