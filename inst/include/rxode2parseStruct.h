@@ -706,6 +706,26 @@ struct rx_solving_options_ind_s {
   rxApplied *applied;
   // The list this solve writes its reads of alag() to.  NULL: nobody reads one
   rxLagLog *lagLog;
+  // delay() history after an event-table reset in data where a reset restarts
+  // time (rxode2#2821).  delaySegT: the last such reset on the records' clock
+  // (-Inf before any), where the lookups that reach before it change;
+  // delaySegNew: 1 when it restarted time.  delaySsT: the start of the history
+  // a steady state after it rebuilt (Inf without one).  delayIniK: these
+  // resets so far; delayIni also keeps the pre-history state and the delaySsT
+  // after each (rxDelayIniStore()).
+  double  delaySegT;
+  double  delaySsT;
+  int     delaySegNew;
+  int     delaySegRaw; // the record of that reset
+  int     delayIniK;
+  // The adjoint sweeps' clock (rxAdjClockFind(), rxode2#2821): the resets around
+  // the last time looked up; adjClkT0 > adjClkT1 before any.
+  double  adjClkT0;
+  double  adjClkT1;
+  int     adjClkN;
+  int     adjClkNew;
+  int     adjClkRaw;
+  int     adjClkOn; // 1 in the backward sweeps: the forward solve keeps its own clock
 };
 
 // rxControl(linCmtScale=) gives RX_LINCMT_SCALE_N entries (the `len = 7` it

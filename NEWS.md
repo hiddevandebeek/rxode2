@@ -1446,6 +1446,12 @@
   a model syntax error (#2374).
 
 ### Delay differential equations
+- After an `evid = 3` record that restarts time, a `delay()` that reaches before
+  the reset reads the pre-history (`past()` or the state at the reset), as at the
+  start of a subject; it read states of the time before the reset, picked with
+  mismatched clocks.  In data with such a record, a `delay()` across a reset that
+  does not restart time now reads the states before it.  The GPU methods refuse a
+  `delay()` model whose data mix the two kinds of reset (#2821).
 - The `ros4s` discrete adjoint (and the Rosenbrock steps of `dop853s+ros4s`)
   of a `delay()` model whose Jacobian reads the delayed state, such as
   `y*delay(y, tau)`, now matches finite differences; it drifted by about 1e-4
@@ -1695,6 +1701,10 @@
   side at a dose with a modeled `alag()`: the moving-lag row takes the time
   partial, with its delayed-state term, by a central difference in time instead
   of refusing the model (#1922).
+- After an `evid = 3` record that restarts time, the adjoint sensitivities of a
+  model whose equations read `t` or call `delay()` were wrong without a warning:
+  the backward sweep evaluated every period with the time shift of the last reset
+  and carried a `delay()` across the resets (#2821).
 - A pruned first-order sensitivity build (`.rxSens(prune = TRUE)`, nlmixr2est's
   default `sensPrune` with `fast = TRUE`) of a model with a modeled
   `alag()`/`f()`/`rate()`/`dur()` or `mtime()` again keeps the equations of every
@@ -1963,6 +1973,19 @@
 
 ### Solving
 
+- The states after an `evid = 3` record that restarts time are integrated from the
+  reset.  Every method ran on from there across the shift that keeps the subject's
+  records in order, so states not at rest at the reset (and their sensitivities)
+  were wrong without a warning.  A `linCmt()` mixed with ODEs was advanced over a
+  negative time there (#2821).
+- After an `evid = 3` record that restarts time, `alag()`, and the `f()` that sets
+  a fixed-rate infusion's stop, read the time since the reset, and an event pushed
+  with `evid_()` (`bolus()`, `infuse()`, ...) lands at the time it is given; both
+  used the internal, shifted time.  A pushed reset no longer moves the time back
+  in such data (#2821).
+- A steady state after an `evid = 3` record that restarts time, in a model whose
+  equations read `t`, was solved with times shifted by the resets before it
+  (#2821).
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,

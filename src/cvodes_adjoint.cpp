@@ -266,7 +266,7 @@ static void cvB_rhs(cvFwdUser *u, double t, const double *yp, double *D) {
   double *A = u->A.data();
   for (int i = 0; i < u->eff; ++i) A[i] = 0.0;
   for (int i = 0; i < u->nBase; ++i) A[i] = yp[i];
-  u->dydt(u->neq, t, A, D);
+  rxAdjDydt(u->dydt, u->ind, u->neq, t, A, D);
 }
 
 // Record the current (t, base states) plus f=dydt into the history segment.
@@ -701,8 +701,7 @@ static int cvodesAdjSolveSubject(rx_solve *rx, rx_solving_options *op,
         } }
       if (getEvid(ind, ind->ix[i]) == 3) {
         // A reset wipes the state to its initial conditions, so dPhi/dy = 0
-        // and the backward costate zeroes here.  Record before handleEvid3 mutates
-        // xout.
+        // and the backward costate zeroes here.
         resetT.push_back(xout); resetSeq.push_back(seq);
         handleEvid3(ind, op, rx, neq, &xp, &xout, yp, &(istate), u_inis);
         didEvent = 1;
@@ -824,6 +823,7 @@ static int cvodesAdjSolveSubject(rx_solve *rx, rx_solving_options *op,
                        F.offSeq, F.offY, F.fixed ? F.dfW : (F.isDur ? 0.0 : F.amtRaw), 0.0, (int)w});
   }
 
+  ind->adjClkOn = 1;
   N_Vector B = N_VNew_Serial(nAug, sunctx);
   void *bmem = CVodeCreate(CV_BDF, sunctx);
   int bok = (bmem != NULL);
@@ -1022,7 +1022,7 @@ static int cvodesAdjSolveSubject(rx_solve *rx, rx_solving_options *op,
           const cvJump &bd = jumpRec[d];
           if (bd.seq >= si || bd.seq <= stopSeq) continue;
           for (int ii = 0; ii < nBase; ++ii) {
-            double tau = tau0[ii * nBase + bd.cmt], xi = bd.t + tau;
+            double tau = tau0[ii * nBase + bd.cmt], xi = rxAdjDelayArrive(ind, bd.t, tau);
             if (!(tau > 0.0) || xi > ti + cvB_teps(ti)) continue;
             bool merged = false;
             for (size_t q = 0; q < arr.size(); ++q)

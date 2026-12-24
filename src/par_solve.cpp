@@ -2181,9 +2181,12 @@ static inline void copyLinCmt(int *neq,
     std::copy(yp,
               yp + op->neq,
               ind->linCmtDummy);
-    // preSolve() set (tprior, tout] to the interval just solved
-    bool covInterval = linCmtCovIntervalStart(ind, ind->tprior, ind->tout);
-    dydt(neq, ind->tout, ind->linCmtDummy, ind->linCmtDummy);
+    // preSolve() set (tprior, tout] to the interval just solved, on the model's
+    // clock; dydt() and the covariates are read on the records' clock, which
+    // differs after a reset that restarts time (rxode2#2821)
+    double end = ind->tout - ind->curShift;
+    bool covInterval = linCmtCovIntervalStart(ind, ind->tprior - ind->curShift, end);
+    dydt(neq, end, ind->linCmtDummy, ind->linCmtDummy);
     linCmtCovIntervalEnd(ind, covInterval);
     std::copy(ind->linCmtSave,
               ind->linCmtSave + op->numLin + op->numLinSens,
@@ -3125,6 +3128,9 @@ extern "C" int _rxPushDose(rx_solving_options_ind *_ind, double _curTime,
     int _doseSs = _rxPushOccSs(_occFlg, _ss, op);
     double _doseTime = _rxPushDoseTime(_time + _rep * _ii, _curTime, op);
     if (ISNA(_doseTime)) continue;
+    // the model's clock to the records' one, which differ after a reset that
+    // restarts time (rxode2#2821)
+    _doseTime -= _ind->curShift;
 
     // NONMEM (and etTran.cpp's data-table addl expansion, see the case 4:
     // comment there) resets only on the FIRST occurrence of an evid=4
@@ -3296,8 +3302,6 @@ static inline int refreshFixedRateStopAtDose(rx_solve *rx, rx_solving_options_in
   int savedIdx = ind->idx;
   int savedWh = ind->wh, savedCmt = ind->cmt, savedWh100 = ind->wh100,
     savedWhI = ind->whI, savedWh0 = ind->wh0;
-  double savedCurShift = ind->curShift;
-  ind->curShift = 0.0;
   int changed = 0;
   for (int k = i + 1; k < ind->n_all_times; k++) {
     int raw = ind->ix[k];
@@ -3320,7 +3324,6 @@ static inline int refreshFixedRateStopAtDose(rx_solve *rx, rx_solving_options_in
     }
     break;
   }
-  ind->curShift = savedCurShift;
   ind->idx = savedIdx;
   ind->wh = savedWh; ind->cmt = savedCmt; ind->wh100 = savedWh100;
   ind->whI = savedWhI; ind->wh0 = savedWh0;
@@ -3342,10 +3345,8 @@ static inline int isDoseTimedByOther(rx_solving_options_ind *ind, int raw,
 // Guards on needSortAlag; saves/restores ind wh fields to avoid side effects.
 // Returns 1 if any lag-adjusted time changed (re-sort needed), 0 otherwise.
 //
-// NOTE: The generated RxLag function returns (t + _alag[cmt] - ind->curShift).
-// sortInd runs with curShift=0, so timeThread[raw] = all_times[raw] + lag.
-// At runtime after a reset curShift != 0; we must zero it temporarily so
-// getLag gives the same sort-key convention as sortInd.
+// ind->curShift stays as it is: alag() reads the model's time, and the lagged
+// time RxLag returns is on the records' clock whatever the shift (rxode2#2821).
 // Whether refreshLagTimesIfNeeded() re-evaluates the lag of record `raw` at
 // xout: a compartment dose (mtime records are retimed by
 // recomputeMtimeIfNeeded()) timed by its own lag (isDoseTimedByOther()) whose
@@ -3382,9 +3383,6 @@ static inline int refreshLagTimesIfNeeded(rx_solve *rx,
   int savedIdx = ind->idx;
   int savedWh = ind->wh, savedCmt = ind->cmt, savedWh100 = ind->wh100,
       savedWhI = ind->whI, savedWh0 = ind->wh0;
-  // Zero curShift so getLag matches the sort-time convention (sortInd uses curShift=0).
-  double savedCurShift = ind->curShift;
-  ind->curShift = 0.0;
   for (int j = nextI; j < ind->n_all_times; j++) {
     int raw = ind->ix[j];
     // an infusion's stop moves with its start (refreshInfusionStop())
@@ -3407,7 +3405,6 @@ static inline int refreshLagTimesIfNeeded(rx_solve *rx,
       }
     }
   }
-  ind->curShift = savedCurShift;
   ind->idx = savedIdx;
   ind->wh = savedWh; ind->cmt = savedCmt; ind->wh100 = savedWh100;
   ind->whI = savedWhI; ind->wh0 = savedWh0;
@@ -3455,22 +3452,17 @@ extern "C" void sortInd(rx_solving_options_ind *ind) {
   }
   for (int i = 0; i < ind->n_all_times; i++) {
     ind->idx = i;
-    if (!isObs(getEvid(ind, i))) {
-      time[i] = getTime__(ind->ix[i], ind, 1);
-      lagTimed(ind, i, -1);
-      ind->ixds++;
-    } else {
-      if (getEvid(ind, i) == 3) {
-        ind->curShift -= rx->maxShift;
-      }
-      time[i] = getTime__(ind->ix[i], ind, 1);
-      lagTimed(ind, i, -1);
-    }
+    // alag() and the other modifiers read the model's time
+    if (getEvid(ind, i) == 3) ind->curShift -= rxResetShift(rx, ind, i);
+    time[i] = getTime__(ind->ix[i], ind, 1);
+    lagTimed(ind, i, -1);
+    if (!isObs(getEvid(ind, i))) ind->ixds++;
     if (op->naTime != 0) {
       doSort=0;
       break;
     }
   }
+  ind->curShift = 0;
   if (doSort) {
     reSortMainTimeline(ind, 0);
   }
@@ -4419,6 +4411,14 @@ static void rxDelaySSSolve(int *neq, double *yp, double xp, double xout,
                            rx_solving_options *op, rx_solving_options_ind *ind,
                            int eff, void *ctx);
 
+// While in scope the model's t is the solver's own clock: a steady-state solve
+// runs from 0, without the shift of the resets before its dose (rxode2#2821).
+struct rxSsClock {
+  rx_solving_options_ind *ind; double shift;
+  rxSsClock(rx_solving_options_ind *ind_) : ind(ind_), shift(ind_->curShift) { ind->curShift = 0.0; }
+  ~rxSsClock() { ind->curShift = shift; }
+};
+
 static inline void solveWith1Pt(int *neq,
                                 int *BadDose,
                                 double *InfusionRate,
@@ -4431,6 +4431,7 @@ static inline void solveWith1Pt(int *neq,
                                 rx_solving_options_ind *ind,
                                 t_update_inis u_inis,
                                 void *ctx){
+  rxSsClock _clk(ind);
   int idid = 1;
   // Per-individual effective neq under neqOverride; allocations are still
   // sized for op->neq, only stepping uses the smaller stride.
@@ -4471,12 +4472,13 @@ static inline void solveSSCycle(int *neq,
                                 rx_solving_options_ind *ind,
                                 t_update_inis u_inis,
                                 void *ctx) {
+  rxSsClock _clk(ind);
   int cmt = ind->cmt;
   bool hasCmt = cmt >= 0 && cmt < op->neq + op->extraCmt;
   double tlast = ind->tlast;
   double tlastS = hasCmt ? ind->tlastS[cmt] : 0.0;
-  ind->tlast = ind->curShift;
-  if (hasCmt) ind->tlastS[cmt] = ind->curShift;
+  ind->tlast = 0.0;
+  if (hasCmt) ind->tlastS[cmt] = 0.0;
   solveWith1Pt(neq, BadDose, InfusionRate, dose, yp,
                xout, xp, id, i, nx, istate, op, ind, u_inis, ctx);
   ind->tlast = tlast;
@@ -5754,7 +5756,7 @@ extern "C" void handleSSinf8(int *neq,
 
     // turn off infusion
     ind->InfusionRate[ind->cmt] = 0.0;
-    *xp2=*xout;
+    *xp2 = *xout + ind->curShift;
     *istate=1;
 
     ind->linSS = 0; // switch back to normal solve
@@ -5817,7 +5819,7 @@ extern "C" void handleSSinf8(int *neq,
         infStep = max2(infStep,M_LN2/(*rateOn/(a1+a2) + 2*(a1-a2)/((a1+a2)*(*xout-t1))));
       }
     }
-    *xp2=*xout;
+    *xp2 = *xout + ind->curShift;
     *istate=1;
   }
   // the step count actually run, which the user's minSS/maxSS do not fix; the
@@ -5904,11 +5906,16 @@ static bool rxDelaySSBuild(rx_solving_options_ind *ind, rx_solving_options *op,
   try {
     ok = rxDelayHistPeriodic(ind, op, runH, ind->delayHistN,
                              ind->delaySSClock, ii, t1);
+    double ws = ind->delayT0;
     if (ok && ss2) {
       ssH = ind->delayHist;
-      ok = rxDelayHistSuperpose(ind, op, old.hist, old.n, old.t0, ssH,
+      // a reset that restarted time starts the previous history (rxode2#2821)
+      double t0 = ind->delaySegNew ? fmax2(old.t0, ind->delaySegT) : old.t0;
+      ok = rxDelayHistSuperpose(ind, op, old.hist, old.n, t0, ssH,
                                 ind->delayHistN, t1);
+      if (old.n > 0 && old.t0 < ws) ind->delayT0 = old.t0;
     }
+    rxDelaySsTSet(&rx_global, ind, ws);
   } catch (const std::bad_alloc &) {
     ok = false;
   }
@@ -5923,6 +5930,24 @@ static bool rxDelaySSBuild(rx_solving_options_ind *ind, rx_solving_options *op,
     ind->delayHistCap = 0;
   }
   return ok;
+}
+
+// Where the delay() history holds td, a time up to the last event-table reset
+// (both on the records' clock).  -Inf, the pre-history, when that reset
+// restarted time: what came before is another occasion.  Otherwise time ran on
+// and only the records' clock jumped by maxShift, so td is that much earlier
+// (rxode2#2821).
+extern "C" double _rxDelayBeforeReset(rx_solving_options_ind *ind, double td) {
+  rx_solve *rx = &rx_global;
+  int restarted = ind->delaySegNew, raw = ind->delaySegRaw;
+  for (;;) {
+    if (restarted) return R_NegInf;
+    td -= rx->maxShift;
+    // the reset before it
+    while (raw-- > 0 && getEvid(ind, raw) != 3) {}
+    if (raw < 0 || td > getAllTimes(ind, raw)) return td;
+    restarted = rxResetRestarts(rx, ind, raw);
+  }
 }
 
 // Steady state of a delay() model (rxode2#1447): the iterations record their
