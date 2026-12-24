@@ -2,6 +2,10 @@
 
 ## Deprecations
 
+- The whole steady-state cycle now reads the covariates of the dose's own
+  record. Before, a record at the dose's time with another covariate value
+  could supply them to part of a steady-state infusion.
+
 - Records of one time are now processed with the steady-state doses that
   reset (`ss = 1`) first, then `ss = 2`, then the other doses. Before, an
   `ss = 2` dose (or a dose into a later compartment) of the same time as an
