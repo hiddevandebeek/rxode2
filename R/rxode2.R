@@ -1137,6 +1137,7 @@ rxGetModel <- function(
             .tmp2,
             .rxRestoreDosingLines(.s, collapseModel),
             .s$..stateInfo["statef"],
+            .s$..stateInfo["decl"],
             .s$..stateInfo["dvid"],
             ""
           ),
@@ -1213,6 +1214,7 @@ rxGetModel <- function(
           .tmp2,
           .rxRestoreDosingLines(.s, collapseModel),
           .s$..stateInfo["statef"],
+          .s$..stateInfo["decl"],
           .s$..stateInfo["dvid"],
           ""
         ),
@@ -1268,6 +1270,7 @@ rxGetModel <- function(
           .tmp2,
           .rxRestoreDosingLines(.s, collapseModel),
           .s$..stateInfo["statef"],
+          .s$..stateInfo["decl"],
           .s$..stateInfo["dvid"],
           ""
         ),
@@ -1294,6 +1297,7 @@ rxGetModel <- function(
           .tmp2,
           .rxRestoreDosingLines(.s, collapseModel),
           .s$..stateInfo["statef"],
+          .s$..stateInfo["decl"],
           .s$..stateInfo["dvid"],
           ""
         ),

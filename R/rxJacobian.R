@@ -1099,8 +1099,9 @@ rxExpandGrid <- function(x, y, type = 0L) {
 #'
 #' @param obj rxode2 model that can take rxModelVars
 #' @return character vector of initial preserved states (state),
-#'     extra states (statef) and dvid translation information
-#'     (dvid). This is used in generating the final rxode2 model.
+#'     extra states (statef), dvid translation information (dvid) and
+#'     the declarations of [.rxDeclLines()] (decl). This is used in
+#'     generating the final rxode2 model.
 #' @author Matthew Fidler
 #' @noRd
 .rxGenFunState <- function(obj) {
@@ -1130,7 +1131,25 @@ rxExpandGrid <- function(x, y, type = 0L) {
   } else {
     .dvidF <- ""
   }
-  return(c(state = .state0, statef = .statef, dvid = .dvidF))
+  .decl <- .rxDeclLines(strsplit(rxNorm(.mv0), "\n", fixed = TRUE)[[1]])
+  if (length(.decl) > 0L) {
+    .decl <- paste(paste0(.decl, ";\n"), collapse = "")
+  } else {
+    .decl <- ""
+  }
+  return(c(state = .state0, statef = .statef, dvid = .dvidF, decl = .decl))
+}
+
+#' Covariate interpolation and dose-splitting declarations of a model
+#'
+#' These are not equations, so the symengine load does not keep them;
+#' a model regenerated from a loaded one has to declare them again.
+#' @param norm lines of the normalized model
+#' @return the declaration lines, without the trailing `;`
+#' @noRd
+.rxDeclLines <- function(norm) {
+  .re <- "^(locf|linear|nocb|midpoint|spline|pchip|splitBolus|splitInfusion|splitInfusionBolus|splitBolusInfusion)[(]"
+  sub(";[[:space:]]*$", "", grep(.re, norm, value = TRUE))
 }
 
 .rxFixR <- function(.newmod, addProp) {
