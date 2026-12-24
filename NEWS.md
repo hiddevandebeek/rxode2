@@ -2,6 +2,11 @@
 
 ## Deprecations
 
+- Records of one time are now processed with the steady-state doses that
+  reset (`ss = 1`) first, then `ss = 2`, then the other doses. Before, an
+  `ss = 2` dose (or a dose into a later compartment) of the same time as an
+  `ss = 1` dose was removed by its reset.
+
 - `rxSymInvCholCreate()`, `rxSymInvChol()`, `rxSymInvCholN()` and `rxBlockZeros()` (the Omega^-1 handle,
   its `rxSymInvCholEnv` class and the C entries `_rxode2_rxSymInvChol` and `_rxode2_rxSymInvCholEnvCalculate`)
   are deprecated and warn once per session when called directly (calls from nlmixr2est stay silent,

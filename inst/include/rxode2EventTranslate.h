@@ -91,6 +91,18 @@ typedef struct {
 #define EVID0_PHANTOM 50
 #define EVID0_ONDOSE 60
 
+// Order of the records of one time (tieOrder="evid"): a steady-state dose that
+// resets (ss = 1) is given first (0), then ss = 2, which adds to it (1), then
+// the other doses (2), whatever their compartments; -1 is not a dose.  By evid
+// alone ss = 2 (and a dose into a later compartment) came first, and the reset
+// removed it.  etTrans() and reSortMainTimeline() share it.
+static inline int rxSsTieClass(int evid) {
+  if (evid < 100) return -1;
+  int wh0 = evid % 100;
+  if ((wh0 >= EVID0_SS0 && wh0 <= EVID0_SSINF3) || wh0 == EVID0_SSINF) return 0;
+  return (wh0 == EVID0_SS20 || wh0 == EVID0_SS2) ? 1 : 2;
+}
+
 static inline void getWh(int evid, int *wh, int *cmt, int *wh100, int *whI, int *wh0) {
   *wh = evid;
   *cmt = 0;

@@ -2791,6 +2791,9 @@ static inline void reSortMainTimeline(rx_solving_options_ind *ind, int startI) {
          // then dose is applied -- not the other way around.
          if (ea == 3 && eb != 3) return true;
          if (eb == 3 && ea != 3) return false;
+         // ss = 1, then ss = 2, then the other doses (rxSsTieClass())
+         int ca = rxSsTieClass(ea), cb = rxSsTieClass(eb);
+         if (ca != cb && ca != -1 && cb != -1) return ca < cb;
          // Otherwise: higher evid (doses) before lower evid (obs) -- matches etTrans()
          if (ea != eb) return ea > eb;
          return a < b;

@@ -1110,6 +1110,36 @@ static inline int etTransModeledStopKey(int e) {
   return e;
 }
 
+// tieOrder="evid": the doses of each (id, time) block in rxSsTieClass() order, a
+// modeled rate()/dur() stop staying right after its start
+static void etTransSsBeforeDoses(std::vector<int>& idxOutput, const std::vector<int>& id,
+                                 const std::vector<double>& time, const std::vector<int>& evid) {
+  int n = (int)idxOutput.size();
+  std::vector<int> slot, group[3];
+  for (int i = 0, j = 0; i < n; i = j) {
+    for (j = i + 1; j < n && id[idxOutput[j]] == id[idxOutput[i]] &&
+           time[idxOutput[j]] == time[idxOutput[i]]; ++j) {}
+    if (j - i < 2) continue;
+    slot.clear();
+    for (std::vector<int>& g : group) g.clear();
+    int last = -1;
+    for (int k = i; k < j; ++k) {
+      int r = idxOutput[k], whI = (evid[r] % 100000) / 10000;
+      int cl = rxSsTieClass(evid[r]);
+      if (cl != -1 && (whI == EVIDF_MODEL_DUR_OFF || whI == EVIDF_MODEL_RATE_OFF)) cl = last;
+      last = cl;
+      if (cl == -1) continue;
+      slot.push_back(k);
+      group[cl].push_back(r);
+    }
+    if (group[0].empty() && group[1].empty()) continue;
+    size_t s = 0;
+    for (std::vector<int>& g : group) {
+      for (int r : g) idxOutput[slot[s++]] = r;
+    }
+  }
+}
+
 // TRUE when every modeled start in the classified block is directly followed by
 // a stop of its own compartment and type, and every stop directly follows one.
 static bool etTransBlockPaired(const etTransPairBuf& b, int len) {
@@ -4280,6 +4310,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
     // only needed when RATE=-1/-2 is present; see issue #1218
     etTransPairModeledRateDur(idxOutput, id, time, evid, ivEvid, idLvl);
   }
+  if (!dataTieOrder) etTransSsBeforeDoses(idxOutput, id, time, evid);
   if (hasIcov) {
     ordI = order1(inIdCov);
     ordI = ordI-1;
