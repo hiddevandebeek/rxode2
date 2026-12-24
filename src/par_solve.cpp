@@ -4434,7 +4434,9 @@ static inline void solveWith1Pt(int *neq,
   // sized for op->neq, only stepping uses the smaller stride.
   int eff = rxEffNeq(ind, op);
   int neqOde = eff - op->numLin - op->numLinSens - op->numLinCarry;
-  if (neqOde == 0 && eff > 0) {
+  // below 0 for a pure linCmt() model whose override drops the carry states
+  // (indIsPureLinCmt()): no ODEs, and ind_linCmt() brings no solver context
+  if (neqOde <= 0 && eff > 0) {
     if (!isSameTime(xout, xp)) {
       preSolve(op, ind, xp, xout, yp);
       linSolve(neq, ind, yp, &xp, xout);
@@ -6764,9 +6766,9 @@ void handleSS(int *neq,
       dropHistoryDoses(ind);
     }
     ind->cacheME=0;
-    // Reset LHS to NA
+    // The calculated variables keep the previous record's values: lag() of one
+    // reads them at this record, in the solve as in the output.
     ind->inLhs = 0;
-    for (j = op->nlhs; j--;) ind->lhs[j] = NA_REAL;
     if (!ss3) {
       if (op->ssReset && !doSS2) {
         // NONMEM ss = 1 starts from the initial conditions; the linCmt()
