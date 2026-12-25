@@ -71,6 +71,12 @@ struct rxStepRec {
            key.capacity() * 8 + seg.capacity() * sizeof(rxStepSeg) + (aux ? aux->bytes() : 0);
   }
 };
+// the capacity a full buffer of a record grows to for n values: small ones double, large ones get a quarter more
+static inline size_t rxStepGrow(size_t n) { return n < 2048 ? 2 * n : n + n / 4; }
+template <class V> static inline void rxStepPush(V &v, const typename V::value_type &x) {
+  if (v.size() == v.capacity()) v.reserve(rxStepGrow(v.size() + 1));
+  v.push_back(x);
+}
 // Replay of a kept record into the backward driver's own record (dst: s, nq, t0, h, a, J, k), a segment per solver call
 struct rxStepReplay {
   const rxStepRec *R = nullptr; size_t seg = 0, miss = 0; bool failed = false;
