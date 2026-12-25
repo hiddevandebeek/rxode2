@@ -48,17 +48,17 @@ struct lsAdjSpan {
 struct lsAdjMeta {
   double hNext;               // h after transition (= h liblsoda's intdy uses)
   size_t it0;                 // where the step's iterates start in the record's k
-  int nq;                     // order USED (nqu)
-  int nqNext;                 // order after transition (= order liblsoda's intdy uses)
-  int meth;                   // method USED this step (1 Adams / 2 BDF); Adams<->BDF
-                              // switches change el only (lsAdjElcoTab), so the
-                              // transpose needs no special handling -- kept for the
-                              // self-check to confirm switches are actually exercised.
   int seg;                    // segment index (a fresh liblsoda init starts a segment)
   // the corrector as liblsoda executed it: nIt function evaluations at the iterates it[k] (nBase each;
   // it[0] the predicted state); chord: Newton passes through the matrix P of snapshot pIdx (else
   // functional iteration)
   int nIt, pIdx; bool chord;
+  signed char nq;             // order USED (nqu)
+  signed char nqNext;         // order after transition (= order liblsoda's intdy uses)
+  signed char meth;           // method USED this step (1 Adams / 2 BDF); Adams<->BDF
+                              // switches change el only (lsAdjElcoTab), so the
+                              // transpose needs no special handling -- kept for the
+                              // self-check to confirm switches are actually exercised.
 };
 struct lsAdjStep : lsAdjMeta {
   double tn, h;               // end-time and step size actually USED (hu)
@@ -408,8 +408,9 @@ extern "C" void lsAdjPushStep(struct lsoda_context_t *ctx) {
   double *a = rxStepRecTrial(&R, &nb);
   memcpy(a, _rxC(yh)[1] + 1, (size_t)nb * sizeof(double));
   // (order and method USED, order of the next step; the open segment comes after the closed ones)
-  T.A->steps.push_back({_rxC(h), R.kc, _rxC(nqu), _rxC(nq), _rxC(mused), (int)R.seg.size(), T.curN,
-                        (int)(R.jc + R.tj) - (nb + 2), T.curMiter != 0});
+  rxMemTag(adjointSweep, rxStepPush(T.A->steps, {_rxC(h), R.kc, (int)R.seg.size(), T.curN,
+    (int)(R.jc + R.tj) - (nb + 2), T.curMiter != 0, (signed char)_rxC(nqu), (signed char)_rxC(nq),
+    (signed char)_rxC(mused)}));
   rxStepRecAccept(&R, _rxC(tn), _rxC(hu));
 }
 
@@ -4789,7 +4790,7 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
     }
     int nSwitch = 0, maxNq = 1;
-    for (size_t n = 0; n < nStep; ++n) { if (n > 0 && LSs[n].meth != LSs[n-1].meth) ++nSwitch; maxNq = std::max(maxNq, LSs[n].nq); }
+    for (size_t n = 0; n < nStep; ++n) { if (n > 0 && LSs[n].meth != LSs[n-1].meth) ++nSwitch; maxNq = std::max(maxNq, (int)LSs[n].nq); }
     lsAdjSelfCheckAdd("[lsadj] max|adjoint - discrete_forward_sens| = %.3e | primal_replay_err = %.3e | nStep=%zu nSeg=%zu maxOrder=%d methodSwitches=%d\n",
              worstSens, worstPrimal, nStep, LSg.size(), maxNq, nSwitch);
     {   // what liblsoda executed: steps by method and corrector kind, passes, the largest |h el1 J_ii| per kind

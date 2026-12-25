@@ -69,11 +69,11 @@ static void rxFlushAll() {
   for (rxStepThread *t : rxThreads) rxPendToSlot(t);
 }
 
-// room for n values in a buffer that grows with the steps, by a quarter at a time (resize() alone may double it)
+// room for n values in a buffer that grows with the steps (reserve() first: resize() alone may double it)
 template <class V> static void rxStepRoom(V &v, size_t n) {
   if (v.size() >= n) return;
-  rxMemTag(adjointSweep, v.reserve(n + n / 4));
-  rxMemResize(adjointSweep, v, n + n / 4);
+  rxMemTag(adjointSweep, v.reserve(rxStepGrow(n)));
+  rxMemResize(adjointSweep, v, rxStepGrow(n));
 }
 extern "C" {
 int rxStepRecWant(void) { return rxRecStash ? rxRecNq : 0; }
@@ -103,7 +103,7 @@ void rxStepRecAccept(void *h, double t, double dt) {
   rxStepRec *r = (rxStepRec *)h;
   r->ac += (size_t)r->s * (size_t)r->nq;
   r->jc += r->tj; r->kc += r->tk; r->tj = r->tk = 0;
-  r->t0.push_back(t); r->h.push_back(dt);
+  rxMemTag(adjointSweep, rxStepPush(r->t0, t)); rxMemTag(adjointSweep, rxStepPush(r->h, dt));
 }
 void rxStepRecSegBegin(void *h, double x0, const double *y, int n) {
   rxStepRec *r = (rxStepRec *)h; r->sx0 = x0; r->sn0 = r->nStep();
