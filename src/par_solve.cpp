@@ -8503,8 +8503,50 @@ static inline void rxLsodaTo(struct lsoda_context_t *ctx, double *yp, double *t,
 // past it and interpolating back; it still steps past plain observation
 // records and interpolates them, as before.  The record scan is cached
 // until the timeline changes.
+void rxCovJumpTimes(rx_solve *rx, rx_solving_options_ind *ind, std::vector<double> &times,
+                    std::vector<double> &jumps);
+void rxCovStretch(double t0, double t1, double tm);
+
 struct rxLsodaStop {
   int rec = -1, n = -1, pushed = -1;
+  // where the covariates change course (rxCovJumpTimes()), found once per timeline
+  std::vector<double> times, jumps;
+  int covN = -1, covPushed = -1;
+
+  // Calls solve(to, tcrit) from xp to xout.  Such a solver reads the right-hand
+  // side at its step ends only, so a change in between is stepped over: it stops
+  // at each change and restarts there, as at a dose
+  template <class Solve>
+  void go(rx_solve *rx, rx_solving_options_ind *ind, const double &xp, double xout,
+          double tcrit, int *state, Solve solve) {
+    if (covN != ind->n_all_times || covPushed != ind->nPushedExtra) {
+      covN = ind->n_all_times;
+      covPushed = ind->nPushedExtra;
+      rxCovJumpTimes(rx, ind, times, jumps);
+    }
+    if (jumps.empty()) {
+      solve(xout, tcrit);
+      return;
+    }
+    size_t j = std::lower_bound(jumps.begin(), jumps.end(), xp) - jumps.begin();
+    if (j > 0 && isSameTime(jumps[j - 1], xp)) *state = 1;
+    if (j < jumps.size() && isSameTime(jumps[j], xp)) {
+      *state = 1;
+      ++j;
+    }
+    for (;; ++j) {
+      double tj = j < jumps.size() ? jumps[j] : R_PosInf;
+      const bool before = tj < xout && !isSameTime(tj, xout);
+      const double to = before ? tj : xout;
+      const double stop = min2(tcrit, max2(tj, to));
+      auto next = std::upper_bound(times.begin(), times.end(), xp);
+      rxCovStretch(xp, stop, 0.5 * (xp + (next == times.end() ? stop : min2(*next, stop))));
+      solve(to, stop);
+      if (!before || *state < 0) break;
+      *state = 1;
+    }
+    rxCovStretch(0.0, 0.0, 0.0);
+  }
   double at(rx_solving_options_ind *ind, int i, double xp, double xout, int *state) {
     // A record pushed since the last stop can lie before the time the solver has
     // already stepped to: lsoda refuses that tcrit, and what it computed past it
@@ -8527,7 +8569,7 @@ struct rxLsodaStop {
     }
     return (ts < xout) ? xout : ts;
   }
-  void reset() { rec = -1; }
+  void reset() { rec = -1; covN = -1; }
 };
 
 // A free event-slot record of tte() endpoint k at or after timeline slot i
@@ -8969,7 +9011,8 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
                                &(ctx->state), op, ind, u_inis, ctx)) {
           if (!localBadSolve && !isSameTime(ind->extraDoseNewXout, xp)) {
             preSolve(op, ind, xp, ind->extraDoseNewXout, yp);
-            rxLsodaTo(ctx, yp, &xp, ind->extraDoseNewXout, ind->extraDoseNewXout, ind);
+            lsStop.go(rx, ind, xp, ind->extraDoseNewXout, ind->extraDoseNewXout, &(ctx->state),
+                      [&](double to, double tc) { rxLsodaTo(ctx, yp, &xp, to, tc, ind); });
             copyLinCmt(neq, ind, op, yp);
             postSolve(neq, &(ctx->state), rc, &i, yp, err_msg_ls, 7, false, ind, op, rx);
             if (*rc < 0) localBadSolve = 1;
@@ -8993,8 +9036,9 @@ extern "C" void ind_liblsoda0(rx_solve *rx, rx_solving_options *op, struct lsoda
         if (!localBadSolve && !isSameTime(xout, xp)) {
           preSolve(op, ind, xp, xout, yp);
           const double _stop = lsStop.at(ind, i, xp, xout, &(ctx->state));
-          rxLsodaTo(ctx, yp, &xp, xout,
-                    ind->delayHistOn ? rxLsodaTcrit(ind, i, xp, xout) : _stop, ind);
+          lsStop.go(rx, ind, xp, xout, ind->delayHistOn ? rxLsodaTcrit(ind, i, xp, xout) : _stop,
+                    &(ctx->state),
+                    [&](double to, double tc) { rxLsodaTo(ctx, yp, &xp, to, tc, ind); });
           copyLinCmt(neq, ind, op, yp);
           postSolve(neq, &(ctx->state), rc, &i, yp, err_msg_ls, 7, false, ind, op, rx);
           if (*rc < 0) localBadSolve = 1;
@@ -9528,9 +9572,12 @@ extern "C" void ind_lsoda0(rx_solve *rx, rx_solving_options *op, int solveid, in
           if (!localBadSolve && !isSameTime(ind->extraDoseNewXout, xp)) {
             preSolve(op, ind, xp, ind->extraDoseNewXout, yp);
             neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
-            rwork[0] = ind->extraDoseNewXout;
-            F77_CALL(dlsoda)(dydt_lsoda, neq, yp, &xp, &ind->extraDoseNewXout, &itol, &(op->RTOL), &(op->ATOL), &itask,
-                             &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
+            lsStop.go(rx, ind, xp, ind->extraDoseNewXout, ind->extraDoseNewXout, &istate,
+                      [&](double to, double tc) {
+              rwork[0] = tc;
+              F77_CALL(dlsoda)(dydt_lsoda, neq, yp, &xp, &to, &itol, &(op->RTOL), &(op->ATOL), &itask,
+                               &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
+            });
             neq[0] = eff;
             copyLinCmt(neq, ind, op, yp);
             postSolve(neq, &istate, ind->rc, &i, yp, err_msg_ls, 7, true, ind, op, rx);
@@ -9545,13 +9592,12 @@ extern "C" void ind_lsoda0(rx_solve *rx, rx_solving_options *op, int solveid, in
         if (!localBadSolve && !isSameTime(xout, xp)) {
           preSolve(op, ind, xp, xout, yp);
           neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
-          rwork[0] = lsStop.at(ind, i, xp, xout, &istate);
-          F77_CALL(dlsoda)(dydt_lsoda, neq, yp,
-                           &xp, &xout, &itol,
-                           &(op->RTOL),
-                           &(op->ATOL),
-                           &itask,
-                           &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
+          const double _stop = lsStop.at(ind, i, xp, xout, &istate);
+          lsStop.go(rx, ind, xp, xout, _stop, &istate, [&](double to, double tc) {
+            rwork[0] = tc;
+            F77_CALL(dlsoda)(dydt_lsoda, neq, yp, &xp, &to, &itol, &(op->RTOL), &(op->ATOL), &itask,
+                             &istate, &iopt, rwork, &lrw, iwork, &liw, jdum, &jt);
+          });
           neq[0] = eff;
           copyLinCmt(neq, ind, op, yp);
           postSolve(neq, &istate, ind->rc, &i, yp, err_msg_ls, 7, true, ind, op, rx);
@@ -9743,10 +9789,12 @@ static void ind_lsode0(rx_solve *rx, rx_solving_options *op, int solveid,
           if (!localBadSolve && !isSameTime(ind->extraDoseNewXout, xp)) {
             preSolve(op, ind, xp, ind->extraDoseNewXout, yp);
             neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
-            rwork[0] = ind->extraDoseNewXout;
-            F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &ind->extraDoseNewXout,
-                             &itol, &(op->RTOL), &(op->ATOL), &itask, &istate, &iopt,
-                             rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
+            lsStop.go(rx, ind, xp, ind->extraDoseNewXout, ind->extraDoseNewXout, &istate,
+                      [&](double to, double tc) {
+              rwork[0] = tc;
+              F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &to, &itol, &(op->RTOL), &(op->ATOL), &itask,
+                               &istate, &iopt, rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
+            });
             neq[0] = eff;
             copyLinCmt(neq, ind, op, yp);
             postSolve(neq, &istate, ind->rc, &i, yp, err_msg_ls, 7, true, ind, op, rx);
@@ -9768,10 +9816,12 @@ static void ind_lsode0(rx_solve *rx, rx_solving_options *op, int solveid,
         if (!localBadSolve && !isSameTime(xout, xp)) {
           preSolve(op, ind, xp, xout, yp);
           neq[0] = eff - op->numLin - op->numLinSens - op->numLinCarry;
-          rwork[0] = lsStop.at(ind, i, xp, xout, &istate);
-          F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &xout,
-                           &itol, &(op->RTOL), &(op->ATOL), &itask, &istate, &iopt,
-                           rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
+          const double _stop = lsStop.at(ind, i, xp, xout, &istate);
+          lsStop.go(rx, ind, xp, xout, _stop, &istate, [&](double to, double tc) {
+            rwork[0] = tc;
+            F77_CALL(dlsode)(rxode2_dlsode_F, neq, yp, &xp, &to, &itol, &(op->RTOL), &(op->ATOL), &itask,
+                             &istate, &iopt, rwork, &lrw, iwork, &liw, rxode2_dlsode_JAC, &mf, &rpar, &ipar);
+          });
           neq[0] = eff;
           copyLinCmt(neq, ind, op, yp);
           postSolve(neq, &istate, ind->rc, &i, yp, err_msg_ls, 7, true, ind, op, rx);
