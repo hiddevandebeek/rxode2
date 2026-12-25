@@ -120,6 +120,7 @@ static inline SEXP calcSLinCmt(void) {
   SET_STRING_ELT(sLinCmtN, 25, Rf_mkChar("recLag"));
   SET_STRING_ELT(sLinCmtN, 26, Rf_mkChar("histRec"));
   Rf_setAttrib(sLinCmt,   R_NamesSymbol, sLinCmtN);
+  Rf_setAttrib(sLinCmt, Rf_install("solveVars"), rxP(rxSolveVars()));
   rxUPAll();
   return(sLinCmt);
 }

@@ -7750,6 +7750,28 @@ static int rxMvHistRec(const List &mv) {
   return as<int>(f(mv));
 }
 
+// By parameter: whether its change between records changes the solve (flags
+// attribute "solveVars"; model variables parsed before it are reparsed in R)
+static std::vector<char> rxSolvePar;
+extern "C" int rxParChangesSolve(int p) {
+  return p >= (int)rxSolvePar.size() || rxSolvePar[p];
+}
+
+static CharacterVector rxMvSolveVars(const List &mv) {
+  SEXP vars = Rf_getAttrib(mv[RxMv_flags], Rf_install("solveVars"));
+  if (TYPEOF(vars) == STRSXP) return vars;
+  Function f = getRxFn(".rxSolveVarsOld");
+  return f(mv);
+}
+
+static void rxSetSolvePar(const List &mv, const CharacterVector &vars) {
+  CharacterVector pars = mv[RxMv_params];
+  std::unordered_set<std::string> used;
+  for (int i = 0; i < vars.size(); ++i) used.insert(as<std::string>(vars[i]));
+  rxSolvePar.assign(pars.size(), 0);
+  for (int i = 0; i < pars.size(); ++i) rxSolvePar[i] = used.count(as<std::string>(pars[i])) != 0;
+}
+
 // [[Rcpp::export]]
 SEXP rxSolveFromRaw_(const RObject &obj, const RObject &rawObj,
                               const RObject &solveState,
@@ -7770,6 +7792,7 @@ SEXP rxSolveFromRaw_(const RObject &obj, const RObject &rawObj,
   // path uses: model vars first, then op.
   List mvRaw = rxModelVars_(obj);
   int histRec = rxMvHistRec(mvRaw);
+  CharacterVector solveVars = rxMvSolveVars(mvRaw);
 
   // Restore the pre-integration solve state from binary file.
   // rxRestoreStateRaw calls rxSolveFreeC() (which clears ODE function pointers),
@@ -7824,6 +7847,7 @@ SEXP rxSolveFromRaw_(const RObject &obj, const RObject &rawObj,
       rxCrossSetN((TYPEOF(_fl) == INTSXP && Rf_length(_fl) > RxMvFlag_nCross) ?
                   INTEGER(_fl)[RxMvFlag_nCross] : 0);
       rxModelHistRec = histRec;
+      rxSetSolvePar(mvRaw, solveVars);
       if (mvRaw.size() > RxMv_state) rxCrossSetCopies(mvRaw[RxMv_state]);
       // nsub/nsim are restored with the solve (nSize only with a solve state)
       rxCrossAlloc((int)(rx->nsub * (rx->nsim > 0 ? rx->nsim : 1)));
@@ -8017,6 +8041,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
   }
   // can run the R parser, so before any solve setup
   int histRec = rxMvHistRec(rxSolveDat->mv);
+  CharacterVector solveVars = rxMvSolveVars(rxSolveDat->mv);
   if (!rxSolveDat->isRxSolve && !rxSolveDat->isEnvironment &&
       (rxImplicitMethod(asInt(rxControl[Rxc_method], "method")) ||
        rxImplicitMethod(asInt(rxControl[Rxc_stiff2], "stiff2")))) {
@@ -8171,6 +8196,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
     rxModelTimeDep = (Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_timeDep) ?
       INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_timeDep] : 1;
     rxModelHistRec = histRec;
+    rxSetSolvePar(rxSolveDat->mv, solveVars);
     // crossTime()/crossValue() call sites (none in models parsed before them)
     rxCrossSetN((Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_nCross) ?
                 INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_nCross] : 0);
