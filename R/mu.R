@@ -917,6 +917,62 @@
     }
   }
 }
+#' Take the sums that hold both a theta and its eta out of an expression
+#'
+#' @param x expression
+#' @param pairs mu-reference data frame (`theta`, `eta`)
+#' @return the expression with those thetas and etas replaced by `0`
+#' @noRd
+.muRefStripPairs <- function(x, pairs) {
+  if (!is.call(x)) {
+    return(x)
+  }
+  if (!identical(x[[1]], quote(`+`))) {
+    for (.i in seq_along(x)[-1]) {
+      if (is.call(x[[.i]])) x[[.i]] <- .muRefStripPairs(x[[.i]], pairs)
+    }
+    return(x)
+  }
+  .terms <- function(e) {
+    if (is.call(e) && identical(e[[1]], quote(`+`))) {
+      return(unlist(lapply(as.list(e)[-1], .terms), recursive = FALSE))
+    }
+    if (is.call(e) && identical(e[[1]], quote(`(`))) {
+      return(.terms(e[[2]]))
+    }
+    list(e)
+  }
+  .t <- .terms(x)
+  .n <- vapply(.t, function(e) if (is.name(e)) as.character(e) else "", character(1))
+  .w <- which(pairs$theta %in% .n & pairs$eta %in% .n)
+  .drop <- .n %in% c(pairs$theta[.w], pairs$eta[.w])
+  .t[.drop] <- list(0)
+  Reduce(function(a, b) call("+", a, b), lapply(.t, .muRefStripPairs, pairs = pairs))
+}
+
+#' Mu references in statements that are not assignments
+#'
+#' `if` blocks and dosing calls (`bolus()`, `infuse()`, ...) are not rewritten,
+#' so an eta they read on its own, or whose theta they read without it, is not
+#' mu-referenced: the estimation model would drop an eta they still need.
+#'
+#' @param env mu-reference environment
+#' @return Nothing, called for its side effects
+#' @noRd
+.muRefSpecialUse <- function(env) {
+  if (length(env$special) == 0L) {
+    return(invisible())
+  }
+  .pairs <- env$muRefDataFrame
+  .vars <- unlist(lapply(env$special, function(x) all.vars(.muRefStripPairs(x, .pairs))))
+  .eta <- unique(c(
+    intersect(.vars, env$info$eta),
+    .pairs$eta[.pairs$theta %in% .vars]
+  ))
+  lapply(.eta, .muRefSetNonMuEta, env = env)
+  invisible()
+}
+
 #' Message for 2+ between-subject random effects in one mu-referenced expression
 #'
 #' Random effects at *different* levels of variability (a between-subject eta
@@ -1226,6 +1282,7 @@
       } else {
         ## This line is a special statement, simply add to the body
         env$body <- c(env$body, list(x))
+        env$special <- c(env$special, list(x))
       }
     }
   } else if (is.call(x)) {
@@ -1328,6 +1385,7 @@
   )
   .env$param <- list()
   .env$singleTheta <- NULL
+  .env$special <- NULL
   .env$body <- list()
   .env$info <- .info
   .env$top <- TRUE
@@ -1625,6 +1683,7 @@
   .muRefPrefillDerivCache(.env$.expr, .env)
   .muRefLhsStart(.env)
   .rxMuRef0(.env$.expr, env = .env)
+  .muRefSpecialUse(.env)
   .muRefLhsFinalize(.env)
   .checkAndAdjustErrInformation(.env)
   .checkForIniParametersMissingFromModelBlock(.env)
@@ -1663,7 +1722,8 @@
       "dupErr",
       "lstErr",
       "lstChr",
-      "curLhs"
+      "curLhs",
+      "special"
     ),
     ls(envir = .env, all.names = TRUE)
   )
