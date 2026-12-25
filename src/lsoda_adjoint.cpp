@@ -30,7 +30,8 @@ struct lsAdjElcoT {
     cx.common = cm.get();
     for (int m = 0; m < 2; ++m) {
       cfode(&cx, m + 1);
-      for (int q = 0; q < 13; ++q) for (int j = 0; j < 14; ++j) c[m][q][j] = q <= (m == 0 ? 12 : 5) ? cm->elco[q][j] : 0.0;
+      for (int q = 0; q < 13; ++q) for (int j = 0; j < 14; ++j)
+        c[m][q][j] = q <= (m == 0 ? 12 : 5) ? cm->elco[q][j] : 0.0;
     }
   }
 };
@@ -1629,11 +1630,13 @@ static bool lsSsBuildAll(std::deque<lsSsRecord> &recs, std::vector<int> &snapRec
   return ok;
 }
 
-// what a kept record must share with the solve that replays it: the solve (rxAdjSolveKey), what is recorded and the sizes
+// what a kept record must share with the solve that replays it: the solve (rxAdjSolveKey), what is recorded and the
+// sizes
 static void lsKeepKey(lsAdjTlsT &T, rx_solve *rx, const rx_solving_options *op, const rx_solving_options_ind *ind,
                       int nBase) {
   rxAdjSolveKey(T.key, rx, op, ind);
-  for (double v : {(double)T.passes, (double)T.keepPre, (double)nBase, (double)lsKeepSolveN(op, ind)}) T.key.push_back(v);
+  for (double v : {(double)T.passes, (double)T.keepPre, (double)nBase, (double)lsKeepSolveN(op, ind)})
+    T.key.push_back(v);
 }
 // an inner solve keeps its record (not a subject lsKeepSimple declines, or one with a dose the forward cancelled:
 // iniSubject clears that list, and replay does not restore it)
@@ -4004,7 +4007,8 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       auto onLag = [&](const XPlan &P, const double *V, int seg, const lsAdjEv &E) {
         const lsAdjSeg &Sg = LSg[seg];
         const double *yM = NULL; int cnt = 0;
-        for (size_t i = 0; i < Ax.preT.size(); ++i) if (fabs(Ax.preT[i] - Sg.t0) < 1e-8) { yM = Ax.preY[i].data(); ++cnt; }
+        for (size_t i = 0; i < Ax.preT.size(); ++i)
+          if (fabs(Ax.preT[i] - Sg.t0) < 1e-8) { yM = Ax.preY[i].data(); ++cnt; }
         if (seg == 0 || cnt != 1) { spBad = true; return; }   // (several records at one time: the state between them is not recorded)
         std::vector<double> fM(nBase, 0.0), fP(nBase, 0.0);
         lsRhs(seg - 1, Sg.t0, yM, fM.data());
@@ -4790,7 +4794,10 @@ extern "C" void ind_liblsodaadj_0(rx_solve *rx, rx_solving_options *op, struct l
       }
     }
     int nSwitch = 0, maxNq = 1;
-    for (size_t n = 0; n < nStep; ++n) { if (n > 0 && LSs[n].meth != LSs[n-1].meth) ++nSwitch; maxNq = std::max(maxNq, (int)LSs[n].nq); }
+    for (size_t n = 0; n < nStep; ++n) {
+      if (n > 0 && LSs[n].meth != LSs[n-1].meth) ++nSwitch;
+      maxNq = std::max(maxNq, (int)LSs[n].nq);
+    }
     lsAdjSelfCheckAdd("[lsadj] max|adjoint - discrete_forward_sens| = %.3e | primal_replay_err = %.3e | nStep=%zu nSeg=%zu maxOrder=%d methodSwitches=%d\n",
              worstSens, worstPrimal, nStep, LSg.size(), maxNq, nSwitch);
     {   // what liblsoda executed: steps by method and corrector kind, passes, the largest |h el1 J_ii| per kind
