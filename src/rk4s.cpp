@@ -771,7 +771,7 @@ struct rksTableau { int s; int adaptive; int errOrder;
                     double stabRe; double stabArg[91]; };
 
 // .rxOneStepCtl(): the plain solvers' step control and the small-block reversal (off: results as before)
-static int rk4sCtlOn = 0;
+static int rk4sCtlOn = 1;
 
 // the small-block reversal: switched on, no modeled lag, no switched-off compartment, no F_X offset
 static inline bool rk4sBlkOk(const rk4sBlkLay &blk, const rk4s_doseBlocks &db, bool cxOff,
