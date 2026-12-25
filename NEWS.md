@@ -1,5 +1,10 @@
 # rxode2 (development version)
 
+- An eta that a dosing call or an `if` block reads on its own (or whose theta it
+  reads without it) is no longer mu-referenced, so SAEM keeps it in its model.
+  Before, such a fit stopped with "The following parameter(s) are required for
+  solving".
+
 ## Deprecations
 
 - `rxSymInvCholCreate()`, `rxSymInvChol()`, `rxSymInvCholN()` and `rxBlockZeros()` (the Omega^-1 handle,
