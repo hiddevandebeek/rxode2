@@ -8,6 +8,7 @@ extern int needSort;
 int rxAlagReadsState(void);
 int rxFReadsState(void);
 int rxModeledVaries(void);
+int rxDdtReadsHist(void);
 void updateSyntaxCol(void);
 void trans_syntax_error_report_fn(char *err);
 void parseFree(int last);
@@ -201,6 +202,7 @@ lhs symbols?
   int *spStack; // open blocks, innermost last
   int spStackN;
   int nCross; // crossTime()/crossValue() call sites (threshold crossings)
+  int histRec; // d/dt() reads lag()/diff()/lead()/first()/last(), which step at every record
   int doseHist; // reads a dose history that changes with every dose (tad(), tlast(), podo(), dosenum(), transit(), ...)
 } symtab;
 

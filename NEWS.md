@@ -2026,6 +2026,15 @@
   sees its own dose in `dosenum()`, `podo()` and `tlast()`, as that of an
   infusion in the data does (#2890).
 
+
+- A `d/dt()` that reads `lag()`, `diff()`, `lead()`, `first()`, `last()` (or
+  their `0` forms) of a variable, covariate or time steps at every record, so
+  `liblsoda`, `lsoda`, `lsode`, `bdf`, `cvode` and the `dense = TRUE` solvers
+  now stop and restart there.  They stepped past observation records, giving a
+  wrong solve that was not smooth in the parameters (#2792).
+- A model object parsed by an earlier rxode2 (saved or cached) has no record of
+  whether it reads that history; its stored model text is now reparsed at solve
+  setup, so it gets the same restarts without being rebuilt (#2819).
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,
