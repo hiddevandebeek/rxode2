@@ -69,6 +69,12 @@ static void rxFlushAll() {
   for (rxStepThread *t : rxThreads) rxPendToSlot(t);
 }
 
+// room for n values in a buffer that grows with the steps, by a quarter at a time (resize() alone may double it)
+template <class V> static void rxStepRoom(V &v, size_t n) {
+  if (v.size() >= n) return;
+  rxMemTag(adjointSweep, v.reserve(n + n / 4));
+  rxMemResize(adjointSweep, v, n + n / 4);
+}
 extern "C" {
 int rxStepRecWant(void) { return rxRecStash ? rxRecNq : 0; }
 void rxStepRecBegin(int nq, int s) {
@@ -83,14 +89,13 @@ double *rxStepRecTrial(void *h, int *nq) {
   rxStepRec *r = (rxStepRec *)h;
   const size_t sq = (size_t)r->s * (size_t)r->nq;
   *nq = r->nq;
-  if (r->a.size() < r->ac + sq) rxMemResize(adjointSweep, r->a, std::max(r->ac + sq, 2 * r->a.size()));   // (doublings)
+  rxStepRoom(r->a, r->ac + sq);
   return r->a.data() + r->ac;
 }
 // the trial's Jacobian and stage vectors: the tails of J and k (a rejected trial is overwritten by the next)
 void rxStepRecTrialJK(void *h, size_t nJ, size_t nk, double **J, double **k) {
   rxStepRec *r = (rxStepRec *)h;
-  if (r->J.size() < r->jc + nJ) rxMemResize(adjointSweep, r->J, std::max(r->jc + nJ, 2 * r->J.size()));   // (doublings)
-  if (r->k.size() < r->kc + nk) rxMemResize(adjointSweep, r->k, std::max(r->kc + nk, 2 * r->k.size()));
+  rxStepRoom(r->J, r->jc + nJ); rxStepRoom(r->k, r->kc + nk);
   r->tj = nJ; r->tk = nk;
   *J = r->J.data() + r->jc; *k = r->k.data() + r->kc;
 }
@@ -135,9 +140,7 @@ void rxStepRecEnd(int sub, int ok) {
     return;
   }
   rxMemResize(adjointSweep, t->cur.a, t->cur.ac);   // (the buffers of a trial that was not taken)
-  if (!t->cur.auxOn) {   // (a solver with an aux sizes its own J and k)
-    rxMemResize(adjointSweep, t->cur.J, t->cur.jc); rxMemResize(adjointSweep, t->cur.k, t->cur.kc);
-  }
+  rxMemResize(adjointSweep, t->cur.J, t->cur.jc); rxMemResize(adjointSweep, t->cur.k, t->cur.kc);
   rxPendToSlot(t);
   std::swap(t->pend, t->cur);
   t->pendSub = sub; t->pendSeq = ++rxSeq;

@@ -36,8 +36,7 @@ struct rxStepRec {
   bool bad = false;                       // a solver call failed
   std::vector<double> t0, h, a, J, yEnd, yStart;   // yStart: the ny states at the start of each segment
   std::vector<double> sy0;                         // ... the open segment's
-  std::vector<double, rxNoInit<double>> k;  // extras; liblsoda: step n's block [corrector iterates, states, metadata]
-  std::vector<size_t> kEnd;               // where step n's extras end in k (a solver whose extras vary in width)
+  std::vector<double, rxNoInit<double>> k;
   std::vector<rxStepSeg> seg;
   std::unique_ptr<rxStepAux> aux;
   bool auxOn = false;                     // this record's solver fills aux (the buffer may hold an earlier solver's)
@@ -49,15 +48,15 @@ struct rxStepRec {
   }
   void clear() {
     ac = sn0 = jc = kc = tj = tk = 0; sx0 = 0.0;
-    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); kEnd.clear(); yEnd.clear(); yStart.clear(); sy0.clear();
+    t0.clear(); h.clear(); a.clear(); J.clear(); k.clear(); yEnd.clear(); yStart.clear(); sy0.clear();
     seg.clear(); bad = auxOn = false; if (aux) aux->clear(); method = 0; key.clear();
   }
-  size_t nStep() const { return kEnd.empty() ? h.size() : kEnd.size(); }
+  size_t nStep() const { return h.size(); }
   // every segment has its start and end state (n wide) stored, and the extras are one block per step (jc, kc: the
   // accepted J and k values, exact even before the trim; 0 in a record built by hand) or read by the record's own aux
   bool rows(int n) const {
     const size_t sq = (size_t)s * nq, qq = (size_t)nq * nq, m = seg.size() * (size_t)n;
-    bool ok = yStart.size() >= m && yEnd.size() >= m && (kEnd.empty() || auxOn);
+    bool ok = yStart.size() >= m && yEnd.size() >= m;
     return ok && (jc == 0 || jc == nStep() * qq) && (kc == 0 || kc == nStep() * sq);
   }
   // segment g's steps have one block each in t0, h, a (and J, k when kept)
@@ -69,7 +68,7 @@ struct rxStepRec {
   size_t bytes() const {
     return 8 * (t0.capacity() + h.capacity() + a.capacity() + J.capacity() + k.capacity() + yEnd.capacity() +
                 yStart.capacity() + sy0.capacity()) +
-           key.capacity() * 8 + kEnd.capacity() * sizeof(size_t) + seg.capacity() * sizeof(rxStepSeg) + (aux ? aux->bytes() : 0);
+           key.capacity() * 8 + seg.capacity() * sizeof(rxStepSeg) + (aux ? aux->bytes() : 0);
   }
 };
 // Replay of a kept record into the backward driver's own record (dst: s, nq, t0, h, a, J, k), a segment per solver call
