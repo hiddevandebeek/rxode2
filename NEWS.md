@@ -15,6 +15,10 @@
   only in the output does not.  A covariate resampled from another subject also
   stops the lsoda family at that subject's data times.
   With `dense = TRUE`, a subject with such a change is solved record to record.
+- An eta that a dosing call or an `if` block reads on its own (or whose theta it
+  reads without it) is no longer mu-referenced, so SAEM keeps it in its model.
+  Before, such a fit stopped with "The following parameter(s) are required for
+  solving".
 
 ## Deprecations
 

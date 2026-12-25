@@ -1314,3 +1314,30 @@ rxTest({
     expect_length(ui$muRefDataFrame$eta, 0)
   })
 })
+
+test_that("an eta read by a dosing call or an if block is not dropped from its other use", {
+  .ui <- function(line) {
+    eval(parse(text = paste0(
+      "function() { ini({ tx <- 0.1; tv <- 1; eta.x ~ 0.1; add.sd <- 0.1 })\n",
+      "model({ ka <- exp(tx + eta.x)\n v <- exp(tv)\n", line,
+      "\n d/dt(depot) <- -ka * depot\n d/dt(center) <- ka * depot - center / v\n",
+      " cp <- center / v\n cp ~ add(add.sd) }) }"
+    )))()
+  }
+  # read on its own, or the theta without the eta: not mu-referenced
+  for (.l in c(
+    "if (t > 5) bolus(3 * exp(eta.x), center)",
+    "if (t > 5) bolus(3 * exp(tx), center)",
+    "z <- 0\n if (t > 5) { z <- exp(eta.x) }"
+  )) {
+    .u <- .ui(.l)
+    expect_identical(.u$nonMuEtas, "eta.x", info = .l)
+    expect_false("eta.x" %in% .u$muRefDataFrame$eta, info = .l)
+  }
+  # the whole mu expression again, or neither: unchanged
+  for (.l in c("if (t > 5) bolus(3 * exp(tx + eta.x), center)", "if (t > 5) bolus(3, center)")) {
+    .u <- .ui(.l)
+    expect_identical(.u$muRefDataFrame$eta, "eta.x", info = .l)
+    expect_null(.u$nonMuEtas, info = .l)
+  }
+})
