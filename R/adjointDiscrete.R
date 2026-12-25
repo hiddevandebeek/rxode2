@@ -3044,17 +3044,17 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
   .ret
 }
 
-#' Select the plain solvers' step control for the one-step 's' methods
+#' The one-step 's' methods step as the plain solvers do
 #'
-#' @param on `TRUE`: dop853s, ros4s and radauiia5s reverse the accepted steps of a plain dop853, ros4 or radauiia5
-#'   solve, the other adaptive methods carry the predicted step across intervals, and the reversal runs on the small
-#'   blocks of `z = (x, dx/deta)` (one n x n factorisation per step for all blocks and cover sets).  `FALSE` (default)
-#'   keeps every driver and every sum as it was (identical results); `NULL` only reports.
-#' @return the previous setting
+#' dop853s, ros4s and radauiia5s reverse the accepted steps of a plain dop853, ros4 or radauiia5 solve, the other
+#' adaptive methods carry the predicted step across intervals, and the reversal runs on the small blocks of
+#' `z = (x, dx/deta)`.  This was a switch; there is one way to step now, and callers that set it keep working.
+#' @param on ignored
+#' @return `1L`
 #' @keywords internal
 #' @noRd
 .rxOneStepCtl <- function(on = NULL) {
-  .Call(`_rxode2_rxOneStepCtl`, if (is.null(on)) NULL else as.integer(on), PACKAGE = "rxode2")
+  1L
 }
 
 #' Does a modeled dur()/rate() the solve re-reads possibly change during an infusion?
@@ -3274,7 +3274,7 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #' @return data frame: `method` (the plain solver), `adjoint`, `code`, `exact` (the reversal is the exact
 #'   discrete adjoint of the recorded steps of the solve: all rows), `stiff` (needs the stiff expansion),
 #'   `companion` (reads the companion-only text: `.rxAdjointExpand(jac = FALSE)`, `stiffSp` for the stiff
-#'   ones), and `steps` (`"plain"`: with `.rxOneStepCtl(TRUE)` the forward steps are the plain solver's;
+#'   ones), and `steps` (`"plain"`: the forward steps are the plain solver's;
 #'   `"fixed"`: a fixed-step method; `"carried"`: the
 #'   predicted step is carried across intervals, not the plain solver's controller;
 #'   `"own"`: liblsoda's own steps)

@@ -173,8 +173,6 @@ rxTest({
   })
   test_that("a record that passes the memory limit is not kept and the gradient is the re-solved one", {
     .ready()
-    withr::defer(.rxOneStepCtl(.old), priority = "last")
-    .old <- .rxOneStepCtl(1L)
     .S <- .setup(.models$theo, 3L)
     .n <- length(.S$ids)
     .lay <- .Call(`_rxode2_rxAdjLayoutOf`, rxModelVars(.S$m), 202L, PACKAGE = "rxode2")$lay
@@ -262,8 +260,6 @@ rxTest({
       {
         .ready()
         .adj <- paste0(.meth, "s")
-        withr::defer(.rxOneStepCtl(.old), priority = "last")
-        .old <- .rxOneStepCtl(1L)
         for (.nm in names(.models)) {
           .S <- .setup(.models[[.nm]], 3L, stiff = .rxAdjointMethodStiff(.adj))
           .n <- length(.S$ids)
