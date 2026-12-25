@@ -965,6 +965,10 @@
   `"liblsoda"`: by the order of the solver tolerance, but at loose tolerances (`1e-3`, rarely `1e-4`) on a very stiff
   model by much more and without a message; use `1e-5` or less there.  Ordinary `"liblsoda"` solves are unchanged.  A
   user-set `hmin` can be too large for such a restart in BDF ("could not solve the system"); use the default `hmin = 0`.
+- `method = "indLin"` (and so `matExp()` models) now holds a switched-off compartment (`evid = 2`
+  with a negative `cmt`), and its sensitivity compartments, until it is turned on again, as the other
+  solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
+  moving into other compartments, which made the solution wrong.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
@@ -2181,6 +2185,10 @@
   sees its own dose in `dosenum()`, `podo()` and `tlast()`, as that of an
   infusion in the data does (#2890).
 
+- The generated Jacobian now zeroes the rows of a compartment switched off
+  (`evid = 2`, negative `cmt`) and of its sensitivities, as the model's
+  `d/dt()` already does, so `method = "ros4"` keeps its accuracy while a
+  compartment is off.
 - With `addlKeepsCov = TRUE`, a lagged dose row with a missing covariate now
   has its `alag()` (and `rate()`, `dur()`, `mtime()`) read with that covariate
   filled at the dose's data time when the lag is re-evaluated during the solve,
