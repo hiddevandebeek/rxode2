@@ -247,11 +247,9 @@ rxTest({
 
   test_that("linCmtB(-3) of a steady-state infusion is NA or exact", {
     # A steady-state infusion establishes its amounts analytically
-    # (handleSSinf8()/solveSSinf()); ind->InfusionRate afterward reflects
-    # solve-order happenstance rather than a well-defined "rate at this
-    # index", so -dA/dt is not trustworthy there -- refused (#1236). A
-    # steady-state BOLUS is unaffected (never touches InfusionRate) and stays
-    # exact -- see the "1cmt IV steady-state bolus" case above.
+    # (handleSSinf8()/solveSSinf()), so ind->InfusionRate afterward is not the
+    # rate at this index: refused (#1236) until rxode2lincmt followed the rate
+    # of the steady state itself.
     m <- rxode2({
       cl <- exp(tcl); v <- exp(tv); lag <- 2 * exp(eta_lag)
       alag(central) <- lag
@@ -415,8 +413,7 @@ rxTest({
     s <- rxSolve(m, e, params = .p)
     expect_false(any(is.na(s$dcp)))
     expect_equal(s$dcp, .fdCol(m, e, "cp"), tolerance = 1e-5)
-    # ... while a steady-state infusion into the linCmt() compartment itself
-    # still is refused
+    # ... and so has a steady-state infusion into the linCmt() compartment itself
     eLin <- et(amt = 100, rate = 25, ss = 1, ii = 12, cmt = "central") |>
       et(seq(0.1, 12, 0.25))
     .naOrFd(m, eLin, rxSolve(m, eLin, params = .p)$dcp, "steady-state infusion beside an ODE")
