@@ -2281,7 +2281,10 @@
 #'   multiply during an infusion whose rate a parameter moves, and an eta whose
 #'   derivatives are zero at the current parameters),
 #'   `sweepLagPairs` (the pair rows of a moving lag time, duration or bioavailability need
-#'   only a direction the solve carries: a tangent a pruned layout drops is zero)
+#'   only a direction the solve carries: a tangent a pruned layout drops is zero),
+#'   `sweepLagSs` (the `liblsodaadj` pair rows of the second-order sweep take the
+#'   lag into the steady-state period: exact for an `ss = 1` / `ss = 3` bolus or fixed
+#'   infusion when no dosing modifier reads a direction; not an infusion longer than `ii`)
 #' @noRd
 .rxAdjointDoseFixes <- function() {
   c(
@@ -2312,7 +2315,8 @@
     tanJumpSs = TRUE,
     lagSsClassic = TRUE,
     lagSsInf = TRUE,
-    sweepLagPairs = TRUE
+    sweepLagPairs = TRUE,
+    sweepLagSs = TRUE
   )
 }
 
