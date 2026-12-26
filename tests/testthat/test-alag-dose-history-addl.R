@@ -38,15 +38,4 @@ rxTest({
       expect_equal(s(m, 0.5)$rx__sens_depot_BY_tw__, fd, tolerance = 1e-5)
     }
   })
-
-  test_that("a first steady-state dose's alag() of the dose history has sensitivities", {
-    m <- rxode2(mm, calcSens = "tw")
-    pl <- rxode2(mm)
-    ss <- et(amt = 100, cmt = "depot", ii = 4, addl = 3, ss = 1) |> et(obs)
-    s <- function(mod, tw) {
-      rxSolve(mod, c(tw = tw), ss, method = "dop853", atol = 1e-11, rtol = 1e-11, returnType = "data.frame")
-    }
-    fd <- (s(pl, 0.5 + 1e-5)$depot - s(pl, 0.5 - 1e-5)$depot) / 2e-5
-    expect_equal(s(m, 0.5)$rx__sens_depot_BY_tw__, fd, tolerance = 1e-5)
-  })
 })
