@@ -727,6 +727,14 @@
 
 ## Bug fixes
 
+- An `alag()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `dose()`, `podo()`, `dosenum()`) is now read
+  again at each lagged dose's data time, so an `addl` repeat is timed with the doses before it, as the same dose written
+  as a row is; it used to depend on whether a record fell at that time.  The forward sensitivities of a first
+  steady-state bolus with such a lag are no longer refused.
+
+- The record `etTrans()` adds at a lagged dose's data time takes the covariates of the data record next to it, so
+  among records that share a time the lag no longer changes which row is read (#3120).
+
 - A translated event table without the `.rxAdded` column no longer splits the doses of `splitBolus()` or
   `splitInfusion()` a second time when many doses fall at the same time.
 
