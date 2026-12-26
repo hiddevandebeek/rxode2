@@ -62,12 +62,16 @@ struct rxAdjComp {
   }
   // dd = d' at (y, d0)
   void rhs(double t, double *y, const double *d0, double *dd) {
-    const double *J = val = jac(t, y);
+    val = jac(t, y);
+    if (v.size() < (size_t)n) rxMemResize(adjointSweep, v, n);
+    for (int i = 0; i < n; ++i) v[i] = d0[i] + w[i] * y[i];
+    mul(v.data(), dd);
+  }
+  // dd = J vp, J the one of the last rhs()
+  void mul(const double *vp, double *dd) const {
+    const double *J = val;
     if (!rs.empty()) {
-      if (v.size() < (size_t)n) rxMemResize(adjointSweep, v, n);
       const int *cl = col.data(), *sl = slot.data();
-      double *vp = v.data();
-      for (int i = 0; i < n; ++i) vp[i] = d0[i] + w[i] * y[i];
       for (int i = 0, e = 0; i < n; ++i) {
         double a = 0.0;
         for (const int e1 = rs[i + 1]; e < e1; ++e) a += J[sl[e]] * vp[cl[e]];
@@ -77,7 +81,7 @@ struct rxAdjComp {
     }
     for (int i = 0; i < n; ++i, J += n) {
       double a = 0.0;
-      for (int j = 0; j < n; ++j) a += J[j] * (d0[j] + w[j] * y[j]);
+      for (int j = 0; j < n; ++j) a += J[j] * vp[j];
       dd[i] = R_FINITE(a) ? a : 0.0;
     }
   }

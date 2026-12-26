@@ -329,8 +329,8 @@ static bool lsKeepSimple(rx_solve *rx, const rx_solving_options *op, rx_solving_
 // Inside a parallel loop only 2 and 5 may be called (each thread for the subject it solves); the others change or read
 // every subject's record: from the main thread while no solve runs
 extern "C" int rxode2AdjKeepCtl(int what, int sub, const int *lay) {
-  if (what < 0 || what > 7) return -1;
-  if (what >= 5) return rxStepKeepAsk(what, sub);
+  if (what < 0 || (what > 7 && what != 10)) return -1;
+  if (what >= 5 && what != 10) return rxStepKeepAsk(what, sub);
   if (what == 1 && lay != NULL) std::copy(lay, lay + RXADJ_LAY_N, lsKeepLay);
   rxStepKeepCtl(what, sub, lay);
   return 0;
