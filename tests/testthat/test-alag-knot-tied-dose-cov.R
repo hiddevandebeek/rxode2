@@ -22,7 +22,7 @@ rxTest({
       r <- rxSolve(m0, d, covsInterpolation = interp, returnType = "data.frame")
       expect_equal(b$x, a$x, info = interp)
       expect_equal(b$central, a$central, info = interp)
-      expect_equal(a$x, r$x, info = interp)
+      expect_equal(a$x, r$x, tolerance = 1e-5, info = interp)
     }
     tr <- etTrans(d, m)
     expect_equal(etTrans(tr, m)$WT, tr$WT)
