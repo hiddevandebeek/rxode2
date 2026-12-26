@@ -1881,12 +1881,14 @@ static inline int _esLagHistOwn(rx_solving_options_ind *ind, int id) {
 }
 
 // An infusion or a steady-state dose: its stop or its cycles read alag()
-// with another history than the one before the dose
-static inline int _esLagHistInf(rx_solving_options_ind *ind) {
+// with another history than the one before the dose.  A steady-state bolus
+// with no dose before it (history `h`) is timed with that empty history.
+static inline int _esLagHistInf(rx_solving_options_ind *ind, const _esTlHist *h) {
+  if (_rxIsInfusionFlg(ind->whI)) return 1;
   int w = ind->wh0;
-  return _rxIsInfusionFlg(ind->whI) || ind->doSS ||
-    (w >= EVID0_SS0 && w <= EVID0_SSINF3) || w == EVID0_SS20 || w == EVID0_SS2 ||
-    w == EVID0_SSINF;
+  return !ISNA(h->tlast) &&
+    (ind->doSS || (w >= EVID0_SS0 && w <= EVID0_SSINF3) || w == EVID0_SS20 || w == EVID0_SS2 ||
+     w == EVID0_SSINF);
 }
 
 // A dose arriving after record time td, by the history h from before it
@@ -1913,14 +1915,14 @@ static inline void _esLagHistArm(rx_solving_options_ind *ind, int id, const _esT
       _esLagHist.late |= _esLagHistLate(ind, &_esLagHist.h);
     }
     _esLagHist.idx = ind->idx;
-    _esLagHist.inf |= _esLagHistInf(ind);
+    _esLagHist.inf |= _esLagHistInf(ind, &_esLagHist.h);
     return;
   }
   _esLagHist.on = 1; _esLagHist.gen = rx_global.subjConstGen;
   _esLagHist.epoch = ind->subjConstEpoch; _esLagHist.id = id; _esLagHist.idx = ind->idx;
   _esLagHist.cmt = ind->cmt; _esLagHist.dosenum = ind->dosenum;
   _esLagHist.late = _esLagHistLate(ind, h);
-  _esLagHist.inf = _esLagHistInf(ind);
+  _esLagHist.inf = _esLagHistInf(ind, h);
   _esLagHist.tlN = 0;
   _esLagHist.h = *h;
 }
