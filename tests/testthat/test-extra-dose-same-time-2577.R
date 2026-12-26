@@ -41,15 +41,17 @@ rxTest({
         paste0("ka <- exp(tka)\nf(depot) <- ", .f, "\ndur(depot) <- exp(tka) + 1\n", .ode),
         calcSens = .p
       )
-      s <- rxSolve(m, .ev(1.5), .th)
+      s <- rxSolve(m, .ev(1.5), .th, ssAtol = 1e-12, ssRtol = 1e-12)
+      # tight: the number of steady-state cycles may not change between the
+      # two solves of a difference
       h <- 1e-5
       for (.sp in .p) {
         .up <- .th
         .up[.sp] <- .up[.sp] + h
         .dn <- .th
         .dn[.sp] <- .dn[.sp] - h
-        sp <- rxSolve(m, .ev(1.5), .up)
-        sm <- rxSolve(m, .ev(1.5), .dn)
+        sp <- rxSolve(m, .ev(1.5), .up, ssAtol = 1e-12, ssRtol = 1e-12)
+        sm <- rxSolve(m, .ev(1.5), .dn, ssAtol = 1e-12, ssRtol = 1e-12)
         for (.st in c("depot", "central")) {
           expect_equal(
             s[[paste0("rx__sens_", .st, "_BY_", .sp, "__")]],
