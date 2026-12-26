@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <climits>
+#include <functional>
 #include <regex>
 #include <set>
 #include <map>
@@ -1746,6 +1747,45 @@ static inline double etTransAddlStop(const std::unordered_map<int, double> &last
 // The dose row of a promoted infusion stop: its input row when it has one
 static inline int etTransPromotedDoseRow(int idxIn, int cur) {
   return idxIn >= 0 ? idxIn : cur;
+}
+
+// The input row each record takes its covariates from: its own, and for the
+// time knot (evid 8) of a lagged dose the row of the data record next to it at
+// its time, the one before it first.  The knot is there for the solve to stop;
+// among records that share its time it must not change which row is read
+// (#3120).
+static std::vector<int> etTransCovRows(const std::vector<int>& idxOutput,
+                                       const std::vector<int>& idxInput,
+                                       const std::vector<char>& recImplied,
+                                       const std::vector<int>& id,
+                                       const std::vector<double>& time,
+                                       const std::vector<int>& evid,
+                                       const std::function<bool(int)>& hasCovData) {
+  std::vector<int> ret(idxInput);
+  bool hasImplied = recImplied.size() == idxInput.size();
+  std::vector<char> set(idxInput.size(), 0);
+  int n = (int)idxOutput.size();
+  for (int dir : {1, -1}) {
+    int row = -1, curId = 0;
+    double curTime = 0;
+    for (int k = 0; k < n; ++k) {
+      int i = dir > 0 ? k : n - 1 - k;
+      int q = idxOutput[i];
+      if (q < 0) continue;
+      if (row >= 0 && (id[q] != curId || time[q] != curTime)) row = -1;
+      if (evid[q] == 8) {
+        if (row >= 0 && idxInput[q] >= 0 && !set[q]) {
+          ret[q] = row;
+          set[q] = 1;
+        }
+      } else if (idxInput[q] >= 0 && !(hasImplied && recImplied[q]) && hasCovData(idxInput[q])) {
+        row = idxInput[q];
+        curId = id[q];
+        curTime = time[q];
+      }
+    }
+  }
+  return ret;
 }
 
 // Input row -> output row (0-based, in outPre order) of each dose row's own
@@ -4671,6 +4711,8 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
     }
   }
   if (idxOutput.size()-rmAmt <= 0) stop(_("empty data"));
+  std::vector<int> covRow = etTransCovRows(idxOutput, idxInput, recImplied, id,
+                                           time, evid, rowHasCovData);
   IntegerVector infPairAttr = etTransInfPairAttr(infPairs, infClassic, idxOutput,
                                                  id, evid, amt);
   IntegerVector doseRowAttr = etTransRowLinkAttr(doseRow, idxInput, recImplied,
@@ -5123,7 +5165,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
         } else {
           if (!allTimeVar && covColj < 0) continue;
           double *covOut = covOutP[j];
-          if (idxInput[idxOutput[i]] == -1){
+          if (covRow[idxOutput[i]] == -1){
             // These should be ignored for interpolation.
             covOut[jj] = NA_REAL;
           } else {
@@ -5144,13 +5186,13 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
               // nvTmp[idx1] = vCur;
               // fPars[idx1*pars.size()+covParPos[j]] = nvTmp[idx1];
             } else {
-              covOut[jj] = curCovD[idxInput[idxOutput[i]]];
+              covOut[jj] = curCovD[covRow[idxOutput[i]]];
               if (addId) {
                 double *cov1 = cov1P[j];
                 int iCur = i;
                 int idxOut = i;
                 int idxIn = i;
-                double vCur = curCovD[idxInput[idxOutput[i]]];
+                double vCur = curCovD[covRow[idxOutput[i]]];
                 // Could be NA, look for non NA value OR beginning of subject.
                 // The enclosing loop walks the output rows backwards, so addId
                 // is set on a subject's LAST row and walking iCur down from
@@ -5161,8 +5203,8 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
                        id.size() > (idxOut = idxOutput[iCur]) &&
                        idxOut >= 0 &&
                        lastId == id[idxOut] &&
-                       idxInput.size() > idxOut &&
-                       curCovDn > (idxIn = idxInput[idxOut]) &&
+                       covRow.size() > idxOut &&
+                       curCovDn > (idxIn = covRow[idxOut]) &&
                        idxIn >= 0) {
                   vCur = curCovD[idxIn];
                   iCur--;
@@ -5177,7 +5219,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
                 added = true;
               } else if (sub1[1+j]) {
                 double *cov1 = cov1P[j];
-                double cur2 = curCovD[idxInput[idxOutput[i]]];
+                double cur2 = curCovD[covRow[idxOutput[i]]];
                 if (!ISNA(cur2) && cov1[idx1] != cur2){
                   sub0[baseSize+j] = true;
                   sub1[1+j] = false;
