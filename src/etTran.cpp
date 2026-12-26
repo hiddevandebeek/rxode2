@@ -1749,6 +1749,35 @@ static inline int etTransPromotedDoseRow(int idxIn, int cur) {
   return idxIn >= 0 ? idxIn : cur;
 }
 
+// One pass of etTransCovRows() over the output rows, forward (dir = 1) or back:
+// a knot not yet set takes the row of the last data record passed at its time
+static void etTransKnotRows(int dir,
+                            const std::vector<int>& idxOutput,
+                            const std::vector<int>& id,
+                            const std::vector<double>& time,
+                            const std::vector<int>& evid,
+                            const std::vector<char>& isData,
+                            const std::vector<int>& idxInput,
+                            std::vector<char>& set,
+                            std::vector<int>& ret) {
+  int row = -1, curId = 0;
+  double curTime = 0;
+  int n = (int)idxOutput.size();
+  for (int k = 0; k < n; ++k) {
+    int q = idxOutput[dir > 0 ? k : n - 1 - k];
+    if (q < 0) continue;
+    if (row >= 0 && (id[q] != curId || time[q] != curTime)) row = -1;
+    if (isData[q]) {
+      row = idxInput[q];
+      curId = id[q];
+      curTime = time[q];
+    } else if (evid[q] == 8 && row >= 0 && idxInput[q] >= 0 && !set[q]) {
+      ret[q] = row;
+      set[q] = 1;
+    }
+  }
+}
+
 // The input row each record takes its covariates from: its own, and for the
 // time knot (evid 8) of a lagged dose the row of the data record next to it at
 // its time, the one before it first.  The knot is there for the solve to stop;
@@ -1763,27 +1792,13 @@ static std::vector<int> etTransCovRows(const std::vector<int>& idxOutput,
                                        const std::function<bool(int)>& hasCovData) {
   std::vector<int> ret(idxInput);
   bool hasImplied = recImplied.size() == idxInput.size();
-  std::vector<char> set(idxInput.size(), 0);
-  int n = (int)idxOutput.size();
+  std::vector<char> isData(idxInput.size(), 0), set(idxInput.size(), 0);
+  for (int q = 0; q < (int)idxInput.size(); ++q) {
+    isData[q] = evid[q] != 8 && idxInput[q] >= 0 && !(hasImplied && recImplied[q]) &&
+      hasCovData(idxInput[q]);
+  }
   for (int dir : {1, -1}) {
-    int row = -1, curId = 0;
-    double curTime = 0;
-    for (int k = 0; k < n; ++k) {
-      int i = dir > 0 ? k : n - 1 - k;
-      int q = idxOutput[i];
-      if (q < 0) continue;
-      if (row >= 0 && (id[q] != curId || time[q] != curTime)) row = -1;
-      if (evid[q] == 8) {
-        if (row >= 0 && idxInput[q] >= 0 && !set[q]) {
-          ret[q] = row;
-          set[q] = 1;
-        }
-      } else if (idxInput[q] >= 0 && !(hasImplied && recImplied[q]) && hasCovData(idxInput[q])) {
-        row = idxInput[q];
-        curId = id[q];
-        curTime = time[q];
-      }
-    }
+    etTransKnotRows(dir, idxOutput, id, time, evid, isData, idxInput, set, ret);
   }
   return ret;
 }
