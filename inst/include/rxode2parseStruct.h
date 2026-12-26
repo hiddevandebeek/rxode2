@@ -209,7 +209,8 @@ typedef struct {
   int start, stop;        // the raw records of the regimen's infusion (-1: none)
   double ii, lag, dur;    // its interval, the lag of its doses and the infusion's duration
   double rate, rateOn;    // the rate left running in its compartment and that of one infusion
-  int full;               // its infusion lasts the interval, and the solve ran it as a constant rate
+  int full;               // its infusion lasts the interval, and the solve ran it as a constant rate (2: the equations
+                          // read the time)
   const int *more; int nMore;   // the raw records of the boluses given with it (splitBolus())
 } rxSsApplied;
 
@@ -219,6 +220,7 @@ typedef struct rxApplied_s {
   // a dose or reset (at ind->idx) is applied at time t (ss NULL), or handleSS() ended for the last one
   void (*add)(struct rxApplied_s *log, struct rx_solving_options_ind_s *ind, double t, const rxSsApplied *ss);
   int missed;             // an infusion changed without an entry: the list does not describe this solve
+  int rhs;                // the event sensitivities evaluate the right-hand side at a record (_esDydt())
 } rxApplied;
 
 // Which read of alag() timed which record: the head of the list, its owner keeps the reads behind it (src/adjLagRead.h,

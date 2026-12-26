@@ -1163,6 +1163,15 @@ static inline void _esJacColCalcJac(int *_esNj, double xout, double *yp, int cmt
   free(_esPD);
 }
 
+// The right-hand side with its sensitivity rows at a record, which the list of applied doses of an adjoint's solve is
+// told (its covariates are those of the steps next to it: rxAdjEsRhs())
+static inline void _esDydt(int *neq, double t, double *y, double *f) {
+  rxApplied *log = rx_global.subjects[neq[1]].applied;
+  if (log != NULL) log->rhs++;
+  dydtEs(neq, t, y, f);
+  if (log != NULL) log->rhs--;
+}
+
 static inline int _esRhsFull(int id, double xout, double *y, int neq,
                              double *fOut, rx_solving_options_ind *ind);
 
@@ -1263,7 +1272,7 @@ static inline int _esRhsFull(int id, double xout, double *y, int neq,
   }
   if (dydtEs == NULL) return 0;
   int _esNj[2]; _esNj[0] = neq; _esNj[1] = id;
-  dydtEs(_esNj, xout, y, fOut);
+  _esDydt(_esNj, xout, y, fOut);
   return 1;
 }
 
@@ -3226,7 +3235,7 @@ static inline void _esWin2Tables(int id, double xout, double *yp, int neq, int k
   if (_rxEsUseCalcJac) {
     calc_jac(nj, xout, yp, jac, (unsigned int) _rxEsNState);
   } else {
-    dydtEs(nj, xout, yp, post);
+    _esDydt(nj, xout, yp, post);
   }
 }
 
@@ -3353,7 +3362,7 @@ static inline double *_esInfusionDydtPre(int id, double xout, double *yp, int ne
   double *_pre = (double*) rxMemCalloc(fixed, (size_t)neq * (_ev3 ? 3 : 1), sizeof(double));
   if (_pre != NULL) {
     int _esNj[2]; _esNj[0] = neq; _esNj[1] = id;
-    dydtEs(_esNj, xout, yp, _pre);
+    _esDydt(_esNj, xout, yp, _pre);
     if (_ev3) {
       // the true state, as the post side's (_esEv3Copy()): with the deferred
       // jumps of another dose arriving at this time
@@ -3730,7 +3739,7 @@ static inline void _esTlSsCheck(double xout, double *yp, int neq, int id,
   if (f == NULL) return;
   int nj[2] = {neq, id};
   ind->esTlUsed = 0;
-  dydtEs(nj, xout, yp, f);
+  _esDydt(nj, xout, yp, f);
   free(f);
   if (ind->esTlUsed) rxErrSetExt(ind, rxExtErrEsTlSs);
 }
@@ -3764,12 +3773,13 @@ static inline void _ssSaveState(rx_solving_options_ind *ind, rx_solving_options 
 }
 
 // Saltation f(on = 0) - f(on = 1) of switching cmt on (its flag is on here), at
-// the state it has; 1 when it is not zero.  A right-hand side that does not read
-// the flag (matExp()) has none.
+// the state it has; 1 when there is a jump to apply.  A right-hand side that does
+// not read the flag (matExp()) has none; one that does can have a zero saltation
+// with nonzero derivatives, which the higher orders need.
 static inline int _esSwitchOnRow(int id, double xout, double *yp, int cmt, int ns, int neq,
                                  double *row, double *fOn, rx_solving_options_ind *ind) {
   int on = _esPreFlag(ind, cmt, 1);
-  int ok = _esRhs(id, xout, yp, ns, neq, row, ind), any = 0;
+  int ok = _esRhs(id, xout, yp, ns, neq, row, ind), any = !_rxEsUseCalcJac;
   ind->on[cmt] = on;
   if (!ok || !_esRhs(id, xout, yp, ns, neq, fOn, ind)) return 0;
   for (int k = 0; k < ns; k++) {
@@ -3922,6 +3932,20 @@ static inline int _esLagMoves(const double *L1, const double *L2, int cmt,
   return 0;
 }
 
+// The right-hand side that moves the state f() reads in the steady-state cycles
+// (handleSS()) of a lagged dose whose record stays at its data time: as at that record,
+// like the cycle's integrations (ssRecHold).  A classic record (evid 110, 120) moves
+// with its lag and reads by time.
+struct esSSCycleRead : rxReadAt {
+  explicit esSSCycleRead(rx_solving_options_ind *i) : rxReadAt(i) {
+    if (!ind->doSS || ind->idx < 0 || !ssDose(ind->ix[ind->idx])) return;
+    int pos = ind->recCovPos - 1, wh, cmt, wh100, whI, wh0;
+    getWh(getEvid(ind, ind->ix[pos]), &wh, &cmt, &wh100, &whI, &wh0);
+    if (wh0 == EVID0_SS0 || wh0 == EVID0_SS20) ind->idx = pos;
+    else ind->recCovPos = recCovPos;
+  }
+};
+
 // A modeled rate()/dur() start at tau(p) = t0 + alag(p) reads rate(), dur() and
 // f() at y(tau(p), p): turn the sensitivities in y (the state just before the
 // event) into the total derivatives of y(tau(p), p), e.g. S^p + f*tau_p at first
@@ -3940,6 +3964,7 @@ static inline void _esOnYTotal(int id, double xout, double tR, double *y, double
   if (o2) rxEsLag(d2LagEs, id, tR, y, L2);
   if (_esLagMoves(L1, L2, cmt, np, np2, o2)) {
     memcpy(y0, y, (size_t)neq * sizeof(double));
+    esSSCycleRead atDose(ind);
     if (_esRhsFull(id, xout, y0, neq, E0, ind)) {
       for (int p = 0; p < np; p++) {
         for (int k = 0; k < ns; k++) y[ns + p * ns + k] += E0[k] * L1[cmt * np + p];
@@ -5552,7 +5577,7 @@ static inline void _esRrSecond(int id, const esRereadT &r, esRrTab &t, double *y
   int ns = t.ns, np = t.np, np2 = t.np2, cmt = r.cmt, nj[2] = {r.neq, id};
   std::vector<double> post(r.neq, 0.0), jac((size_t)ns * ns, 0.0);
   if (moved && _rxEsUseCalcJac) calc_jac(nj, r.tNow, yp, jac.data(), (unsigned int)ns);
-  else if (moved) dydtEs(nj, r.tNow, yp, post.data());
+  else if (moved) _esDydt(nj, r.tNow, yp, post.data());
   for (int p = 0; p < np; p++) {
     for (int q = 0; q < np2; q++) {
       if (t.qp[q] < 0) continue;
@@ -5849,8 +5874,8 @@ static inline void _esMtJump(rx_solve *rx, rx_solving_options_ind *ind, int id,
     return;
   }
   int nj[2]; nj[0] = neq; nj[1] = id;
-  dydtEs(nj, tm, yp, rM);
-  dydtEs(nj, tp, yp, rP);
+  _esDydt(nj, tm, yp, rM);
+  _esDydt(nj, tp, yp, rP);
   // D = 0 leaves S^p alone, but the second-order rows can still jump
   int anyD = 0;
   for (int j = 0; j < ns; j++) anyD |= (rM[j] != rP[j]);
@@ -5862,7 +5887,7 @@ static inline void _esMtJump(rx_solve *rx, rx_solving_options_ind *ind, int id,
     for (int j = 0; j < ns; j++) yp[ns + p * ns + j] += (rM[j] - rP[j]) * tp_;
   }
   if (np2 <= 0) { free(b0); return; }
-  dydtEs(nj, tp, yp, rPp);
+  _esDydt(nj, tp, yp, rPp);
   // dD/dt, needed when some calcSens2 parameter also moves tau
   int needDt = 0;
   for (int q = 0; q < np2; q++) {
@@ -5893,10 +5918,10 @@ static inline void _esMtJump(rx_solve *rx, rx_solving_options_ind *ind, int id,
       double ts = side == 0 ? tm : tp;
       memcpy(a0, yPre, (size_t)neq * sizeof(double));
       for (int l = 0; l < ns; l++) a0[ns + l] = rM[l];
-      dydtEs(nj, ts, a0, a1);
+      _esDydt(nj, ts, a0, a1);
       for (int l = 0; l < ns; l++) jmv[side * ns + l] = a1[ns + l];
       for (int l = 0; l < ns; l++) a0[ns + l] = 0.0;
-      dydtEs(nj, ts, a0, a1);
+      _esDydt(nj, ts, a0, a1);
       for (int l = 0; l < ns; l++) jmv[side * ns + l] -= a1[ns + l];
     }
     for (int j = 0; j < ns; j++) {

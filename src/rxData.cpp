@@ -2127,6 +2127,14 @@ double maxAtolRtolFactor = 0.1;
 // before the flag): ros54p evaluates df/dt only then or with a covariate
 // changing over the interval
 extern "C" int rxModelTimeDep = 1;
+// ... and reads the clock (flags["clockDep"]): delay() alone does not
+extern "C" int rxModelClockDep = 1;
+// (both 1 for a model built before the flags)
+static void rxModelTimeSet(SEXP flags) {
+  const int n = Rf_length(flags);
+  rxModelTimeDep = n > RxMvFlag_timeDep ? INTEGER(flags)[RxMvFlag_timeDep] : 1;
+  rxModelClockDep = n > RxMvFlag_clockDep ? INTEGER(flags)[RxMvFlag_clockDep] : rxModelTimeDep;
+}
 // the model can push events (flags["evid_"]: evid_(), bolus(), infuse(), ...);
 // 1 until a solve sets it, so updateSolve() keeps its push state then
 extern "C" int rxModelEvidPush = 1;
@@ -3823,18 +3831,19 @@ extern "C" void setupFkeepCache() {
 }
 
 
-// The data record whose kept values the record at position i has: its own, or for
-// a record the solve added (which has none) the data record before it
-// (keepInterpolation = "locf") or after it ("nocb"), else the one on the other
-// side.  -1 for none ("na")
-static int fkeepRecord(rx_solving_options_ind *ind, int i, int keepInterp) {
+// The data record whose kept value (vals: the subject's, by data record) the record
+// at position i has: its own, or for a record the solve added (which has none) the
+// nearest in time with a value, before it (keepInterpolation = "locf") or after it
+// ("nocb"), else on the other side.  -1 for none
+static int fkeepRecord(const double *vals, rx_solving_options_ind *ind, int i, int keepInterp) {
   int raw = ind->ix[i];
   if (raw < ind->n_all_times_orig) return raw;
   if (keepInterp == 2) return -1;
   int dir = (keepInterp == 1) ? -1 : 1;
   for (int side = 0; side < 2; ++side, dir = -dir) {
     for (int k = i + dir; k >= 0 && k < ind->n_all_times; k += dir) {
-      if (ind->ix[k] < ind->n_all_times_orig) return ind->ix[k];
+      raw = ind->ix[k];
+      if (raw < ind->n_all_times_orig && !R_IsNA(vals[raw]) && !R_IsNaN(vals[raw])) return raw;
     }
   }
   return -1;
@@ -3858,7 +3867,7 @@ extern "C" double get_fkeep(int col, int fid, rx_solving_options_ind *ind, int i
   if (idx == 0) {
     double *vals = _keepCovPtrs[col];
     rx_solving_options* op = getRxSolve_()->op;
-    int raw = fkeepRecord(ind, i, op->keep_interp);
+    int raw = fkeepRecord(vals + fid, ind, i, op->keep_interp);
     if (raw < 0) return NA_REAL;
     int id = fid + raw;
     double val = vals[id];
@@ -8151,8 +8160,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
     op->hasDelay = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_hasDelay];
     rxModelEvidPush = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_evid_] != 0;
     rxLhsStoreReset(); // a caller turns the lhs store on per solve
-    rxModelTimeDep = (Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_timeDep) ?
-      INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_timeDep] : 1;
+    rxModelTimeSet(rxSolveDat->mv[RxMv_flags]);
     // crossTime()/crossValue() call sites (none in models parsed before them)
     rxCrossSetN((Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_nCross) ?
                 INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_nCross] : 0);

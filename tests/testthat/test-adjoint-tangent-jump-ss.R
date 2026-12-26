@@ -44,6 +44,30 @@ rxTest({
     )
   })
 
+  test_that("the lag of a steady-state infusion reads a covariate that changes before it lands", {
+    # (nothing between the landing, at 1.15, and the stop: the stop's own record would read the other value)
+    .t <- c(0.25, 0.9, 4.7, 6.3)
+    for (.s in 1:3) {
+      .e <- as.data.frame(et(time = 0.6, amt = 60, rate = 25, cmt = "cent", ss = .s, ii = 6) |> et(.t))
+      .e$WT <- ifelse(.e$time == 0.9, 60, 80)
+      .r <- .tjBoth(
+        paste0(.tjOne, "\nalag(cent) <- exp(tlag + eta.lag)*(WT/70)^0.4"),
+        c("eta.cl", "eta.lag"),
+        c("tcl", "tlag", "eta.cl", "eta.lag"),
+        .e,
+        tobs = .t,
+        fd = TRUE,
+        fwd2 = FALSE,
+        me = c(.tjM, "ros4s", "radauiia5s"),
+        ssAtol = 1e-13,
+        ssRtol = 1e-13,
+        maxSS = 20000L
+      )
+      expect_equal(as.integer(.r$ok), 1L, info = .s)
+      expect_lt(.tjErr(.r$grad, .r$fd), 1e-6, label = .s)
+    }
+  })
+
   test_that("an ss = 2 record in classic form, which its lag moves as a whole", {
     # (evid 120, 10120: ss = 2, a bolus and an infusion)
     .ev <- function(...) {
@@ -225,5 +249,31 @@ rxTest({
     )
     expect_equal(as.integer(.r$ok), 1L)
     expect_lt(.tjErr(.r$grad, .r$fd), 1e-7)
+  })
+
+  test_that("a lagged dose switches a compartment on whose right-hand side is zero there", {
+    # (the jump of the state is zero with th = 0, those of its tangents are not)
+    .b <- "k <- 0.3 * exp(eta.cl)
+      d/dt(cent) <- th + eta.b - k * cent
+      f(cent) <- exp(tF)
+      alag(cent) <- exp(tlag + eta.lag)"
+    .p <- c(th = 0, tF = -0.1, tlag = -0.6, eta.cl = 0.1, eta.b = 0, eta.lag = 0.1)
+    .d <- c("eta.b", "eta.lag", "eta.cl")
+    for (.x in list(list(), list(rate = 40), list(dur = 2))) {
+      .e <- do.call(et, c(list(time = 1.5, amt = 100, cmt = "cent"), .x)) |>
+        et(time = 1, evid = 2, cmt = "-cent")
+      .r <- .tjBoth(
+        .b,
+        .d,
+        c("th", "tlag", "tF", .d),
+        .tjEv(.e),
+        p = .p,
+        fd = TRUE,
+        me = c(.tjM, "ros4s", "radauiia5s")
+      )
+      expect_equal(as.integer(.r$ok), 1L)
+      expect_lt(.tjErr(.r$grad, .r$fd), 1e-7)
+      expect_lt(.tjErr(.r$ref, .r$fd), 1e-7)
+    }
   })
 })
