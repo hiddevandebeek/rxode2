@@ -1087,20 +1087,6 @@
 
 - A variable that is declared twice with `mtime()` is one model time.  The second one was never set, and a solve could
   stop, in some sessions only, with "could not solve the system".
-- `method = "t54s"` (the adjoint of `t54`) took steps in proportion to the tolerance and failed at 1e-12: the last
-  stage of its error estimate was evaluated at the start of the step.
-- `method = "ros6"`, `"ros43"` and `"ros54p"` are no longer off (by percents) after a model time: a
-  Rosenbrock step that starts on an `mtime()` switch evaluates its start just
-  inside the step, not on the branch before the switch (#3090).
-- `rxPrune()` (and so `calcSens` and nlmixr2 estimation) no longer takes the `else` branch too when a branch of an
-  `if` assigns a variable that its condition reads; the value of the condition is then kept in a hidden variable
-  before the first branch (#3144).
-- `mtime()` inside `if`/`else` works in models with sensitivities (`calcSens`, the adjoints), which stopped with a
-  syntax error (#3092).
-- The one-step adjoint methods (`dop853s`, `radauiia5s`, ...; not the fixed-step explicit ones, which keep the times
-  of `rk4`, ...) read the stages at the two ends of a step inside the step. With a right-hand side that switches on a
-  data record or an `mtime()` (`(t > m1)`) the step next to the switch mixed both sides, and the error was of first
-  order in the step.
 
 - `method = "indLin"` (and so `matExp()` models) now holds a switched-off compartment (`evid = 2`
   with a negative `cmt`), and its sensitivity compartments, until it is turned on again, as the other
@@ -1108,24 +1094,9 @@
   moving into other compartments, which made the solution wrong.
 
 - The model with the symbolic Jacobian that the implicit and Rosenbrock methods (`ros4`, `radauiia5`, ...) solve is built in much less time and memory for large models: common subexpressions of the `df()/dy()` lines are written once, and the text used to derive them is no longer parsed and compiled.
-- The model with the symbolic Jacobian that the implicit and Rosenbrock methods (`ros4`, `radauiia5`, ...) solve is built in much less time and memory for large models: common subexpressions of the `df()/dy()` lines are written once, and the text used to derive them is no longer parsed and compiled.
-* Forward event sensitivities (`eventSens = "jump"`) are now right when `alag()`
-  depends on a parameter only through `delay()` and `f()` reads the dose times;
-  at the stop of a data duration whose `alag()` reads `delay()`; for an infusion
-  pushed by `evid_()` whose `alag()` reads `t`; at third order for an `f()` that
-  reads the time of the first dose or of another compartment's dose; and with
-  `delay()` in the right-hand side and an `f()` that reads a state.  A
-  `calcSens2` parameter that is not in `calcSens` gives a message.
-
-- Event sensitivities (`eventSens = "jump"`) of an `alag()` that reads the time or `delay()` are now right after a fixed-rate infusion, or a fixed-duration one with `doseAtRecord = TRUE`, stops; the stop read the lag's derivative at its own time instead of its start's (#2780).
 
 - A `delay()` time written with `THETA[n]`/`ETA[n]` in a right-hand side now carries its sensitivity, including the jump a dose causes when it reaches the delayed state; it was silently 0 (#2780).
 
-- Sensitivities to a parameter-dependent delay time read the slope of a non-constant `past()` pre-history, which was taken as 0, and third-order sensitivities (`calcSens3`) read the third derivative of `past()` (#2780).
-
-- Event sensitivities (`eventSens = "jump"`) of a model whose `f()`, `alag()`, `rate()` or `dur()` reads `delay()` now compile; the derivative called `delay()` directly instead of the generated `_rxDelay()` (#2765).  The derivative carries the sensitivity of the delayed state, a parameter-dependent delay time and the arrival time a modeled `alag()` moves, up to third order; an `alag()` that reads `delay()` no longer falls back to `eventSens = "fd"` (#2780).
-
-- Event sensitivities (`eventSens = "jump"`) of an `f()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `tafd()` and their `0` forms, of any compartment) with a modeled `alag()`: each dose time the `f()` reads now moves with that dose's lag (first and second order were silently wrong). A steady-state bolus moves its own `tlast()`; a steady-state infusion reads `f()` before it is counted, so there the earlier dose's time moves. The `tad0()`/`tafd0()` of another compartment moves too, also at third order. At third order only the dose times of the dose's own compartment move.  An `alag()` that itself reads the dose history leaves these dose times as they were.
 - Event sensitivities (`eventSens = "jump"`) of an `f()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `tafd()` and their `0` forms, of any compartment) with a modeled `alag()`: each dose time the `f()` reads now moves with that dose's lag (first and second order were silently wrong). Steady-state doses move only their own `tlast()` (the `tad0()`/`tafd0()` of another compartment still moves, also at third order).  An `alag()` that itself reads the dose history leaves these dose times as they were.
 - A model with sensitivities whose `alag()` reads a state now warns that the moving-time jump is not supported; its
   `alag()`/`f()`/`rate()`/`dur()` event sensitivities were left out (0) without a message.
