@@ -30,6 +30,7 @@
   `rxode2AdjPairSet(hess = 3)`, as for `liblsodaadj`. Steps of a modeled
   infusion stay in that form too. Results agree to rounding.
 
+
 - Fits with `ros4`, `ros43`, `ros6`, `radauiia5` and the other implicit methods are set up about as fast as with
   `liblsoda` (#3134), and models with hundreds of sensitivity states now work.  The symbolic Jacobian of a model with
   sensitivities has the lines of the model's own states only; every sensitivity block has that same diagonal block, so
