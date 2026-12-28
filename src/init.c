@@ -80,6 +80,7 @@ SEXP _rxode2_rxPeerSolveTest(SEXP, SEXP);
 SEXP _rxode2_rxPeerSolveStateTest(SEXP, SEXP);
 SEXP _rxode2_rxSensLayTest(SEXP);
 SEXP _rxode2_rxSensDepTest(SEXP);
+SEXP _rxode2_rxSensBlockLay(SEXP);
 SEXP _rxode2_rxPeerSolvable_(SEXP, SEXP);
 SEXP _rxode2_eventSensDeactivate(void);
 SEXP _rxode2_eventSensSetPruned(SEXP prefix, SEXP off, SEXP cmt, SEXP sym);
@@ -1187,6 +1188,7 @@ SEXP _rxode2_rxMemoryAdjointComponents_(SEXP,SEXP,SEXP,SEXP,SEXP,SEXP);
 SEXP _rxode2_rxMemoryAdjCompanion_(SEXP,SEXP);
 SEXP _rxode2_rxMemorySplineCovComponents_(SEXP,SEXP);
 SEXP _rxode2_rxMemoryRos4Components_(SEXP,SEXP);
+SEXP _rxode2_rxMemorySensBlkComponents_(SEXP,SEXP,SEXP);
 SEXP _rxode2_rxMemorySubjConstComponents_(SEXP,SEXP,SEXP);
 SEXP _rxode2_rxCovCacheOn_(SEXP);
 SEXP _rxode2_rxMemoryDrawTapeComponents_(SEXP,SEXP,SEXP);
@@ -1313,6 +1315,7 @@ void R_init_rxode2(DllInfo *info){
     {"_rxode2_rxPeerSolveStateTest", (DL_FUNC) &_rxode2_rxPeerSolveStateTest, 2},
     {"_rxode2_rxSensLayTest", (DL_FUNC) &_rxode2_rxSensLayTest, 1},
     {"_rxode2_rxSensDepTest", (DL_FUNC) &_rxode2_rxSensDepTest, 1},
+    {"_rxode2_rxSensBlockLay", (DL_FUNC) &_rxode2_rxSensBlockLay, 1},
     {"_rxode2_rxPeerSolvable_", (DL_FUNC) &_rxode2_rxPeerSolvable_, 2},
     {"_rxode2_eventSensDeactivate", (DL_FUNC) &_rxode2_eventSensDeactivate, 0},
     {"_rxode2_eventSensSetPruned", (DL_FUNC) &_rxode2_eventSensSetPruned, 4},
@@ -1512,6 +1515,7 @@ void R_init_rxode2(DllInfo *info){
     {"_rxode2_rxMemoryAdjCompanion_", (DL_FUNC) &_rxode2_rxMemoryAdjCompanion_, 2},
     {"_rxode2_rxMemorySplineCovComponents_", (DL_FUNC) &_rxode2_rxMemorySplineCovComponents_, 2},
     {"_rxode2_rxMemoryRos4Components_", (DL_FUNC) &_rxode2_rxMemoryRos4Components_, 2},
+    {"_rxode2_rxMemorySensBlkComponents_", (DL_FUNC) &_rxode2_rxMemorySensBlkComponents_, 3},
     {"_rxode2_rxMemorySubjConstComponents_", (DL_FUNC) &_rxode2_rxMemorySubjConstComponents_, 3},
     {"_rxode2_rxCovCacheOn_", (DL_FUNC) &_rxode2_rxCovCacheOn_, 1},
     {"_rxode2_rxMemoryDrawTapeComponents_", (DL_FUNC) &_rxode2_rxMemoryDrawTapeComponents_, 3},
