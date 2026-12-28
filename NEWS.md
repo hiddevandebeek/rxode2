@@ -730,6 +730,10 @@
 
 ## Bug fixes
 
+- The size of the chunks of an automatically chunked solve no longer counts the kept adjoint step records
+  (`adjointKeep` of `rxMemoryEstimate()`) against the free RAM: they are held already.  A session that had
+  solved with an adjoint method could cut a later solve with such a model into chunks of one subject.
+
 - `ssMethod = "anderson"` now reaches the steady state of higher-order sensitivity states of a slowly
   eliminated compartment: the orders are accelerated in turn instead of all at once, where round-off decided
   whether it gave up (with the "did not converge within 'maxSS' doses" warning).
