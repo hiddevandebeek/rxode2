@@ -24,6 +24,7 @@
   unchanged.  The counters cost 64 bytes a subject instead of 16, which
   `rxMemoryEstimate()` counts.
 
+
 - The one-step adjoints (`dop853s`, ...) reverse a
   step on the model's own small Jacobian also when some eta tangents were left
   out of the model because they are zero; the blocks are declared with
