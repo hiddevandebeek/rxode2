@@ -31,6 +31,7 @@
   `rxMemoryEstimate()` counts.
 
 
+
 - `method = "liblsodaadj"`: tangent states `rx_as_<state>_<eta>` of a seeded adjoint's model are now moved at the dosing
   records by the event sensitivities (`eventSens = "jump"`), as `rx__sens_` states are, and the backward sweep transposes
   those jumps.  A model with etas in `f()`, `alag()`, `rate()` or `dur()` then needs no dosed copies of its tangents, any
@@ -152,6 +153,7 @@
   out of the model because they are zero; the blocks are declared with
   `rxode2AdjPairSet(hess = 3)`, as for `liblsodaadj`. Steps of a modeled
   infusion stay in that form too. Results agree to rounding.
+
 
 - The liblsoda adjoint keeps its steps in the step record that is meant for every solver, and a solve that keeps its
   record for the gradient does so in that record's slots; its own store is gone.  A solve that keeps its record needs
