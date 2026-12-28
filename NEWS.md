@@ -166,10 +166,6 @@
 - `rxOptExpr()`: a model with a number of 15 significant digits that ends in 1 or 9 (`0.892198252055701`, common after a
   constant such as `(WT/70)^0.75` is folded) is optimized by the C pass; it fell back to the much slower R pass.  The
   optimized text is unchanged.
-- The liblsoda adjoint keeps its steps in the step record that is meant for every solver, and a solve that keeps its
-  record for the gradient does so in that record's slots; its own store is gone.  A solve that keeps its record needs
-  fewer instructions.  The test for unstable Adams steps in the backward sweep is a threshold found once per order,
-  which makes the gradient of a stiff model faster.  Results are bit-identical.
 
 - Model libraries are built by calling `make` with the makefiles `R CMD SHLIB` would use, instead of through `R CMD SHLIB`
   (Unix only; same flags and the same library, one R start-up less per model, about 0.2 s).
@@ -1098,13 +1094,6 @@
 - A `delay()` time written with `THETA[n]`/`ETA[n]` in a right-hand side now carries its sensitivity, including the jump a dose causes when it reaches the delayed state; it was silently 0 (#2780).
 
 - Event sensitivities (`eventSens = "jump"`) of an `f()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `tafd()` and their `0` forms, of any compartment) with a modeled `alag()`: each dose time the `f()` reads now moves with that dose's lag (first and second order were silently wrong). Steady-state doses move only their own `tlast()` (the `tad0()`/`tafd0()` of another compartment still moves, also at third order).  An `alag()` that itself reads the dose history leaves these dose times as they were.
-- A model with sensitivities whose `alag()` reads a state now warns that the moving-time jump is not supported; its
-  `alag()`/`f()`/`rate()`/`dur()` event sensitivities were left out (0) without a message.
-- Event sensitivities: a dose pushed by the solve (`evid_()`, or an earlier interval's bolus of a steady state whose lag is longer than `ii`) records its dose time like a data dose.
-- `method = "indLin"` (and so `matExp()` models) now holds a switched-off compartment (`evid = 2`
-  with a negative `cmt`), and its sensitivity compartments, until it is turned on again, as the other
-  solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
-  moving into other compartments, which made the solution wrong.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
