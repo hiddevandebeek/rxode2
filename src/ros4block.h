@@ -104,7 +104,7 @@ public:
     resize(n);
     prepare(deriv_func, jacobi_func, x, t, dt, n);
     // the adjoint asked for this solve's steps (rxStepRec.h): the trial's stage states, Jacobian and stage vectors
-    // (a recorded solve has no block system, so its Jacobian is m_jac: rxRos4Interval())
+    // (an adjoint's model has no block system: its Jacobian lines are the whole Jacobian, rxJacPlainGiven())
     ros4RecTrial rec(m_blk == NULL ? stepRec : NULL, n, &x[0], m_jac.data().begin());
     for (size_t i = 0; i < n; ++i)
       m_g1[i] = m_dxdt[i] + dt * m_coef.d1 * m_dfdt[i];

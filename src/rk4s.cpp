@@ -8931,7 +8931,7 @@ static inline void radau_do_steps(rx_solving_options_ind *ind, rx_solving_option
 
 void rxRos4Interval(int *neq, t_dydt c_dydt, t_calc_jac jac, double *yp, double *xp, double xout, double *dt0,
                     int *istate, rx_solving_options *op, rx_solving_options_ind *ind,
-                    rxAdjComp *comp, rxSensBlk *blk);
+                    rxAdjComp *comp);
 // The sensitivity of rec's steps for its next interval, from the state y: afresh at the start and where an event may
 // have changed the state.  NULL: nothing is recorded, or a delay() / linCmt() model (d does not hold what they add)
 static inline rxAdjComp *rk4sComp(rk4s_rec *rec, rx_solving_options_ind *ind, const rx_solving_options *op, int nRec,
@@ -8964,7 +8964,7 @@ static inline void rks_plain_take(const rksTableau &T, rx_solving_options_ind *i
   int istate = 1;
   double dt0 = keep.first(0.0, op, ind, neq, nAll, dydt, xp, yp), x = xp;
   rxRos4Interval(neq, dydt, rk4sPlainJacFor(dydt, op, nAll), yp, &x, xout, &dt0, &istate, op, ind,
-                 rk4sComp(rec, ind, op, nRec, yp, ind->atol2[0], ind->rtol2[0]), NULL);
+                 rk4sComp(rec, ind, op, nRec, yp, ind->atol2[0], ind->rtol2[0]));
   const bool ok = istate > 0 && ind->err == 0 && ind->rc[0] >= 0;
   const rxStepRec *S = rec != NULL ? rxStepScratchEnd(ok) : NULL;
   if (!ok || (rec != NULL && S == NULL)) {
