@@ -30,6 +30,7 @@
   unchanged.  The counters cost 64 bytes a subject instead of 16, which
   `rxMemoryEstimate()` counts.
 
+
 - `method = "liblsodaadj"`: tangent states `rx_as_<state>_<eta>` of a seeded adjoint's model are now moved at the dosing
   records by the event sensitivities (`eventSens = "jump"`), as `rx__sens_` states are, and the backward sweep transposes
   those jumps.  A model with etas in `f()`, `alag()`, `rate()` or `dur()` then needs no dosed copies of its tangents, any
@@ -176,6 +177,10 @@
 - `rxOptExpr()`: a model with a number of 15 significant digits that ends in 1 or 9 (`0.892198252055701`, common after a
   constant such as `(WT/70)^0.75` is folded) is optimized by the C pass; it fell back to the much slower R pass.  The
   optimized text is unchanged.
+- The liblsoda adjoint keeps its steps in the step record that is meant for every solver, and a solve that keeps its
+  record for the gradient does so in that record's slots; its own store is gone.  A solve that keeps its record needs
+  fewer instructions.  The test for unstable Adams steps in the backward sweep is a threshold found once per order,
+  which makes the gradient of a stiff model faster.  Results are bit-identical.
 
 - Model libraries are built by calling `make` with the makefiles `R CMD SHLIB` would use, instead of through `R CMD SHLIB`
   (Unix only; same flags and the same library, one R start-up less per model, about 0.2 s).
