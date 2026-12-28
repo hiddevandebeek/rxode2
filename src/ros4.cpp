@@ -15,12 +15,13 @@
 
 // ros4's system: a forward-sensitivity model with the plain states' Jacobian
 // as a block system (blk, the caller's); one with the whole analytic Jacobian
-// with its layout for the block solve of that.  blk NULL: jac is the whole Jacobian
+// with its layout for the block solve of that
 static inline std::pair<rxode2_system, rxode2_system_ros4_second>
-rxRos4System(rx_solving_options_ind *ind, t_dydt c_dydt, t_calc_jac jac, int *neq, int neqOde, rxSensBlk *blk) {
-  const bool block = blk != NULL && rxSensBlkSetup(*blk, jac, neqOde);
+rxRos4System(rx_solving_options_ind *ind, t_dydt c_dydt, t_calc_jac jac, int *neq, int neqOde, rxSensBlk &blk) {
+  // (a Jacobian of the caller's own is not the installed model's)
+  const bool block = jac == rxJacFor(c_dydt) && rxSensBlkSetup(blk, jac, neqOde);
   auto sys = make_rxode2_system_ros4(ind, c_dydt, jac, neq, neqOde);
-  if (block) sys.second.blk = blk;
+  if (block) sys.second.blk = &blk;
   if (sys.second.blk == NULL && jac != NULL) {
     const int *pl = rxRos4LayTls;  // a peer's own layout (ind_solve_peer())
     sys.second.blkN = pl != NULL ? pl[0] : rxRos4BlkN;
@@ -74,7 +75,7 @@ extern "C" void ind_ros4_0(rx_solve *rx, rx_solving_options *op, int solveid, in
   keep.acrossDoses = false;
 
   rxSensBlk blk;
-  auto sys = rxRos4System(ind, c_dydt, rxJacFor(c_dydt), neq, neqOde, &blk);
+  auto sys = rxRos4System(ind, c_dydt, rxJacFor(c_dydt), neq, neqOde, blk);
   
   double *yp;
   
@@ -321,18 +322,16 @@ static inline double ros4FirstStep(double dt0, const rx_solving_options *op, con
   return ind->autoHcur > 0.0 ? ind->autoHcur : op->HMIN > 0.0 ? op->HMIN : 1e-4;
 }
 // One ros4 solve of [xp, xout] from the step *dt0 (0: the default start); *dt0 becomes the step to take next.
-// comp: the sensitivity in the error test (NULL: a plain solve).  blk: for the block system of the model's own
-// Jacobian.  The adjoint gives none: the Jacobian lines of its expansion are those of all states that move (its
-// sensitivity states have d/dt() = 0) although they look like a sensitivity model's plain ones, and its record holds
-// the Jacobian of the step
+// comp: the sensitivity in the error test (NULL: a plain solve)
 void rxRos4Interval(int *neq, t_dydt c_dydt, t_calc_jac jac, double *yp, double *xp, double xout, double *dt0,
                     int *istate, rx_solving_options *op, rx_solving_options_ind *ind,
-                    rxAdjComp *comp, rxSensBlk *blk) {
+                    rxAdjComp *comp) {
   int eff = rxEffNeq(ind, op);
   int neqOde = eff - op->numLin - op->numLinSens - op->numLinCarry;
   typedef boost::numeric::ublas::vector<double> state_type;
   using boost::numeric::odeint::rosenbrock4_controller;
 
+  rxSensBlk blk;
   auto sys = rxRos4System(ind, c_dydt, jac, neq, neqOde, blk);
   if (neqOde > 0) {
       const double atol = ind->atol2[0], rtol = ind->rtol2[0];
@@ -385,8 +384,7 @@ void rxRos4Interval(int *neq, t_dydt c_dydt, t_calc_jac jac, double *yp, double 
 extern "C" void ros4_solveWith1Pt(int *neq, double *yp, double *xp, double xout, int *istate,
                                   rx_solving_options *op, rx_solving_options_ind *ind) {
   double dt0 = 0.0;
-  rxSensBlk blk;
-  rxRos4Interval(neq, dydt, rxJacFor(dydt), yp, xp, xout, &dt0, istate, op, ind, NULL, &blk);
+  rxRos4Interval(neq, dydt, rxJacFor(dydt), yp, xp, xout, &dt0, istate, op, ind, NULL);
 }
 
 // Solve one dense segment [xp, xout] with ros4 (see rxOdeintDenseSegment).
@@ -409,7 +407,7 @@ int rxRos4DenseSegment(rx_solve *rx, rx_solving_options *op, rx_solving_options_
   error_stepper_type stepper(ind->atol2[0], ind->rtol2[0], maxdt, stepper_base_type());
   dense_stepper_type dense_stepper(stepper);
   rxSensBlk blk;
-  auto sys = rxRos4System(ind, c_dydt, rxJacFor(c_dydt), neq, neqOde, &blk);
+  auto sys = rxRos4System(ind, c_dydt, rxJacFor(c_dydt), neq, neqOde, blk);
 
   double dt = (ind->autoHcur > 0.0) ? ind->autoHcur : (op->HMIN > 0.0 ? op->HMIN : 1e-4);
   sys.first.xout_ = xout;
