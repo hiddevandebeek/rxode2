@@ -94,14 +94,7 @@ public:
     nOrd = 1 + *(std::max_element)(order.begin(), order.end());
     na = (int)idx.size();
     if (na == 0) return;
-    maxRatio = RXSS_ANDERSON_MAXRATIO;
-    for (int j = 0; j < na; j++) {
-      if (ssRtol[idx[j]] > 0.0 && 0.1/ssRtol[idx[j]] < maxRatio) {
-        maxRatio = 0.1/ssRtol[idx[j]];
-      }
-    }
-    ceilRatio[0] = maxRatio;
-    for (int c = 1; c < RXSS_ANDERSON_NCLASS; c++) ceilRatio[c] = ceilRatio[c - 1]*maxRatio;
+    setCeilings(ssRtol);
     m = RXSS_ANDERSON_DEPTH;
     dF.assign((size_t)m*na, 0.0);
     dG.assign((size_t)m*na, 0.0);
@@ -187,6 +180,18 @@ public:
   }
 
 private:
+  // the divergence ceiling of each class of states
+  void setCeilings(const double *ssRtol) {
+    maxRatio = RXSS_ANDERSON_MAXRATIO;
+    for (int j = 0; j < na; j++) {
+      if (ssRtol[idx[j]] > 0.0 && 0.1/ssRtol[idx[j]] < maxRatio) {
+        maxRatio = 0.1/ssRtol[idx[j]];
+      }
+    }
+    ceilRatio[0] = maxRatio;
+    for (int c = 1; c < RXSS_ANDERSON_NCLASS; c++) ceilRatio[c] = ceilRatio[c - 1]*maxRatio;
+  }
+
   // The next input xn (it holds g).  The columns are solved in turn: a solved
   // one repeats its input, so once those of the lower orders are solved, b of
   // order top is constant and its columns take the solution with I - Phi.  The
@@ -335,7 +340,20 @@ private:
     return eRtol[idx[j]]*(std::max)(fabs(g[j]), fabs(gPrev[j])) + eAtol[idx[j]];
   }
 
-  // the changes since the last cycle.  The order top was moved while the lower
+  // the changes since the last cycle, into place t of the history
+  void store(int t, const std::vector<double> &f, const std::vector<double> &g) {
+    for (int j = 0; j < na; j++) {
+      const double df = f[j] - fPrev[j], dg = g[j] - gPrev[j], e = noise(j, g);
+      // (next to sensitivities a state that moved by the error only did not
+      // move: in another column that error can be large)
+      const bool none = nOrd > 1 && fabs(df) <= e && fabs(dg) <= e;
+      dF[(size_t)t*na + j] = none ? 0.0 : df;
+      dG[(size_t)t*na + j] = none ? 0.0 : dg;
+      dT[(size_t)t*na + j] = e;
+    }
+  }
+
+  // Keep the changes since the last cycle.  The order top was moved while the lower
   // ones repeated their input, so each of its columns is a pair (dS, Phi dS).
   // It takes the oldest place, next to sensitivities the oldest one that the
   // last fit did not use, and none when it is all solver error
@@ -348,15 +366,7 @@ private:
       int t = head;
       for (int h = m; top > 0 && h--;) if (!used[(head + h) % m]) t = (head + h) % m;
       ord[t] = top;
-      for (int j = 0; j < na; j++) {
-        const double df = f[j] - fPrev[j], dg = g[j] - gPrev[j], e = noise(j, g);
-        // (next to sensitivities a state that moved by the error only did not
-        // move: in another column that error can be large)
-        const bool none = nOrd > 1 && fabs(df) <= e && fabs(dg) <= e;
-        dF[(size_t)t*na + j] = none ? 0.0 : df;
-        dG[(size_t)t*na + j] = none ? 0.0 : dg;
-        dT[(size_t)t*na + j] = e;
-      }
+      store(t, f, g);
       if (t == head) head = (head + 1) % m;
     }
     std::copy(f.begin(), f.end(), fPrev.begin());
