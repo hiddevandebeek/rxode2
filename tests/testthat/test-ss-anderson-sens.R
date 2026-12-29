@@ -220,4 +220,66 @@ rxTest({
     .d <- (.cenL(2e-4 + .h) - .cenL(2e-4 - .h)) / (2 * .h)
     expect_equal(.aa$rx__sens_center_BY_cl__, .d, tolerance = 1e-4)
   })
+
+  test_that("two parameters up to the third order reach the steady state, with one and two compartments", {
+    # the sensitivities to every parameter share the matrix of the one-cycle map with the states, a repeated eigenvalue
+    # no joint fit resolves: they are solved as columns with that one matrix, order by order
+    .mono <- quote(100 * exp(-cl / v * t) / (1 - exp(-cl / v * 24)))
+    .s <- "((cl / v + 2 / v + 2 / 60 + sqrt((cl / v + 2 / v + 2 / 60)^2 - 4 * cl / v * 2 / 60)) / 2)"
+    .l <- paste0("(cl / v * 2 / 60 / ", .s, ")")
+    .part <- function(a, b) sprintf("(%s - 2 / 60) / (%s - %s) * exp(-%s * t) / (1 - exp(-%s * 24))", a, a, b, a, a)
+    .bi <- str2lang(paste0("100 * (", .part(.s, .l), " + ", .part(.l, .s), ")"))
+    .one <- "d/dt(center) <- -cl / v * center"
+    .two <- "d/dt(center) <- -cl / v * center - 2 / v * center + 2 / 60 * peri\nd/dt(peri) <- 2 / v * center - 2 / 60 * peri"
+    .cases <- list(list(.one, .mono, c(2e-1, 2e-3, 2e-4)), list(.two, .bi, c(2e-1, 2e-2)))
+    .by <- list(character(0), "cl", "v", c("cl", "cl"), c("v", "cl"), c("cl", "cl", "cl"))
+    for (.case in .cases) {
+      .m <- rxode2(.case[[1]], calcSens = c("cl", "v"), calcSens2 = c("cl", "v"), calcSens3 = "cl")
+      for (.cl in .case[[3]]) {
+        for (.tm in list(c(1, 4), 24, c(0.5, 1, 2, 4, 8, 12, 24), c(0.1, 23.9))) {
+          .ev <- et(amt = 100, cmt = "center", ii = 24, ss = 1) |> et(.tm, cmt = "center")
+          for (.ctl in list(list(), list(atol = 1e-12, rtol = 1e-12, ssRtol = 1e-8, maxSS = 300L))) {
+            expect_no_warning(.r <- as.data.frame(do.call(rxSolve, c(list(.m, c(cl = .cl, v = 30), .ev), .ctl))))
+            for (.b in .by) {
+              .e <- Reduce(D, .b, .case[[2]])
+              .n <- if (length(.b)) paste0("rx__sens_center_BY_", paste(.b, collapse = "_BY_"), "__") else "center"
+              .ref <- vapply(.tm, function(t) eval(.e, list(cl = .cl, v = 30, t = t)), numeric(1))
+              expect_equal(.r[[.n]], .ref, tolerance = 1e-5, label = paste(.n, .cl))
+            }
+          }
+        }
+      }
+    }
+  })
+
+  test_that("saturable elimination: the sensitivities are those of a long plain iteration", {
+    .m <- rxode2("d/dt(center) <- -vm * center / v / (km + center / v)", calcSens = c("vm", "km"), calcSens2 = c("vm", "km"))
+    for (.dur in c(0, 2, 30)) {
+      .ev <- et(amt = 100, cmt = "center", ii = 24, ss = 1, dur = .dur) |> et(c(1, 12, 24), cmt = "center")
+      .solve <- function(...) {
+        as.data.frame(rxSolve(.m, c(vm = 5, km = 1, v = 30), .ev, atol = 1e-12, rtol = 1e-12, ...))
+      }
+      expect_no_warning(.aa <- .solve(ssRtol = 1e-8, maxSS = 100L))
+      expect_equal(.aa, .solve(ssMethod = "iterate", ssRtol = 1e-12, ssAtol = 1e-12), tolerance = 1e-6)
+    }
+  })
+
+  test_that("a conserved sum (singular I - Phi) keeps its start value, whatever the round-off", {
+    .m <- rxode2(
+      "d/dt(depot) = -ka*depot
+      d/dt(central) = ka*depot - k*central - kon*central*r + koff*rc
+      d/dt(r) = -kon*central*r + koff*rc
+      d/dt(rc) = kon*central*r - koff*rc
+      r(0) = exp(tb)",
+      calcSens = c("k", "tb")
+    )
+    for (.d in c(0, 1e-15, 1e-13)) {
+      .ev <- et(amt = 100, cmt = "depot", ii = 12, ss = 1) |> et(c(1, 4, 8, 12))
+      .p <- c(ka = 1.2, k = 0.3 * (1 + .d), tb = 2, kon = 0.02, koff = 0.5)
+      expect_no_warning(.r <- as.data.frame(rxSolve(.m, .p, .ev, atol = 1e-10, rtol = 1e-10, ssRtol = 1e-10)))
+      expect_equal(.r$r + .r$rc, rep(exp(2), 4), tolerance = 1e-7)
+      expect_equal(.r$rx__sens_r_BY_tb__ + .r$rx__sens_rc_BY_tb__, rep(exp(2), 4), tolerance = 1e-7)
+      expect_lt(max(abs(.r$rx__sens_r_BY_k__ + .r$rx__sens_rc_BY_k__)), 1e-6)
+    }
+  })
 })

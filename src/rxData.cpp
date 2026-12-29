@@ -10040,8 +10040,8 @@ extern "C" const void *rxSensLayNone(void) {
   static const rxSensLay none;
   return &none;
 }
-// The sensitivity orders, rows and columns of the neq states of `lay` (NULL: the installed model); NULL when there are no
-// sensitivities, or the layout is of another width
+// The sensitivity orders, rows and columns of the neq states of `lay` (NULL: the installed model); NULL when there
+// are no sensitivities, or the layout is of another width
 extern "C" const int *rxSensLayDepth(const void *lay, int neq) {
   const rxSensLay *L = lay == NULL ? &rxSensLayGlobal : (const rxSensLay*)lay;
   return (int)L->depth.size() == 3*neq && neq > 0 ? L->depth.data() : NULL;
