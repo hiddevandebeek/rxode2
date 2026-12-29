@@ -230,7 +230,8 @@ rxTest({
     .part <- function(a, b) sprintf("(%s - 2 / 60) / (%s - %s) * exp(-%s * t) / (1 - exp(-%s * 24))", a, a, b, a, a)
     .bi <- str2lang(paste0("100 * (", .part(.s, .l), " + ", .part(.l, .s), ")"))
     .one <- "d/dt(center) <- -cl / v * center"
-    .two <- "d/dt(center) <- -cl / v * center - 2 / v * center + 2 / 60 * peri\nd/dt(peri) <- 2 / v * center - 2 / 60 * peri"
+    .two <- "d/dt(center) <- -cl / v * center - 2 / v * center + 2 / 60 * peri
+      d/dt(peri) <- 2 / v * center - 2 / 60 * peri"
     .cases <- list(list(.one, .mono, c(2e-1, 2e-3, 2e-4)), list(.two, .bi, c(2e-1, 2e-2)))
     .by <- list(character(0), "cl", "v", c("cl", "cl"), c("v", "cl"), c("cl", "cl", "cl"))
     for (.case in .cases) {
@@ -253,7 +254,8 @@ rxTest({
   })
 
   test_that("saturable elimination: the sensitivities are those of a long plain iteration", {
-    .m <- rxode2("d/dt(center) <- -vm * center / v / (km + center / v)", calcSens = c("vm", "km"), calcSens2 = c("vm", "km"))
+    .p <- c("vm", "km")
+    .m <- rxode2("d/dt(center) <- -vm * center / v / (km + center / v)", calcSens = .p, calcSens2 = .p)
     for (.dur in c(0, 2, 30)) {
       .ev <- et(amt = 100, cmt = "center", ii = 24, ss = 1, dur = .dur) |> et(c(1, 12, 24), cmt = "center")
       .solve <- function(...) {

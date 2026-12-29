@@ -95,8 +95,8 @@ public:
     colOf.clear();
     nr = neq;
     nc = lay == NULL ? 1 : 1 + *(std::max_element)(lay + 2*neq, lay + 3*neq);
-    at.assign((size_t)nc*nr, -1);
-    order.assign(nc, 0);
+    rxMemAssign(fixed, at, (size_t)nc*nr, -1);
+    rxMemAssign(fixed, order, nc, 0);
     for (int k = 0; k < neq; k++) {
       if (std::isfinite(ssAtol[k]) && std::isfinite(ssRtol[k])) {
         int c = lay == NULL ? 0 : lay[2*neq + k];
@@ -121,15 +121,15 @@ public:
     m = RXSS_ANDERSON_DEPTH;
     dF.assign((size_t)m*na, 0.0);
     dG.assign((size_t)m*na, 0.0);
-    dTol.assign((size_t)m*na, 0.0);
+    rxMemAssign(fixed, dTol, (size_t)m*na, 0.0);
     fPrev.assign(na, 0.0);
     gPrev.assign(na, 0.0);
-    clear.assign((size_t)m*nc, 0.0);
-    nOk.assign(nc, 0);
-    isHeld.assign(nc, 0);
+    rxMemAssign(fixed, clear, (size_t)m*nc, 0.0);
+    rxMemAssign(fixed, nOk, nc, 0);
+    rxMemAssign(fixed, isHeld, nc, 0);
     polished = false;
-    nFlat.assign(nc, 0);
-    holdAt.assign(nc, 0.0);
+    rxMemAssign(fixed, nFlat, nc, 0);
+    rxMemAssign(fixed, holdAt, nc, 0.0);
     gLast.assign(neq, 0.0);
     xPrev.assign(neq, 0.0);
     x0.assign(neq, 0.0);
@@ -489,7 +489,6 @@ private:
     const int np = (int)pr.size();
     int k = 0;
     for (int t = 0; t < np && (nc == 1 || k < nr); t++) {
-      Q.resize((size_t)(k + 1)*nr);
       double *q = &Q[(size_t)k*nr];
       double n0 = 0.0;
       for (int i = 0; i < nr; i++) {
@@ -514,7 +513,7 @@ private:
       R[(size_t)k*np + k] = nn;
       pr[k++] = pr[t];
     }
-    pr.resize(k);
+    pr.erase(pr.begin() + k, pr.end());
   }
 
   // weighted least squares min ||W(f - dF gamma)|| for column c, then
@@ -523,7 +522,7 @@ private:
   bool extrapolate(int c, const std::vector<double> &f, std::vector<double> &xn) const {
     std::vector<pairT> pr = pairsFor(c);
     const int np = (int)pr.size();
-    std::vector<double> Q, R((size_t)np*np, 0.0);
+    std::vector<double> Q((size_t)np*nr), R((size_t)np*np, 0.0);
     orthogonalize(c, Q, R, pr);
     const int k = (int)pr.size();
     if (k == 0) return false;
