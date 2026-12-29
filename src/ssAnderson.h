@@ -343,13 +343,9 @@ private:
   // the changes since the last cycle, into place t of the history
   void store(int t, const std::vector<double> &f, const std::vector<double> &g) {
     for (int j = 0; j < na; j++) {
-      const double df = f[j] - fPrev[j], dg = g[j] - gPrev[j], e = noise(j, g);
-      // (next to sensitivities a state that moved by the error only did not
-      // move: in another column that error can be large)
-      const bool none = nOrd > 1 && fabs(df) <= e && fabs(dg) <= e;
-      dF[(size_t)t*na + j] = none ? 0.0 : df;
-      dG[(size_t)t*na + j] = none ? 0.0 : dg;
-      dT[(size_t)t*na + j] = e;
+      dF[(size_t)t*na + j] = f[j] - fPrev[j];
+      dG[(size_t)t*na + j] = g[j] - gPrev[j];
+      dT[(size_t)t*na + j] = noise(j, g);
     }
   }
 
@@ -391,9 +387,14 @@ private:
   // the size below which what is left of it is round-off
   struct pairT { int t, c; double cut; };
 
-  // state of row i in column c (-1: none, it is and stays zero), and its
+  // The state of row i in column c; -1 for none, or for a sensitivity that is
+  // and stays zero (eg. the depot's to the clearance): nothing is to be solved
+  // for, and the error of another column's pair must not get into it.  And its
   // weight in a fit
-  int state(int c, int i) const { return at[(size_t)c*nr + i]; }
+  int state(int c, int i) const {
+    int j = at[(size_t)c*nr + i];
+    return c > 0 && j >= 0 && gPrev[j] == 0.0 && fPrev[j] == 0.0 ? -1 : j;
+  }
   double weight(int c, int i) const {
     int j = state(c, i);
     if (j < 0) j = state(0, i);
@@ -412,9 +413,8 @@ private:
         double n0 = 0.0;
         for (int i = 0; i < nr; i++) {
           int j = state(p, i);
-          double wi = weight(c, i);
-          Q.push_back(j < 0 ? 0.0 : dF[(size_t)t*na + j]*wi);
-          E.push_back(j < 0 ? 0.0 : dT[(size_t)t*na + j]*wi);
+          Q.push_back(j < 0 ? 0.0 : dF[(size_t)t*na + j]*weight(c, i));
+          E.push_back(j < 0 ? 0.0 : dT[(size_t)t*na + j]*weight(c, i));
           n0 += Q.back()*Q.back();
         }
         pr.push_back({t, p, 1e-10*sqrt(n0)});
