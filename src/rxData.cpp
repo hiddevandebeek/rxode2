@@ -9786,7 +9786,8 @@ struct rxSensLay {
   int ros4[2] = {0, 0};  // {ros4N, ros4Max} for rxRos4LayTls (the cached layouts live for the process)
   std::vector<int> off, row, pat, dep, col;
   rxLsodaLay lsoda = {0, 0, NULL, NULL, NULL, NULL, NULL, 0};
-  // per state, the order of its forward sensitivity (ssAnderson.h); empty when there is none
+  // the order of each state's forward sensitivity, then each state's row, then its column (ssAnderson.h); empty when
+  // there is no sensitivity
   std::vector<int> depth;
 };
 
@@ -9795,21 +9796,34 @@ static bool rxSensStart(const std::string &s, const char *pre) {
 }
 // The order of each forward-sensitivity state: 0 for a model state, 1 for rx__sens_<cmt>_BY_<p>__, and one more
 // for each lower-order state the name extends (rx__sens_<cmt>_BY_<p>__ for ..._BY_<p>_BY_<q>__).  A _BY_ that is
-// part of a compartment or parameter name is not an order.  Empty when the model has no sensitivities.
+// part of a compartment or parameter name is not an order.  Then the row of each state (<cmt>'s number among the model
+// states) and its column (0 for the model states, one number for each <p>...).  Empty when the model has no
+// sensitivities.
 static std::vector<int> rxSensDepth(const std::vector<std::string> &state) {
   std::vector<std::string> base;
   std::unordered_set<std::string> all(state.begin(), state.end());
+  std::unordered_map<std::string, int> row, col;
   for (const std::string &s : state) {
-    if (!rxSensStart(s, "rx__sens_")) base.push_back(s);
+    if (rxSensStart(s, "rx__sens_")) continue;
+    row[s] = (int)base.size();
+    base.push_back(s);
   }
   std::vector<int> depth;
-  if (base.size() == state.size()) return depth;
-  rxMemResize(fixed, depth, state.size(), 0);
-  for (size_t k = 0; k < state.size(); k++) {
+  const size_t n = state.size();
+  if (base.size() == n) return depth;
+  rxMemResize(fixed, depth, 3*n, 0);
+  for (size_t k = 0; k < n; k++) {
     const std::string &cur = state[k];
-    if (!rxSensStart(cur, "rx__sens_")) continue;
+    if (!rxSensStart(cur, "rx__sens_")) {
+      depth[n + k] = row[cur];
+      continue;
+    }
     depth[k] = 1;
     const std::string cmt = rxSsHoldCmt(cur, base, all);
+    // (a name without a model state is a column of its own)
+    if (cmt != cur) depth[n + k] = row[cmt];
+    const std::string suf = cmt == cur ? cur : cur.substr(cmt.size() + 9);
+    depth[2*n + k] = col.emplace(suf, (int)col.size() + 1).first->second;
     for (size_t pos = cur.find("_BY_", cmt.size() + 13); pos != std::string::npos; pos = cur.find("_BY_", pos + 4)) {
       depth[k] += all.count(cur.substr(0, pos) + "__") > 0;
     }
@@ -10113,11 +10127,11 @@ extern "C" const void *rxSensLayNone(void) {
   static const rxSensLay none;
   return &none;
 }
-// The sensitivity orders of the neq states of `lay` (NULL: the installed model); NULL when there are no
-// sensitivities, or the layout is of another width
+// The sensitivity orders, rows and columns of the neq states of `lay` (NULL: the installed model); NULL when there
+// are no sensitivities, or the layout is of another width
 extern "C" const int *rxSensLayDepth(const void *lay, int neq) {
   const rxSensLay *L = lay == NULL ? &rxSensLayGlobal : (const rxSensLay*)lay;
-  return (int)L->depth.size() == neq && neq > 0 ? L->depth.data() : NULL;
+  return (int)L->depth.size() == 3*neq && neq > 0 ? L->depth.data() : NULL;
 }
 
 // background model compiles still pending (R/compileAsync.R): loading or binding a
