@@ -66,6 +66,12 @@
 #define RXSS_ANDERSON_SAME 0.9
 #define RXSS_ANDERSON_FLOOR 0.1
 #define RXSS_ANDERSON_NSETTLED 2
+// a column is held (hold()) once its change is this share of the tolerance,
+// or below RXSS_ANDERSON_NOISE of it and for the second time not smaller than
+// the cycle before: that is the solver's noise, as its steps change with the
+// columns still moving
+#define RXSS_ANDERSON_HOLD 1e-3
+#define RXSS_ANDERSON_NOISE 0.03
 
 class rxSsAnderson {
 public:
@@ -115,11 +121,15 @@ public:
     m = RXSS_ANDERSON_DEPTH;
     dF.assign((size_t)m*na, 0.0);
     dG.assign((size_t)m*na, 0.0);
+    dTol.assign((size_t)m*na, 0.0);
     fPrev.assign(na, 0.0);
     gPrev.assign(na, 0.0);
     clear.assign((size_t)m*nc, 0.0);
     nOk.assign(nc, 0);
     isHeld.assign(nc, 0);
+    polished = false;
+    nFlat.assign(nc, 0);
+    holdAt.assign(nc, 0.0);
     gLast.assign(neq, 0.0);
     xPrev.assign(neq, 0.0);
     x0.assign(neq, 0.0);
@@ -192,6 +202,14 @@ public:
     if (pr < 0) return fallBack();
     // diverging: drop the history and take a plain step
     if (pr > 0) return restart();
+    return accelerate(yp, x, f, g);
+  }
+
+private:
+  // the next input: the columns up to the order top solved, the held ones
+  // repeated, the others P(x)
+  bool accelerate(double *yp, const double *x, const std::vector<double> &f,
+                  std::vector<double> &g) {
     std::vector<double> xn = g;
     bool any = false;
     for (int c = 0; c < nc; c++) {
@@ -207,11 +225,9 @@ public:
     return true;
   }
 
-private:
-  // a sensitivity's one-cycle change |P(x) - x| has really shrunk: it is not
-  // only small beside a value the accelerator extrapolated to
-  // (RXSS_ANDERSON_SHRINK)
-  // of column c
+  // the one-cycle change |P(x) - x| of a sensitivity's column c has really
+  // shrunk: it is not only small beside a value the accelerator extrapolated
+  // to (RXSS_ANDERSON_SHRINK)
   bool contracted(int c, const double *x, const double *yp) const {
     if (order[c] == 0) return true;
     for (int j = 0; j < na; j++) {
@@ -226,31 +242,56 @@ private:
     return true;
   }
 
-  // A column is held once its lower orders are, its cycles pass the
-  // steady-state test (a sensitivity's RXSS_ANDERSON_NSETTLED times in a row)
-  // and its input is settled, or its change no longer shrinks (what is left is
-  // the solver's noise, which the next solve would only enlarge).  Its input
-  // is then repeated, so the columns above it see a constant b
+  // A column is held once its lower orders are and its change has nothing left
+  // to solve for (RXSS_ANDERSON_HOLD, RXSS_ANDERSON_NOISE).  Its input is then
+  // repeated, so the columns above it see a constant b.  It is released when
+  // its change grows again or a lower order is released
   bool held(int c) const { return isHeld[c] != 0; }
+  void release(int c) {
+    isHeld[c] = 0;
+    nOk[c] = nFlat[c] = 0;
+  }
   void hold(const double *x, const double *yp,
             const double *ssAtol, const double *ssRtol) {
-    int open = RXSS_ANDERSON_NCLASS; // lowest order with a column not held
-    for (int c = 0; c < nc; c++) if (!held(c)) open = (std::min)(open, order[c]);
-    for (int c = 0; nc > 1 && c < nc; c++) {
-      if (held(c) || order[c] > open) continue;
-      double chg = 0.0, old = 0.0, move = 0.0;
-      for (int j = 0; j < na; j++) {
-        if (colOf[j] != c) continue;
-        int k = idx[j];
-        double tol = ssRtol[k]*fabs(yp[k]) + ssAtol[k];
-        chg = (std::max)(chg, fabs(yp[k] - x[k])/tol);
-        old = (std::max)(old, fabs(fPrev[j])/tol);
-        move = (std::max)(move, fabs(x[k] - xPrev[k])/tol);
-      }
-      nOk[c] = chg < 1.0 && contracted(c, x, yp) ? nOk[c] + 1 : 0;
-      isHeld[c] = order[c] == 0 ? nOk[c] > 0 && move < 1.0 :
-        nOk[c] >= RXSS_ANDERSON_NSETTLED && (move < 1.0 || chg > RXSS_ANDERSON_PROGRESS*old);
+    if (nc == 1) return;
+    // once all are held the solver's steps no longer change: what was noise
+    // before is solved for, once
+    if (!polished && std::count(isHeld.begin(), isHeld.end(), 1) == nc) {
+      polished = true;
+      for (int c = 0; c < nc; c++) if (holdAt[c] > RXSS_ANDERSON_HOLD) release(c);
     }
+    bool lower = true; // all lower orders are held
+    for (int o = 0; o < RXSS_ANDERSON_NCLASS; o++) {
+      bool all = lower;
+      for (int c = 0; c < nc; c++) {
+        if (order[c] != o) continue;
+        if (lower) holdColumn(c, x, yp, ssAtol, ssRtol);
+        else release(c);
+        all = all && held(c);
+      }
+      lower = all;
+    }
+  }
+  void holdColumn(int c, const double *x, const double *yp,
+                  const double *ssAtol, const double *ssRtol) {
+    double chg = 0.0, old = 0.0; // this and the last cycle's change
+    for (int j = 0; j < na; j++) {
+      if (colOf[j] != c) continue;
+      int k = idx[j];
+      double tol = ssRtol[k]*fabs(yp[k]) + ssAtol[k];
+      chg = (std::max)(chg, fabs(yp[k] - x[k])/tol);
+      old = (std::max)(old, fabs(fPrev[j])/tol);
+    }
+    if (held(c)) {
+      if (chg > 2.0*holdAt[c]) isHeld[c] = 0;
+      return;
+    }
+    holdAt[c] = (std::max)(chg, RXSS_ANDERSON_HOLD);
+    nOk[c] = chg < 1.0 && contracted(c, x, yp) ? nOk[c] + 1 : 0;
+    if (nOk[c] < (c == 0 ? 1 : RXSS_ANDERSON_NSETTLED)) return;
+    if (chg < RXSS_ANDERSON_NOISE && chg > RXSS_ANDERSON_PROGRESS*old) nFlat[c]++;
+    isHeld[c] = chg <= RXSS_ANDERSON_HOLD || (chg < RXSS_ANDERSON_NOISE && nFlat[c] >= 2);
+    if (held(c)) stall = 0; // a column solved is progress
   }
 
   // per column, whether its input differs from the last cycle's
@@ -337,9 +378,9 @@ private:
     return true;
   }
 
-  // clear: per column, how far the change of its residual stands out of the
-  // steady-state tolerance; 0 when the pair says nothing about Phi (its own
-  // input repeated, or b changed with a lower order's).  Next to
+  // clear: per column, its largest change of the residual in units of the
+  // steady-state tolerance dTol; 0 when the pair says nothing about Phi (its
+  // own input repeated, or b changed with a lower order's).  Next to
   // sensitivities a cycle without a clear pair does not displace an older one
   void pushHistory(const std::vector<double> &f, const std::vector<double> &g,
                    const std::vector<char> &moved,
@@ -355,9 +396,8 @@ private:
         df[j] = f[j] - fPrev[j];
         dg[j] = g[j] - gPrev[j];
         int c = colOf[j], k = idx[j];
-        if (moved[c] && order[c] <= low) {
-          cl[c] = (std::max)(cl[c], fabs(df[j])/(ssRtol[k]*fabs(g[j]) + ssAtol[k]));
-        }
+        double tol = dTol[(size_t)head*na + j] = ssRtol[k]*fabs(g[j]) + ssAtol[k];
+        if (moved[c] && order[c] <= low) cl[c] = (std::max)(cl[c], fabs(df[j])/tol);
       }
       if (nc == 1 || *(std::max_element)(cl, cl + nc) > RXSS_ANDERSON_FLOOR) {
         head = (head + 1) % m;
@@ -388,35 +428,43 @@ private:
     } else if (++stall > RXSS_ANDERSON_STALL) {
       return -1;
     }
-    // (a sensitivity's pairs are exact, so there is nothing to drop)
-    return (top == 0 && r > RXSS_ANDERSON_RESTART*best) ? 1 : 0;
+    return (nc == 1 && r > RXSS_ANDERSON_RESTART*best) ? 1 : 0;
   }
 
   // a pair of cycles of one column: t is its place in the ring buffers
   struct pairT { int t, c; double clear; };
 
-  // the pairs column c is fitted to, best first.  The model states have their
-  // own, newest first.  A sensitivity has those of all the sensitivities,
-  // which are exact, then the model states'; the clearest first, as the
-  // changes of a settled column are round-off
+  // the pairs column c is fitted to.  The model states have their own, newest
+  // first.  A sensitivity has those of all the sensitivities, which are
+  // exact, then the model states'; the clearest first, as the changes of a
+  // settled column are round-off
   std::vector<pairT> pairsFor(int c) const {
     std::vector<pairT> ret;
     for (int h = 0; h < nHist; h++) {
       int t = (head - 1 - h + 2*m) % m;
-      if (c == 0) {
-        ret.push_back({t, 0, 0.0});
-        continue;
-      }
-      for (int p = 0; p < nc; p++) {
-        double cl = clear[(size_t)t*nc + p];
-        if (cl > 0.0) ret.push_back({t, p, cl});
+      for (int p = 0; p < (c == 0 ? 1 : nc); p++) {
+        if (nc == 1 || clear[(size_t)t*nc + p] > 0.0) ret.push_back({t, p, 0.0});
       }
     }
+    if (nc == 1) return ret;
+    for (pairT &p : ret) p.clear = pairClear(c, p);
     if (c == 0) return ret;
     std::stable_sort(ret.begin(), ret.end(), [](const pairT &a, const pairT &b) {
       return (a.c > 0) != (b.c > 0) ? a.c > 0 : a.clear > b.clear;
     });
     return ret;
+  }
+
+  // a pair's change over its own steady-state tolerance, in the weights of
+  // column c: a state small in c can be mostly the pair's round-off
+  double pairClear(int c, const pairT &p) const {
+    double df = 0.0, tol = 0.0;
+    for (int i = 0; i < nr; i++) {
+      double wi = rowWeight(c, i);
+      df = (std::max)(df, fabs(pairRow(dF, p, i))*wi);
+      tol = (std::max)(tol, pairRow(dTol, p, i)*wi);
+    }
+    return df/tol;
   }
 
   // weight of row i in the fit of column c (a sensitivity state that a pruned
@@ -440,7 +488,7 @@ private:
                      std::vector<pairT> &pr) const {
     const int np = (int)pr.size();
     int k = 0;
-    for (int t = 0; t < np && (c == 0 || k < nr); t++) {
+    for (int t = 0; t < np && (nc == 1 || k < nr); t++) {
       Q.resize((size_t)(k + 1)*nr);
       double *q = &Q[(size_t)k*nr];
       double n0 = 0.0;
@@ -459,8 +507,8 @@ private:
       double nn = 0.0;
       for (int i = 0; i < nr; i++) nn += q[i]*q[i];
       nn = sqrt(nn);
-      // what is left of a sensitivity's pair must stand out of the tolerance
-      double cut = c == 0 ? 1e-10 : RXSS_ANDERSON_FLOOR/pr[t].clear;
+      // (next to sensitivities what is left must stand out of the tolerance)
+      double cut = nc == 1 ? 1e-10 : 1.0/pr[t].clear;
       if (!(nn > cut*n0) || !(n0 > 0.0)) continue;
       for (int i = 0; i < nr; i++) q[i] /= nn;
       R[(size_t)k*np + k] = nn;
@@ -517,10 +565,13 @@ private:
   // the accelerated states: index, order and column
   std::vector<int> idx, cls, colOf;
   // the columns: number, rows of each, the accelerated state at a row (-1:
-  // none), order, cycles in a row within the steady-state test, held
+  // none), order; for hold(): cycles in a row within the steady-state test,
+  // cycles without progress, held, change when held, the one more solve done
   int nc = 1, nr = 0;
-  std::vector<int> at, order, nOk;
+  std::vector<int> at, order, nOk, nFlat;
   std::vector<char> isHeld;
+  std::vector<double> holdAt;
+  bool polished = false;
   // per class of states: residual norm, first residual norm, ceiling ratio
   double rc[RXSS_ANDERSON_NCLASS] = {0.0}, r0c[RXSS_ANDERSON_NCLASS] = {0.0};
   // per class, the largest change of a state not held, in units of its current
@@ -529,7 +580,7 @@ private:
   double ceilRatio[RXSS_ANDERSON_NCLASS] = {1e4, 1e8, 1e12, 1e16};
   int na = 0, nAll = 0, m = RXSS_ANDERSON_DEPTH;
   // ring buffers of the residual and output differences (column-major)
-  std::vector<double> dF, dG, clear;
+  std::vector<double> dF, dG, dTol, clear;
   std::vector<double> fPrev, gPrev, gLast, xPrev, x0, w, fMax;
   int nHist = 0, head = 0;
   bool havePrev = false, haveX = false;
