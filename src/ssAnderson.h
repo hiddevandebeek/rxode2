@@ -25,7 +25,6 @@
 
 #include <vector>
 #include <cmath>
-#include <cfloat>
 #include <algorithm>
 
 // history depth of the accelerator
@@ -67,8 +66,6 @@
 #define RXSS_ANDERSON_SAME 0.9
 #define RXSS_ANDERSON_FLOOR 0.1
 #define RXSS_ANDERSON_NSETTLED 2
-// a change this small beside the largest state of its column is round-off
-#define RXSS_ANDERSON_ROUND (100*DBL_EPSILON)
 
 class rxSsAnderson {
 public:
@@ -198,8 +195,7 @@ public:
     std::vector<double> xn = g;
     bool any = false;
     for (int c = 0; c < nc; c++) {
-      if (order[c] > top || held(c)) continue;
-      if (roundOff(c, f, g) ? repeatRounded(c, x, f, xn) : extrapolate(c, f, xn)) any = true;
+      if (order[c] <= top && !held(c) && extrapolate(c, f, xn)) any = true;
     }
     for (int j = 0; j < na; j++) {
       if (held(colOf[j])) yp[idx[j]] = g[j] = xn[j] = x[idx[j]];
@@ -222,7 +218,7 @@ private:
       if (colOf[j] != c) continue;
       double f = yp[idx[j]] - x[idx[j]];
       double r = fabs(f)*w[j];
-      if (r <= RXSS_ANDERSON_FLOOR || rounded(f, yp[idx[j]])) continue;
+      if (r <= RXSS_ANDERSON_FLOOR) continue;
       if (!(r <= 1.0 || r <= RXSS_ANDERSON_SHRINK*fMax[j])) return false;
       // (growth left over once a larger transient has died out)
       if (havePrev && fabs(f - fPrev[j]) <= RXSS_ANDERSON_SAME*fabs(f)) return false;
@@ -264,32 +260,6 @@ private:
       if (x[idx[j]] != xPrev[idx[j]]) ret[colOf[j]] = 1;
     }
     return ret;
-  }
-
-  // a cycle's change f of a state that is now g is round-off
-  static bool rounded(double f, double g) {
-    return fabs(f) <= RXSS_ANDERSON_ROUND*fabs(g);
-  }
-  // the change of a sensitivity's column is round-off beside its largest
-  // state: the solve with I - Phi would only enlarge it
-  bool roundOff(int c, const std::vector<double> &f, const std::vector<double> &g) const {
-    if (order[c] == 0) return false;
-    double fm = 0.0, gm = 0.0;
-    for (int j = 0; j < na; j++) {
-      if (colOf[j] != c) continue;
-      fm = (std::max)(fm, fabs(f[j]));
-      gm = (std::max)(gm, fabs(g[j]));
-    }
-    return rounded(fm, gm);
-  }
-  // then its states that only round repeat their input, so that a small one
-  // beside them (the plain step) can settle to its own tolerance
-  bool repeatRounded(int c, const double *x, const std::vector<double> &f,
-                     std::vector<double> &xn) const {
-    for (int j = 0; j < na; j++) {
-      if (colOf[j] == c && rounded(f[j], xn[j])) xn[j] = x[idx[j]];
-    }
-    return true;
   }
 
   bool fallBack() {
