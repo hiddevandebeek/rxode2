@@ -153,9 +153,14 @@
     }
     .read <- c(.read, .new)
   }
-  if (records && length(.read) > 0L && any(c(.rxSEres(c(params, .state)), .moves) %in% .when)) {
+  # the history of a parameter holds the same value at every record: read at the event itself, or as first() and
+  # last(), it does not depend on where the records are (.rxSEparHistD() has its derivative)
+  .par <- .h$name[!(.h$var %in% .lhs) & (startsWith(.h$fn, "first") | startsWith(.h$fn, "last"))]
+  .par <- c(.par, setdiff(.h$name[!(.h$var %in% .lhs)], .syms(.ddt)))
+  .rec <- setdiff(.read, .par)
+  if (records && length(.rec) > 0L && any(c(.rxSEres(c(params, .state)), .moves) %in% .when)) {
     .rxHistStop(
-      .h$var[match(.read[1L], .h$name)],
+      .h$var[match(.rec[1L], .h$name)],
       "in a model whose f(), alag(), rate(), dur() or switch time depends on a parameter"
     )
   }
@@ -200,18 +205,20 @@
 #' @param object model
 #' @param params sensitivity parameters
 #' @param what the unsupported use, for the message
+#' @param par also for the history of a parameter; `FALSE` where that has its derivative (.rxSEparHistD())
 #' @return nothing
 #' @noRd
-.rxHistRefuse <- function(object, params, what) {
+.rxHistRefuse <- function(object, params, what, par = TRUE) {
   .call <- grepl("(^|[^A-Za-z0-9_.])(lag|diff|lead|first|last)0?\\(", rxNorm(rxModelVars(object)))
   if (!.call || is.null(.rxHistName(rxModelVars(rxPrune(object)), params)$hist)) {
     return(invisible())
   }
   .m <- .rxLoadPrune(object, FALSE, promoteLinSens = FALSE, histName = params)
   .rxInjectMatExpOdes(.m)
-  .i <- .rxHistSensInfo(.m, params, records = FALSE)
-  if (!is.null(.i)) {
-    .rxHistStop(.i$hist$var[1L], what)
+  .i <- .rxHistSensInfo(.m, params, records = !par)
+  .v <- if (par) .i$hist$var else intersect(.i$hist$var, .m$..mv$lhs)
+  if (length(.v) > 0L) {
+    .rxHistStop(.v[1L], what)
   }
   invisible()
 }

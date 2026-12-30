@@ -730,7 +730,7 @@
   # assignments, each activated only when the data flags that dose.  A numeric
   # default such as `k <- 0.5` stays symbolic so the solve can override it;
   # other constants (`z <- 5; if (t > 1) z <- 2`) are substituted.
-  .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
+  .rxHistRefuse(object, calcSens, "with adjoint sensitivities", par = FALSE)
   .model <- .rxLoadPrune(object, doConst = rxode2::rxModelVars(object)$params, promoteLinSens = FALSE)
   .st <- rxode2::rxStateOde(.model)
   .ns <- length(.st)
