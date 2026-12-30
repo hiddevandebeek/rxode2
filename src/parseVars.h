@@ -215,7 +215,7 @@ static inline int new_or_ith(const char *s) {
     tb.lh = R_Realloc(tb.lh, tb.allocNV, int);
     tb.lho = R_Realloc(tb.lho, tb.allocNV, int);
     tb.interp = R_Realloc(tb.interp, tb.allocNV, int);
-    tb.decl = R_Realloc(tb.decl, tb.allocNV, int);
+    tb.decl = rxMemTag(fixed, R_Realloc(tb.decl, tb.allocNV, int));
     tb.lag = R_Realloc(tb.lag, tb.allocNV, int);
     tb.alag = R_Realloc(tb.alag, tb.allocNV, int);
     tb.ini = R_Realloc(tb.ini, tb.allocNV, int);

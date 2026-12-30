@@ -575,7 +575,7 @@ void reset(void) {
   tb.lho    = R_Calloc(MXSYM, int);
   tb.interp	= R_Calloc(MXSYM, int);
   tb.interpC= 0;
-  tb.decl	= R_Calloc(MXSYM, int);
+  tb.decl	= rxMemTag(fixed, R_Calloc(MXSYM, int));
   tb.inDecl = 0;
   tb.lagArg = -1;
   tb.svPar  = 0;

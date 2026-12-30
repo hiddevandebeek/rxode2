@@ -31,7 +31,7 @@
     .set <- c(.set, sub("~.*$", "", grep("^[A-Za-z0-9_.]+~", .lines, value = TRUE)))
   }
   .set <- setdiff(intersect(mv$params, .set), c(names(mv$ini), names(mv$readFirst)))
-  if (length(.set) == 0L) .set else .rxStartRead(mv, .set)
+  .rxStartRead(mv, .set)
 }
 
 #' The variables that a statement reads before, or while, the model assigns them
@@ -41,9 +41,13 @@
 #'
 #' @param mv model variables
 #' @param vars names
+#' @param any count every read, also in `d/dt()` and below an assignment?
 #' @return the ones of `vars` that are read
 #' @noRd
-.rxStartRead <- function(mv, vars) {
+.rxStartRead <- function(mv, vars, any = FALSE) {
+  if (length(vars) == 0L) {
+    return(vars)
+  }
   .ret <- .set <- character(0)
   .walk <- function(e) {
     .op <- if (is.call(e)) as.character(e[[1L]])[1L] else ""
@@ -58,9 +62,9 @@
       }
     } else if (.op %in% c("=", "<-", "~")) {
       .lhs <- e[[2L]]
-      if (is.name(.lhs) || identical(.lhs[[1L]], quote(mtime))) {
+      if (any || is.name(.lhs) || identical(.lhs[[1L]], quote(mtime))) {
         .ret <<- union(.ret, setdiff(all.vars(e[[3L]]), .set))
-        .set <<- union(.set, all.vars(.lhs))
+        if (!any) .set <<- union(.set, all.vars(.lhs))
       }
     }
   }
@@ -82,6 +86,8 @@
   .mv <- rxModelVars(object)
   .opt <- names(.mv$readFirst)[.mv$readFirst > 0L | vapply(names(.mv$readFirst), .rxStartLagged, NA, mv = .mv)]
   .req <- .rxStartOnce(.mv, tilde)
+  # (one that only the output shows is 0 in a pruned model until it is assigned)
+  .opt <- .rxStartRead(.mv, .opt, any = TRUE)
   .done <- substring(.rxStartNames(.mv), 7L)
   .opt <- setdiff(.opt, .done)
   .req <- setdiff(.req, .done)
