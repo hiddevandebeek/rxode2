@@ -256,4 +256,19 @@ rxTest({
     expect_equal(as.data.frame(rxSolve(m, f))$cp, w$cp)
     unlink(f)
   })
+
+  test_that("adjoint models of a default or an input that the model changes later", {
+    k <- "\nd/dt(center) <- -exp(tcl)*%s/70*center\ncp <- center*%s"
+    e <- et(amt = 100, cmt = "center") |> et(1:3)
+    m <- paste0("WT <- 60\nWT <- WT*HT", sprintf(k, "WT", "WT"))
+    w <- paste0("w <- 60*HT", sprintf(k, "w", "w"))
+    f <- function(x) as.data.frame(rxSolveAdjointRk4(rxode2(x), e, c(tcl = -2, HT = 1.2), "tcl", method = "dop853s"))
+    for (n in c("cp", "center", "rx__sens_center_BY_tcl__")) {
+      expect_equal(f(m)[[n]], f(w)[[n]], tolerance = 1e-6)
+    }
+    m <- paste0("param(WT)\nWT <- WT/2\nc0 <- WT\nWT <- 5", sprintf(k, "WT", "c0"))
+    w <- paste0("c0 <- WT/2\nw <- 5*HT/HT", sprintf(k, "w", "c0"))
+    g <- function(x) suppressWarnings(rxSolveAdjoint(x, c(tcl = -2, WT = 80, HT = 1.2), e, "tcl"))
+    expect_equal(g(m)$rx__sens_center_BY_tcl__, g(w)$rx__sens_center_BY_tcl__, tolerance = 1e-6)
+  })
 })

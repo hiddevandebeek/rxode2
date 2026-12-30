@@ -568,7 +568,10 @@
   # default such as `k <- 0.5` stays symbolic so the solve can override it;
   # other constants (`z <- 5; if (t > 1) z <- 2`) are substituted.
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- .rxLoadPrune(object, doConst = rxode2::rxModelVars(object)$params, promoteLinSens = FALSE)
+  # So is a default that the model changes later (`ka <- 1; ka <- ka * wt`).
+  .mvIn <- rxode2::rxModelVars(object)
+  .const <- setdiff(.mvIn$params, names(.mvIn$readFirst)[.mvIn$readFirst == 0L])
+  .model <- .rxLoadPrune(object, doConst = .const, promoteLinSens = FALSE)
   .calcSens0 <- calcSens
   calcSens <- .rxStartSens(calcSens, .model$..mv)
   .st <- rxode2::rxStateOde(.model)

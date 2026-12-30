@@ -70,9 +70,16 @@ rxSolveAdjoint <- function(
   .primal
 }
 
-## The model with its inputs under their own names, also when it assigns them.
-.rxAdjointInputs <- function(object) {
-  .rxStartSwap(.rxStartValues(object, tilde = TRUE))
+## The model in symengine, with its inputs under their own names also when it
+## assigns them.  Numeric defaults (`k <- 0.5`) stay symbolic; a constant that is
+## assigned to an input (`rx_set_wt`, .rxStartSwap()) is no default.
+.rxAdjointLoad <- function(object) {
+  .new <- .rxStartSwap(.rxStartValues(object, tilde = TRUE))
+  if (identical(.new, object)) {
+    return(rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE))
+  }
+  .new <- rxode2::rxGetModel(.new)
+  rxode2::rxS(.new, grep("^rx_set_", .new$params, value = TRUE, invert = TRUE), promoteLinSens = FALSE)
 }
 
 ## Convert a model function to its rxUi; rxGetModel() would deparse the body.
@@ -147,7 +154,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
+  .model <- .rxAdjointLoad(object)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint sensitivities require a model with ODE states", call. = FALSE)
@@ -245,7 +252,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
+  .model <- .rxAdjointLoad(object)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint solve requires a model with ODE states", call. = FALSE)
@@ -695,7 +702,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, c(.rxParams(object, TRUE), .errPars))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
+  .model <- .rxAdjointLoad(object)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint gradient requires a model with ODE states", call. = FALSE)
