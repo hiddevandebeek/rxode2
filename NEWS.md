@@ -848,6 +848,9 @@
   the model with the Jacobian uses it as it is.  It was translated again, which lost the covariates that are
   constant in each subject ("parameter(s) are required for solving"), or, when the parameters also held one,
   used that value instead of the data's (nlmixr2est#2647).
+- `ssMethod = "anderson"` now reaches the steady state of higher-order sensitivity states of a slowly
+  eliminated compartment: the orders are accelerated in turn instead of all at once, where round-off decided
+  whether it gave up (with the "did not converge within 'maxSS' doses" warning).
 
 - A user function with more than one statement, defined inside a model function, is no longer written as `NULL` in `ui$fun`.
   The function was lost when the model was printed, and fitting it with nlmixr2 failed with "function '...' or its
@@ -1944,6 +1947,14 @@
   THETA/ETA counts.
 
 ### Sensitivities
+- Forward event sensitivities (`eventSens = "jump"`) of a constant steady-state
+  infusion (`AMT = 0`, `SS = 1`) with a modeled `rate()` or `alag()`, and of a
+  steady-state infusion lasting exactly `ii` whose stop is moved by `f()`,
+  `rate()` or `dur()`, were 0 for the parameters of those modifiers; they now
+  match finite differences (#2884).
+- Third-order event sensitivities of a modeled `rate()` or `dur()` that reads a
+  state no longer miss the effect of an `alag()` whose first and second
+  derivatives are both 0 (for example `0.5 + tl^3` at `tl = 0`).
 - The event sensitivities of a modeled `rate()` or `dur()` that reads a state
   now read the state and its sensitivities at the infusion's stop where its
   start read them.  Before, the stop removed a different forcing than the start
