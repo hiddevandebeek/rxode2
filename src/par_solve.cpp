@@ -7183,7 +7183,7 @@ void handleSS(int *neq,
           // alag() moves the time rate() reads the state at (#2779)
           if (_rxEsNParam > 0 && ind->cmt < _rxEsNState && _esDense(neq[0])) {
             _esOnYTotal(id, xout, getAllTimes(ind, ind->idose[ind->ixds]), ssRateY.data(),
-                        ind->InfusionRate, ind->cmt, neq[0], ind->on[ind->cmt], ind);
+                        ind->InfusionRate, ind->cmt, neq[0], ind);
           }
         }
         rateOn =getRate(ind, ind->id, ind->cmt, 0.0,
