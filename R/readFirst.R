@@ -247,10 +247,11 @@
 #'
 #' @param mv model variables
 #' @param supplied the ones of `mv$readFirst` that are supplied and not used
+#' @param start the ones that only a solve of this model starts from the data
 #' @return nothing
 #' @noRd
-.rxReadFirstWarn <- function(mv, supplied) {
-  if (length(supplied) == 0L || isTRUE(.rxState$readFirstQuiet)) {
+.rxReadFirstWarn <- function(mv, supplied, start = NULL) {
+  if (length(supplied) + length(start) == 0L || isTRUE(.rxState$readFirstQuiet)) {
     return(invisible())
   }
   .rxState$readFirstGiven <- TRUE
@@ -267,6 +268,12 @@
     },
     if (any(.par)) {
       paste0(gettext("assigned constant not used, since the variable is supplied: "), .q(supplied[.par]))
+    },
+    if (length(start) > 0L) {
+      paste0(
+        gettext("supplied values may not be used by an estimation, since the model also assigns the variable: "),
+        .q(unique(start))
+      )
     },
     gettext(paste0(
       "write 'param(wt)' in the model if 'wt' is an input that starts from them at every record, ",

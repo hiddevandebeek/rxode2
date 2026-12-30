@@ -171,6 +171,16 @@ rxTest({
     expect_equal(nWarn(rxSolve(rxode2("if (x > 1) {WT <- 5}\nout <- WT\nd/dt(a) <- -wt*a"), c(x = 2), d)), 0L)
   })
 
+  test_that("a translation for models of the caller warns when the input is not declared", {
+    for (x in c("if (WT > 70) {WT <- 70}", "WT <- WT/2\nWT <- WT*3")) {
+      expect_warning(etTrans(d, mod(x)), "may not be used by an estimation.*'WT'")
+      expect_no_warning(etTrans(d[, 1:3], mod(x)))
+      expect_no_warning(etTrans(d, mod(paste0("param(WT)\n", x))))
+      expect_no_warning(rxSolve(mod(x), d))
+    }
+    expect_no_warning(etTrans(d, mod("WT <- WT/70")))
+  })
+
   test_that("the warning as an error leaves the model free", {
     m <- rxode2("WT <- WT/2\nWT <- WT*3\nd/dt(center) <- -0.1 * center\nout <- WT # lock")
     op <- options(warn = 2)

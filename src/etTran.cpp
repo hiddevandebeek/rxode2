@@ -2206,8 +2206,16 @@ static std::vector<std::string> etTransUnused(const List &mv, const CharacterVec
   return ret;
 }
 
-static inline void rxReadFirstKeep(CharacterVector &cls, const std::vector<std::string> &supplied) {
-  if (!supplied.empty()) cls.attr("readFirst") = supplied;
+// Keep the supplied variables of modelVars$readFirst with the translation: the
+// ones whose values do not count, and the ones that start from them in a solve
+static void rxReadFirstKeep(CharacterVector &cls, const std::vector<std::string> &unused, const List &mv,
+                            const CharacterVector &pars, const std::vector<int> &covParPos) {
+  if (!unused.empty()) cls.attr("readFirst") = unused;
+  CharacterVector usable = rxReadFirstNames(mv, true, true), start;
+  for (int pos : covParPos) {
+    if (rxNameIn(usable, as<std::string>(pars[pos]))) start.push_back(pars[pos]);
+  }
+  if (start.size() > 0) cls.attr("readFirstStart") = start;
 }
 
 static inline void etTransModeledCheckWarn(const etTransModeledCheck& chk,
@@ -5458,7 +5466,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
   Rf_setAttrib(e, R_ClassSymbol, wrap("rxHidden"));
   cls.attr(".rxode2.lst") = e;
   // for the warning of .rxReadFirstWarn(), which a solve gives once
-  rxReadFirstKeep(cls, readFirstUnused);
+  rxReadFirstKeep(cls, readFirstUnused, mv, pars, covParPos);
   tmp = lstF[0];
   if (redoId){
     Rf_setAttrib(tmp, R_ClassSymbol, wrap("factor"));

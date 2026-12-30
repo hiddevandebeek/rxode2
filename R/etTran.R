@@ -333,8 +333,14 @@ etTrans <- function(
     checkModeledRateDur,
     addlDropPastObs
   )
-  # (a solve gives this warning itself)
-  .rxReadFirstWarn(rxModelVars(obj), attr(class(.ret), "readFirst"))
+  # A solve gives this warning itself, and starts the other variables from the
+  # data.  A caller that translates the data for models of its own does that only
+  # for the inputs its model declares (as nlmixr2est does, .rxDeclareInputs()).
+  .rxReadFirstWarn(
+    rxModelVars(obj),
+    attr(class(.ret), "readFirst"),
+    attr(class(.ret), "readFirstStart")
+  )
   .ret
 }
 

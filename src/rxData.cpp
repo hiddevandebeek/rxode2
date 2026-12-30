@@ -5764,7 +5764,13 @@ static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat, const CharacterV
 }
 
 static inline void rxSolve_addRequired(std::string &msg, const CharacterVector &pars, int i) {
-  msg += (msg == "" ? "The following parameter(s) are required for solving: " : ", ") + as<std::string>(pars[i]);
+  std::string par = as<std::string>(pars[i]);
+  msg += (msg == "" ? "The following parameter(s) are required for solving: " : ", ") + par;
+  if (par.compare(0, 6, "rx_in_") == 0) { // a model made for an estimation, without the model's own lines
+    par = par.substr(6);
+    msg += " (the supplied value of '" + par + "', which the model also assigns; write 'param(" + par +
+      ")' in the model to use it)";
+  }
 }
 
 // rx->inputMask: the variables of modelVars$readFirst that are a covariate or

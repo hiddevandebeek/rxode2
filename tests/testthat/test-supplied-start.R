@@ -288,4 +288,9 @@ rxTest({
     # nothing is added without the declaration
     expect_false(grepl("rx_in_", prune(x[-2])))
   })
+
+  test_that("a start value without its variable says what to write", {
+    m <- rxode2("d/dt(a) <- -rx_in_WT*a")
+    expect_error(suppressMessages(rxSolve(m, et(amt = 1) |> et(1))), "write 'param(WT)' in the model", fixed = TRUE)
+  })
 })
