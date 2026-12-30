@@ -484,6 +484,8 @@ extern "C" void rxAdjCovStep(double t0, double t1, double *prev) {
   rxAdjStepT0 = t0;
   rxAdjStepT1 = t1;
 }
+// An adjoint method reads the derivatives of f(), alag(), rate() and dur() at a dose's record from its Jacobian
+// companion, a right-hand side: the covariates are those of the record, as the solve reads the modifiers themselves
 static inline double rxAdjStepCovTime(double t, int is_locf, rx_solving_options_ind *ind,
                                        rx_solving_options *op) {
   if (op->stiff < 200 || (is_locf != 1 && is_locf != 2 && is_locf != 3) || rxAdjStepT0 == rxAdjStepT1 ||
@@ -492,6 +494,16 @@ static inline double rxAdjStepCovTime(double t, int is_locf, rx_solving_options_
     return 0.5 * (rxAdjStepT0 + rxAdjStepT1);
   }
   return t;
+}
+
+// An adjoint evaluates the right-hand side or its Jacobian at a record (rxAdjRhsAt): an added record (the stop of an
+// infusion, a dose that a lag moved) has the covariates that the steps next to it have, as calc_lhs reads them there,
+// not those of a row.  -1: it reads a dosing modifier there, as the solve does
+static thread_local int rxAdjRhsOn = 0;
+extern "C" int rxAdjCovRhs(int on) { const int was = rxAdjRhsOn; rxAdjRhsOn = on; return was; }
+// ... or the event sensitivities of its solve do (a dose's jump of the tangents)
+static inline bool rxAdjEsRhs(const rx_solving_options_ind *ind, const rx_solving_options *op) {
+  return rxAdjRhsOn == 0 && op->adjoint && ind->applied != NULL && ind->applied->rhs > 0;
 }
 
 // The addl repeats (ind->addlParent) that have no covariate values of their own
@@ -504,6 +516,7 @@ static inline double rxAdjStepCovTime(double t, int is_locf, rx_solving_options_
 // keep reading the repeat in both passes.
 static inline bool rxCovInStep(rx_solving_options_ind *ind, rx_solving_options *op) {
   if (ind->inLhs || !ISNA(ind->ssTime)) return false;
+  if (rxAdjRhsOn != 0) return rxAdjRhsOn > 0;
   if (op->stiff == 202 || op->stiff == 208 || op->stiff == 221) return false;
   return rxIntegratingToRecord(ind) || (op->stiff >= 200 && rxAdjStepT0 != rxAdjStepT1);
 }
@@ -518,7 +531,9 @@ static inline const int *rxAddlNoValue(rx_solving_options_ind *ind, rx_solving_o
 // one on either side of it rather than a fill from the previous record.
 static inline bool rxNaNoValue(int is_locf, rx_solving_options_ind *ind,
                                rx_solving_options *op) {
-  return is_locf == 0 && rxCovInStep(ind, op);
+  if (is_locf != 0) return false;
+  if (rxAdjEsRhs(ind, op)) return !ind->inLhs && ISNA(ind->ssTime);
+  return rxCovInStep(ind, op);
 }
 
 // The subject's last data time before (side < 0) or first one after
@@ -1499,13 +1514,27 @@ static inline rxCovAt rxCovWhereOwnRec(const rxCovCall &c, int pos, bool noValue
   return rxCovAtRec(at, rxCovRow, rec);
 }
 
+// A right-hand side of an adjoint at the stop of an infusion (of the sweep, rxAdjRhsOn, or of the event sensitivities
+// of its solve), whose row has the covariates of its dose, or those of the row before it in the data: a locf or
+// midpoint one has the value it has in the steps before the stop.  Returns a time inside those (t: the call is not
+// such a one)
+static inline double rxAdjStopCovTime(double t, int is_locf, int i, rx_solving_options_ind *ind,
+                                      rx_solving_options *op) {
+  if (!(rxAdjRhsOn > 0 || rxAdjEsRhs(ind, op)) || (is_locf != 1 && is_locf != 3)) return t;
+  if (!rxStopRec(ind, i) || !rxIsNA(ind->ssTime) || !isSameTime(t, rxRecMatchTime(ind, i))) return t;
+  int j = i - 1;
+  while (j >= 0 && isSameTime(t, rxRecMatchTime(ind, j))) --j;
+  return j < 0 ? t : 0.5 * (rxRecMatchTime(ind, j) + t);
+}
+
 static rxCovAt rxCovWhereOwn(const rxCovCall &c, int k, int is_locf, rxCovAt at) {
   rx_solving_options_ind *ind = c.ind;
   rx_solving_options *op = c.op;
   // integrating toward the record, a step covariate at an end of the interval
   // takes the value it has inside it
   at.t = rxMidStepCovTime(rxAdjStepCovTime(at.t, is_locf, ind, op), is_locf, c.idx, ind, op);
-  const bool added = rxLhsAdded(c.lhs, c.t, ind, op, c.idx);
+  at.t = rxAdjStopCovTime(at.t, is_locf, c.idx, ind, op);
+  const bool added = at.t == c.t && rxLhsAdded(c.lhs, c.t, ind, op, c.idx);
   int side = added ? 0 : rxStepCovSideStop(at.t, is_locf, c.idx, ind, op);
   if (side != 0 && rxCovWhereSide(c, side, c.dataTimes, &at)) return at;
   at.addl = rxAddlNoValue(ind, op);
@@ -1565,6 +1594,14 @@ static inline void rxCovSet(const rxCovCall &c, int k, rxCovCacheT *cc) {
 
 // rd/nrd: only the covariates at parameter positions p < nrd with rd[p] != 0
 // (rd NULL: every p < nrd); a compiled dydt/jac passes the parameters it reads
+// the stop at time t among the sorted records (that of the infusion whose end a steady state pushed; else idx)
+static inline int rxAdjRhsRec(rx_solving_options_ind *ind, int idx, double t) {
+  if (rxAdjRhsOn <= 0 || rxIsNA(t) || !rxIsNA(ind->ssTime)) return idx;
+  for (int j = 0; j < ind->n_all_times; ++j)
+    if (rxStopRec(ind, j) && isSameTime(ind->timeThread[ind->ix[j]], t)) return j;
+  return idx;
+}
+
 static void _update_par_ptr(double tt, unsigned int id, rx_solve *rx, int idxIn,
                             const unsigned char *rd, int nrd) {
   if (rx == NULL) (Rf_errorcall)(R_NilValue, _("solve data is not loaded"));
@@ -1573,9 +1610,11 @@ static void _update_par_ptr(double tt, unsigned int id, rx_solve *rx, int idxIn,
   rx_solving_options *op = rx->op;
   if (!op->do_par_cov || ind->_update_par_ptr_in) return;
   // read before any record time: getTime() of a dose sets _rxFlag
-  const bool lhs = ind->_rxFlag == 11;
+  // (an adjoint evaluates its derivative rows with calc_lhs in the solve, at the reads of the solve)
+  const bool lhs = rxAdjRhsOn > 0 || (ind->_rxFlag == 11 && (!op->adjoint || ind->inLhs));
   RxSaveWh _saveWh(ind);
-  const rxCovCall c = rxCovCallAt(tt, rx, ind, idxIn, lhs);
+  rxCovCall c = rxCovCallAt(tt, rx, ind, idxIn, lhs);
+  c.idx = rxAdjRhsRec(ind, c.idx, c.t);
   ind->_update_par_ptr_in = 1;
   // a resampled covariate draws its subject at first use: keep that order
   if (rx->sample) { rd = NULL; nrd = INT_MAX; }
@@ -1637,7 +1676,8 @@ static double rxCovSlopeK(double tt, unsigned int id, rx_solve *rx, int idxIn, i
   rx_solving_options_ind *ind = &(rx->subjects[id]);
   if (!rxIsNA(ind->ssTime) || (!spline && (is_locf != 0 || order > 1))) return 0.0;
   RxSaveWh _saveWh(ind);
-  const rxCovCall c = rxCovCallAt(tt, rx, ind, idxIn, false);
+  rxCovCall c = rxCovCallAt(tt, rx, ind, idxIn, rxAdjRhsOn > 0);
+  c.idx = rxAdjRhsRec(ind, c.idx, c.t);
   if (c.given >= 0) return 0.0;
   const rxCovAt at = rxCovWhere(c, k, is_locf);
   return spline ? rxSplineCovDn(at.t, k, is_locf, order, at.of) : rxCovSlopeLinear(c, at, k, arrive);
@@ -1647,13 +1687,75 @@ extern "C" double _rxCovSlope(double tt, unsigned int id, rx_solve *rx, int idxI
   return rxCovSlopeK(tt, id, rx, idxIn, k, 1, false);
 }
 
+extern "C" double _rxCovSlopeP(double tt, unsigned int id, rx_solve *rx, int idxIn, int p, int order);
+// whether the value just to the right of a record is `own`: the last one at its time, and for nocb / midpoint the next
+static inline bool rxCovSameRight(int interp, double own, double last, double next) {
+  return last == own && ((interp != 2 && interp != 3) || next == own);
+}
+// whether a covariate with the same value at t's records m0 and m1 is smooth there (l: last before, r: first after)
+static bool rxCovSmoothAround(int interp, const double *y, const double *at, int l, int m0, int m1, int r) {
+  if (y[m0] != y[m1]) return false;
+  if (interp == 1) return y[l] == y[m0];
+  if (interp == 2) return y[r] == y[m0];
+  if (interp == 3) return y[l] == y[m0] && y[r] == y[m0];
+  const double sl = l == m0 ? 0.0 : (y[m0] - y[l]) / (at[m0] - at[l]);
+  const double sr = r == m1 ? 0.0 : (y[r] - y[m0]) / (at[r] - at[m1]);
+  return fabs(sl - sr) <= 1e-9 * (fabs(sl) + fabs(sr));
+}
+// Whether covariate k is smooth in time at t: false at a record that changes its value (a step covariate) or its
+// slope (a linear one; pchip: its second derivative).  A dose with a lag of 0 sits at its own record and is read to its
+// right, as rxCovSlopeLinear() does: there only a value that jumps just after the record is not smooth
+static bool rxCovSmooth(double t, int k, int interp, rx_solve *rx, rx_solving_options_ind *ind) {
+  RxSaveWh _saveWh(ind);
+  const rxCovAt at = rxCovWhere(rxCovCallAt(t, rx, ind, ind->idx, false), k, interp);   // (as a dose reads it at t)
+  rx_solving_options_ind *s = at.of;
+  const int n = s->n_all_times_orig;
+  const double *y = s->cov_ptr + (size_t)n * k, tol = 1e-10 * (1.0 + fabs(t));
+  int l = -1, m0 = -1, m1 = -1, r = -1;   // the last value before t, the first and last at t, the first after it
+  for (int i = 0; i < n && r < 0; ++i) {
+    if (rxIsNA(y[i])) continue;
+    const double d = s->all_times[i] - t;
+    if (d < -tol) l = i; else if (d > tol) r = i; else { m1 = i; if (m0 < 0) m0 = i; }
+  }
+  if (m0 < 0) return true;
+  if (l < 0) l = m0;
+  if (r < 0) r = m1;
+  // the record in place: smooth unless the value just to its right is not the one it reads (its own)
+  if (ind->idx >= 0 && ind->idx < ind->n_all_times && isSameTime(t, getAllTimes(ind, ind->ix[ind->idx]))) {
+    return rxIsSplineInterp(interp) || rxCovSameRight(interp, rxCovValue(at, k, interp, rx->op), y[m1], y[r]);
+  }
+  return rxCovSmoothAround(interp, y, s->all_times, l, m0, m1, r);
+}
+// 1 when covariate k is smooth at t (rxCovSmooth()) or is not read in time there, else 0
+extern "C" int rxCovSmoothAt(double t, rx_solve *rx, rx_solving_options_ind *ind, int k) {
+  rx_solving_options *op = rx->op;
+  if (!op->do_par_cov || k >= op->ncov || !op->par_cov[k] || rxIsNA(t) || !rxIsNA(ind->ssTime)) return 1;
+  const int interp = rxCovInterp(op, k);
+  return interp == 4 || rxCovSmooth(t, k, interp, rx, ind);
+}
+
+// The covariate that is parameter p, for the time rows of an adjoint expansion (rxCovSlope(cov, n) in a model): order
+// 0:
+// whether it is smooth at tt (1 or 0); order 11, 12: its first and second derivative and 10: order 0, as a dose's f()
+// reads
+// it (a dose that keeps the covariates of its record does not see them move)
+static double rxCovSlopeAdj(double tt, unsigned int id, rx_solve *rx, int idxIn, int p, int order) {
+  if (order >= 10 && rx->addlKeepsCov) return order == 10 ? 1.0 : 0.0;
+  if (order > 10) return _rxCovSlopeP(tt, id, rx, idxIn, p, order - 10);
+  for (int k = 0; k < rx->op->ncov; ++k)
+    if (rx->op->par_cov[k] - 1 == p) return rxCovSmoothAt(tt, rx, &(rx->subjects[id]), k);
+  return 1.0;
+}
+
 // rxCovSlopeK() of the covariate that is parameter p (the _PP index of a
 // generated model), 0 when p is not a covariate.  The derivatives of a modeled
 // f() read through a modeled alag() carry it (.rxEventSensDerivs()): tt is the
 // arrival.
 extern "C" double _rxCovSlopeP(double tt, unsigned int id, rx_solve *rx, int idxIn, int p,
                                int order) {
-  if (rx == NULL || rx->op == NULL || !rx->op->do_par_cov) return 0.0;
+  if (rx == NULL || rx->op == NULL) return 0.0;
+  if (order <= 0 || order >= 10) return rxCovSlopeAdj(tt, id, rx, idxIn, p, order);   // (0 and 10 to 12)
+  if (!rx->op->do_par_cov) return 0.0;
   for (int k = 0; k < rx->op->ncov; ++k) {
     if (rx->op->par_cov[k] - 1 == p) return rxCovSlopeK(tt, id, rx, idxIn, k, order <= 1 ? 1 : order, true);
   }

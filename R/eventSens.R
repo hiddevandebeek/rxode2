@@ -61,6 +61,35 @@
   data.frame(sens = sens, state = .state, param = .param, stringsAsFactors = FALSE)
 }
 
+#' Eta tangent states of an adjoint's forward model that jump like sensitivities
+#'
+#' The forward model of a seeded adjoint carries `dx/deta` as ordinary states
+#' named `rx_as_<state>_<eta>`.  Without dosing modifiers or split copies of
+#' their own they are first-order sensitivities, and the event jumps of
+#' `eventSens = "jump"` move them.
+#'
+#' @param states ODE state names
+#' @param params model parameter names
+#' @param text normalized model text
+#' @return data.frame `(sens, state, param)`, `NULL` when there are none
+#' @noRd
+.rxEventSensTangents <- function(states, params, text) {
+  .as <- states[startsWith(states, "rx_as_")]
+  if (length(.as) == 0L || grepl("(^|\n)\\s*(split[A-Za-z]+\\(|(f|alag|lag|rate|dur)\\(\\s*rx_as_)", text)) {
+    return(NULL)
+  }
+  # names with "_" read as the C side reads them (sensBaseDe()): the longest state that fits
+  .st <- setdiff(states, c(.as, states[startsWith(states, "rx__sens_")]))
+  .st <- .st[order(nchar(.st), decreasing = TRUE)]
+  .core <- substring(.as, 7L)
+  .state <- vapply(.core, function(.n) .st[startsWith(.n, paste0(.st, "_"))][1L], character(1), USE.NAMES = FALSE)
+  .param <- substring(.core, nchar(.state) + 2L)
+  if (anyNA(.state) || !all(.param %in% params)) {
+    return(NULL)
+  }
+  data.frame(sens = .as, state = .state, param = .param, stringsAsFactors = FALSE)
+}
+
 #' Split a second-order sensitivity state name into (state, p, q)
 #'
 #' Second-order sensitivity compartments are named
@@ -159,12 +188,13 @@
 .rxEventSensMap <- function(obj) {
   .mv <- rxModelVars(obj)
   .sens <- .mv$sens
-  if (is.null(.sens) || length(.sens) == 0L) {
+  .states <- .mv$normal.state
+  .tan <- if (length(.sens) == 0L) .rxEventSensTangents(.states, .mv$params, .mv$model[["normModel"]])
+  if (length(.sens) == 0L && is.null(.tan)) {
     return(NULL)
   }
-  .states <- .mv$normal.state
   .ord <- .mv$stateOrd
-  .split <- .rxEventSensSplit(.sens, .states)
+  .split <- if (is.null(.tan)) .rxEventSensSplit(.sens, .states) else .tan
   .split <- .split[!is.na(.split$state), , drop = FALSE]
   if (nrow(.split) == 0L) {
     return(NULL)

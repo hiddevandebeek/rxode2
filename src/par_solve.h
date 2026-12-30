@@ -160,12 +160,9 @@ static inline void linCmtOriginReset(rx_solving_options_ind *ind) {
     ind->linCmtOriginSS = 0;
   }
 
-  // newind during the solve: 1 for the subject's first record (its dose
-  // functions and evid_() pushes included), 2 after it, as the output table
-  // has it.  The hidden evid 9 start record, which the table skips, is not
-  // that first record: it sees 2 and the record after it sees 1.
+  // newind during the solve (its dose functions and evid_() pushes included), as the output table has it
   static inline int rxNewindFirst(rx_solving_options_ind *ind) {
-    return (ind->n_all_times > 0 && getEvid(ind, ind->ix[0]) == 9) ? 2 : 1;
+    return rxNewindAt(ind, 0);
   }
   // The same, for the order an mtime() requeue of slot 0 re-sorts into at the
   // top of the next iteration (reSortMainTimeline(); mtime records take their
@@ -189,7 +186,7 @@ static inline void linCmtOriginReset(rx_solving_options_ind *ind) {
   // runs slot 0 again.
   static inline void rxNewindAfterRecord(rx_solving_options_ind *ind, int i) {
     if (i < 0) ind->_newind = rxNewindFirstResort(ind);
-    else ind->_newind = (i == 0 && getEvid(ind, ind->ix[0]) == 9) ? 1 : 2;
+    else ind->_newind = rxNewindAt(ind, i + 1);
   }
   // Is record `r` a dose whose record comes before the reset record `reset`?
   // (rxSolve(resetCancelsPending=TRUE), see cancelPendingPriorDoses())
@@ -297,6 +294,9 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
 		}
 	}
 
+  // Records, for the adjoint, the covariates the call of u_inis() just above read
+  // (reset: the next set; else the first of a new solve).  par_solve.cpp
+  void rxAdjIniKeep(rx_solving_options_ind *ind, rx_solving_options *op, bool reset);
 	static inline int iniSubject(int solveid, int inLhs, rx_solving_options_ind *ind, rx_solving_options *op, rx_solve *rx,
 															 t_update_inis u_inis) {
 		ind->_rxFlag=1;
@@ -413,6 +413,7 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
         if (inLhs == 0) memcpy(ind->solve, op->inits, rxEffNeq(ind, op)*sizeof(double));
         rxDrawKeySet(ind, -1, RX_DRAW_INIS);
         u_inis(solveid, ind->solve); // Update initial conditions @ current time
+        if (inLhs == 0 && op->adjoint) rxAdjIniKeep(ind, op, false);
         rxDrawKeyClear(ind);
         ind->isIni = 0;
       } else if (rx->nMtime && inLhs == 0 && op->neq > 0) {
@@ -643,6 +644,7 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
   static inline void handleEvid3(rx_solving_options_ind *ind, rx_solving_options *op,
                                  rx_solve *rx, int *neq, double *xp, double *xout,
                                  double *yp, int *idid, t_update_inis u_inis) {
+    rxAppliedAdd(ind, *xout);
     countExtraDosesBeforeReset(ind, op, *xp, *xout);
     ind->curShift -= rx->maxShift;
     cancelRunningInfusionStops(ind, rx, op, ind->idx, neq[0], -1);
@@ -660,6 +662,7 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
     // deferred at an earlier lagged landing: it belongs to the replaced state
     esPendingClear(ind, op);
     inisAtRecord(ind, rx, neq[1], yp, u_inis);
+    if (op->adjoint) rxAdjIniKeep(ind, op, true);   // (its covariates are still on the subject)
     // the state was reset, so the integrator restarts
     *idid = 1;
     *xout -= rx->maxShift;
