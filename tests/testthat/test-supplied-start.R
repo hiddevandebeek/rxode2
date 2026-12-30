@@ -271,4 +271,21 @@ rxTest({
     g <- function(x) suppressWarnings(rxSolveAdjoint(x, c(tcl = -2, WT = 80, HT = 1.2), e, "tcl"))
     expect_equal(g(m)$rx__sens_center_BY_tcl__, g(w)$rx__sens_center_BY_tcl__, tolerance = 1e-6)
   })
+
+  test_that("a caller that walks the quoted model itself reads a declared input by name", {
+    # as nlmixr2est does
+    prune <- function(x) {
+      .rxPrune(x, envir = list2env(list(.if = NULL, .ifCond = NULL, .ifElse = NULL, .def1 = NULL), new.env()))
+    }
+    x <- quote({
+      param(WT)
+      if (WT > 70) WT <- 70
+      cl <- WT
+    })
+    m <- rxode2(prune(x))
+    dd <- data.frame(id = 1, time = 1:3, evid = 0, WT = c(60, 80, 90))
+    expect_equal(rxSolve(m, dd)$cl, c(60, 70, 70))
+    # nothing is added without the declaration
+    expect_false(grepl("rx_in_", prune(x[-2])))
+  })
 })

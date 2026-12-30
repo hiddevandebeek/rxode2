@@ -119,6 +119,28 @@
     !.reads("lead0?|first|last")
 }
 
+#' Read the declared start values by name in a quoted model
+#'
+#' @param x quoted `{...}`, whose `param()` names its inputs
+#' @return `x` with `wt=rx_in_wt` on top for each of these it also assigns
+#' @noRd
+.rxStartExpr <- function(x) {
+  .is <- function(e, op) is.call(e) && is.name(e[[1]]) && as.character(e[[1]]) %in% op
+  .decl <- unlist(lapply(as.list(x)[-1], function(e) if (.is(e, c("param", "params"))) all.vars(e)))
+  if (length(.decl) == 0L) {
+    return(x)
+  }
+  .assigned <- function(e) {
+    if (.is(e, c("<-", "=", "~"))) {
+      return(if (is.name(e[[2]])) as.character(e[[2]]))
+    }
+    if (.is(e, c("{", "if"))) unlist(lapply(as.list(e)[-1], .assigned))
+  }
+  .vars <- setdiff(intersect(.decl, .assigned(x)), sub("^rx_in_", "", grep("^rx_in_", all.names(x), value = TRUE)))
+  .lines <- lapply(.vars, function(v) call("<-", as.name(v), as.name(paste0("rx_in_", v))))
+  as.call(c(x[[1]], .lines, as.list(x)[-1]))
+}
+
 #' The names to differentiate to
 #'
 #' A sensitivity to `wt` is one to the value that is supplied, `rx_in_wt`.
