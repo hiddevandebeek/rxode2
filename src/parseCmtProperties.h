@@ -267,6 +267,34 @@ static inline int handleRemainingAssignmentsCalcPropMtime(nodeInfo ni, char *nam
 }
 
 
+// The current variable is assigned: an input the model assigns again
+// (isLHSparam) still starts as the input, any other variable is an lhs.
+static inline void setLhsKeepInput(void) {
+  if (tb.lh[tb.ix] != isLHSparam) tb.lh[tb.ix] = isLHS;
+}
+
+// A constant inside if/else for a variable the model has read before
+// (`if (wt > 70) wt <- 70`) holds in that branch only: it assigns an input, it
+// is not the input's default value.
+static inline void markInputSetInBlock(int ini) {
+  if (ini && tb.spStackN > 0 && tb.lh[tb.ix] == notLHS && !(tb.ix + 1 == NV && tb.NEnd != NV)) {
+    tb.lh[tb.ix] = isLHSparam;
+    if (tb.lho[tb.ix] == 0) tb.lho[tb.ix] = tb.lhi++;
+  }
+}
+
+// Is a first constant of the current variable an assignment, not a default?
+// cmt() declared it before (isLhsStateExtra), or it is an input the model
+// assigned before (wt <- wt/70; wt <- 3).
+static inline int isConstAssign(void) {
+  return tb.lh[tb.ix] == isLhsStateExtra || tb.lh[tb.ix] == isLHSparam;
+}
+
+// Does a further constant make the current variable an lhs?
+static inline int constMakesLhs(void) {
+  return tb.lh[tb.ix] != isLHS && !(tb.lh[tb.ix] == isLHSparam && tb.ini[tb.ix] == 2);
+}
+
 static inline int handleRemainingAssignmentsCalcPropComplexAssign(nodeInfo ni, char *name, D_ParseNode *pn, char *v) {
   if (nodeHas(assignment)  || (!rx_syntax_allow_ini && nodeHas(ini))) {
     // The right-hand side is parsed next; remember what it assigns so an
@@ -317,8 +345,7 @@ static inline int handleRemainingAssignmentsCalcPropComplexAssign(nodeInfo ni, c
         tb.lh[tb.ix] = isLHSparam;
         if (tb.lho[tb.ix] == 0) tb.lho[tb.ix] = tb.lhi++;
       } else {
-        // an input the model assigns again (isLHSparam) still starts as the input
-        if (tb.lh[tb.ix] != isLHSparam) tb.lh[tb.ix] = isLHS;
+        setLhsKeepInput();
         if (!strcmp(v, "rxdummyLhs")) {
           tb.dummyLhs = 1;
         } else if (tb.lho[tb.ix] == 0) {
@@ -332,13 +359,6 @@ static inline int handleRemainingAssignmentsCalcPropComplexAssign(nodeInfo ni, c
   return 0;
 }
 
-
-// Is the current variable one the model has read before, given a constant inside
-// an if/else (`if (wt > 70) wt <- 70`)?  Then the constant holds in that branch
-// only: it is an assignment of an input, not the input's default value.
-static inline int isInputSetInBlock(void) {
-  return tb.spStackN > 0 && tb.lh[tb.ix] == notLHS && !(tb.ix + 1 == NV && tb.NEnd != NV);
-}
 
 static inline int handleRemainingAssignmentsCalcPropIni(nodeInfo ni, char *name, D_ParseNode *pn, char *v) {
   if (tb.ix < 0) {
@@ -379,10 +399,7 @@ static inline int handleRemainingAssignmentsCalcPropIni(nodeInfo ni, char *name,
         // If there is only one initialzation call, then assume
         // this is a parameter with an initial value.
         tb.ini[tb.ix] = 1;
-        if (nodeHas(ini) && isInputSetInBlock()) {
-          tb.lh[tb.ix] = isLHSparam;
-          if (tb.lho[tb.ix] == 0) tb.lho[tb.ix] = tb.lhi++;
-        }
+        markInputSetInBlock(nodeHas(ini));
         if (nodeHas(ini0)){
           tb.ini0[tb.ix] = 1;
           if (new_de(v, fromCMTprop)) {
@@ -399,9 +416,7 @@ static inline int handleRemainingAssignmentsCalcPropIni(nodeInfo ni, char *name,
           tb.ini_i++;
         } else {
           tb.ini0[tb.ix] = 0;
-          if (tb.lh[tb.ix] == isLhsStateExtra || tb.lh[tb.ix] == isLHSparam) {
-            // An input the model assigned before this constant (wt <- wt/70;
-            // wt <- 3): the constant is an assignment, not its default.
+          if (isConstAssign()) {
             // cmt() declared it before this constant (cmt(cp); cp <- 5): an
             // assigned variable, not a parameter with a default value, as
             // isCmtLhsStatement() makes a constant assigned before its cmt()
@@ -426,7 +441,7 @@ static inline int handleRemainingAssignmentsCalcPropIni(nodeInfo ni, char *name,
         // There is more than one call to this variable, it is a
         // conditional variable
         /* Rprintf("Duplicate %s; %d %d\n", v, tb.lh[tb.ix], tb.ini0[tb.ix]); */
-        if (tb.lh[tb.ix] != isLHS && !(tb.lh[tb.ix] == isLHSparam && tb.ini[tb.ix] == 2)) {
+        if (constMakesLhs()) {
           tb.lh[tb.ix] = isLHS;
 
           if (!strcmp(v, "rxdummyLhs")) {
