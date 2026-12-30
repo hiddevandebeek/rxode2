@@ -297,6 +297,9 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
   // Records, for the adjoint, the covariates the call of u_inis() just above read
   // (reset: the next set; else the first of a new solve).  par_solve.cpp
   void rxAdjIniKeep(rx_solving_options_ind *ind, rx_solving_options *op, bool reset);
+// approx.cpp: ind->ssTime is the middle of this subject's linCmt() interval
+void rxLinCmtCovInterval(const rx_solving_options_ind *ind);
+
 	static inline int iniSubject(int solveid, int inLhs, rx_solving_options_ind *ind, rx_solving_options *op, rx_solve *rx,
 															 t_update_inis u_inis) {
 		ind->_rxFlag=1;
@@ -312,6 +315,7 @@ extern thread_local rx_fn_pointers *rxPeerFnsTls;
     ind->linSSbolusCmt=0;
     ind->linCmtAlast = NULL;
     ind->ssTime = NA_REAL;
+    rxLinCmtCovInterval(NULL); // left set when an R error leaves the model
     // before u_inis() and mtime(), which may read tend(); the output pass
     // keeps the solve pass's value (tte re-times records in place)
     if (inLhs == 0 || op->neq == 0 || ISNAN(ind->tend)) iniSubjectTend(ind);
