@@ -27,7 +27,9 @@ extern "C" int rxSolveIsSetup(void);
 extern rx_globals _globals;
 
 static const char rxSerializeMagic[8] = {'R','X','O','D','E','2','S','Z'};
-static const uint32_t rxSerializeFormatVer = 16u;
+static const uint32_t rxSerializeFormatVer = 17u;
+// Format 17 appended rx->inputMask (the variables that start from a supplied
+// value) after rx->sample; it grows the stream.
 // Format 16 appended op->ssReset (rxControl(ssReset=)) after adjNp; it grows
 // sizeof(rx_solving_options), so it is read for every stream that passes the
 // size check.
@@ -140,6 +142,15 @@ static void sWriteVLines(std::vector<uint8_t> *f, const vLines *vl, const char *
 // rxSaveState_: write live pre-integration rx_solve state to file
 // ---------------------------------------------------------------------------
 
+// Format 17 only for a state that needs it, so that earlier versions read the others
+static uint32_t rxSerializeFormatOf(const rx_solve *rx) {
+  return rx->inputMask ? rxSerializeFormatVer : 16u;
+}
+
+static void sWriteInputMask(std::vector<uint8_t> *f, const rx_solve *rx) {
+  if (rx->inputMask) sWrite(f, &rx->inputMask, sizeof(rx->inputMask), "inputMask");
+}
+
 //' Save the pre-integration rxode2 solver state to a binary file
 //'
 //' Called internally after event-table and parameter setup but before ODE
@@ -165,7 +176,7 @@ SEXP rxSaveState_() {
 
   // -- Section 1: Header ----------------------------------------------------
   sWrite(f, rxSerializeMagic, 8, "magic");
-  sWriteU32(f, rxSerializeFormatVer, "format_ver");
+  sWriteU32(f, rxSerializeFormatOf(rx), "format_ver");
 
   // Package version via R
   std::string pkgVer;
@@ -256,6 +267,7 @@ SEXP rxSaveState_() {
   W_RX_I32(maxExtra); W_RX_I32(extraPushAbort); W_RX_I32(ssInfDurAbort);
   W_RX_I32(splitBolusN);
   W_RX_BOOL(sample);
+  sWriteInputMask(f, rx);
 
 #undef W_RX_U32
 #undef W_RX_I32
@@ -892,6 +904,11 @@ static bool _rxRestoreStarted = false;
 
 extern "C" void rxCovCacheInvalidate(void);
 
+static void sReadInputMask(MemReader *f, rx_solve *rx, uint32_t fmt) {
+  rx->inputMask = 0;
+  if (fmt >= 17u) sRead(f, &rx->inputMask, sizeof(rx->inputMask), "inputMask");
+}
+
 static void rxRestoreStateBody(SEXP rawSexp, rxRestoreScratch &sc) {
   if (TYPEOF(rawSexp) != RAWSXP) {
     (Rf_error)("rxRestoreState_: expected a raw vector");
@@ -1071,6 +1088,7 @@ static void rxRestoreStateBody(SEXP rawSexp, rxRestoreScratch &sc) {
   R_RX_I32(maxExtra); R_RX_I32(extraPushAbort); R_RX_I32(ssInfDurAbort);
   R_RX_I32(splitBolusN);
   R_RX_BOOL(sample);
+  sReadInputMask(f, rx, fmt);
 
 #undef R_RX_U32
 #undef R_RX_I32

@@ -11,7 +11,8 @@ rxS(
   envir = parent.frame(),
   pkTime = FALSE,
   timeSwitch = FALSE,
-  bindLagged = isTRUE(pkTime)
+  bindLagged = isTRUE(pkTime),
+  start = TRUE
 )
 }
 \arguments{
@@ -43,6 +44,10 @@ for callers that write those declarations into the model they build.}
 \code{diff()} is bound to its defining expression (so a derivative through it
 is not lost) instead of a bare symbol.  For loads that differentiate the
 model; defaults to \code{pkTime}, which those loads set.}
+
+\item{start}{When \code{TRUE}, an input that the model also assigns is read as
+\verb{rx_in_<name>}, its value at the start of a record, so the order of the
+lines written from the environment does not matter.}
 }
 \value{
 rxode2/symengine environment

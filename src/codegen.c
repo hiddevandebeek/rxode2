@@ -468,9 +468,19 @@ static int rdIsPopulated(int i) {
   return tb.lh[i] != isLHS && !(tb.lh[i] == isLHSparam && tb.ini[i] == 1);
 }
 
+// Does the function interpolate only what it reads?  Not when it reads a variable
+// that a solve may supply (readFirst.h), whose slot is behind the parameters.
+static int rdSelective(void) {
+  if (_cgRead == NULL || _cgDirect) return 0;
+  for (int i = 0; i < NV; ++i) {
+    if (_cgRead[i] && tb.svK[i] >= 0) return 0;
+  }
+  return 1;
+}
+
 static void rdWriteUpdate(const char *tt) {
   int nrd = 0, all = 1, j = 0;
-  if (_cgRead != NULL && !_cgDirect) {
+  if (rdSelective()) {
     for (int i = 0; i < NV; ++i) {
       if (shouldSkipPrintLhsI(print_populateParameters, 1, i)) continue;
       if (rdIsPopulated(i)) {
@@ -527,11 +537,8 @@ static int esVarNameIs(const char *line, const char *name, size_t n) {
 
 // The parameter (_PP) index of name[0..n), or -1
 static int esParIndex(const char *name, size_t n) {
-  int j = 0;
   for (int i = 0; i < NV; i++) {
-    if (shouldSkipPrintLhsI(print_populateParameters, 1, i)) continue;
-    if (esVarNameIs(tb.ss.line[i], name, n)) return j;
-    j++;
+    if (tb.svSlot[i] >= 0 && esVarNameIs(tb.ss.line[i], name, n)) return tb.svSlot[i];
   }
   return -1;
 }
@@ -750,6 +757,37 @@ void prnt_vars(int scenario, int lhs, const char *pre_str, const char *post_str,
 }
 
 
+
+// `if (<symbol i is supplied>) ` ahead of the C statement that follows
+static void svIfSupplied(int i, int write) {
+  if (!write || tb.svK[i] < 0) return;
+  sAppend(&sbOut, "  if ((_solveData->inputMask >> %d) & 1) ", tb.svK[i]);
+}
+
+// rx_in_<x> needs x
+static void svUseStart(int *use) {
+  for (int i = 0; i < NV; ++i) {
+    if (use[i] && tb.svOf[i] >= 0) use[tb.svOf[i]] = 1;
+  }
+}
+
+// The start values (readFirst.h) that are not loaded already
+static void svWriteStart(void) {
+  for (int i = 0; i < NV; ++i) {
+    if (tb.svK[i] < 0 || tb.lh[i] == notLHS || (_cgUse != NULL && !_cgUse[i])) continue;
+    svIfSupplied(i, 1);
+    doDot(&sbOut, tb.ss.line[i]);
+    sAppend(&sbOut, " = _PP[%d];\n", tb.svSlot[i]);
+  }
+  for (int i = 0; i < NV; ++i) {
+    if (tb.svOf[i] < 0 || (_cgUse != NULL && !_cgUse[i])) continue;
+    sAppendN(&sbOut, "  ", 2);
+    doDot(&sbOut, tb.ss.line[i]);
+    sAppendN(&sbOut, " = ", 3);
+    doDot(&sbOut, tb.ss.line[tb.svOf[i]]);
+    sAppendN(&sbOut, ";\n", 2);
+  }
+}
 
 // The model's states and lhs count, for the threshold-crossing registration
 static SEXP _rxCrossState = NULL;
@@ -1290,6 +1328,7 @@ static void cgUseBegin(int show_ode) {
   }
   if (show_ode == ode_dydt || show_ode == ode_jac) cgUseLinCmtAmounts(use);
   scCgUseOuts(show_ode, use);
+  svUseStart(use);
   _cgRead = use;
   if (!_cgKeepAll) _cgUse = use;
 }
@@ -1687,6 +1726,7 @@ void codegen(int show_ode, const char *prefix, const char *libname, const char *
       writeUpdateParPtr(show_ode);
       writePkTime(show_ode);
       prnt_vars(print_populateParameters, 1, "", "\n",show_ode);                   /* pass system pars */
+      svWriteStart();
       if (show_ode != ode_past){
         // past() history is a function of t and parameters only (no states); its
         // __zzStateVar__ is NULL, so state-var population is skipped for ode_past.
@@ -1792,6 +1832,7 @@ void codegen(int show_ode, const char *prefix, const char *libname, const char *
         case TINI:
           // a constant assignment, unless it is a parameter's default value
           if (cslEmittedIni(show_ode, i)) {
+            svIfSupplied(sbPm.lProp[i], tb.lh[sbPm.lProp[i]] == notLHS);
             appendModelLine(i, show_ode == ode_dydt ? sbPm.line[i] : sbPmDt.line[i]);
           }
           break;

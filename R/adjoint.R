@@ -56,10 +56,7 @@ rxSolveAdjoint <- function(
   .primal <- as.data.frame(rxode2::rxSolve(object, params = params, events, returnType = "data.frame", ...))
   .obsTimes <- sort(unique(.primal$time))
   .build <- .rxAdjointSolveBuild(object, calcSens, events, adjStates = adjStates)
-  # (the solve above gave the warning)
-  .sens <- .rxReadFirstQuiet(
-    .rxAdjointSolveEvalC(.build, params, .obsTimes, denseBy = denseBy, atol = atol, rtol = rtol)
-  )
+  .sens <- .rxAdjointSolveEvalC(.build, params, .obsTimes, denseBy = denseBy, atol = atol, rtol = rtol)
   .sensCols <- setdiff(names(.sens), "time")
   .idx <- match(.primal$time, .sens$time)
   for (.cn in .sensCols) {
@@ -136,10 +133,11 @@ rxSolveAdjoint <- function(
     )
   )
   object <- .rxAdjointObject(object)
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint sensitivities require a model with ODE states", call. = FALSE)
@@ -233,10 +231,11 @@ rxSolveAdjoint <- function(
 .rxAdjointSolveBuild <- function(object, calcSens, events, adjStates = NULL) {
   .rxAdjRefuseEvents(events, c(3L, 4L), .rxAdjResetMsg)
   object <- .rxAdjointObject(object)
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint solve requires a model with ODE states", call. = FALSE)
@@ -679,10 +678,11 @@ rxSolveAdjoint <- function(
   .mv <- rxode2::rxModelVars(object)
   .errPars <- all.vars(parse(text = .rxSensNameSE(c(pred, as.character(unlist(errModel))))))
   .errPars <- setdiff(.errPars, c(.mv$state, .mv$lhs, .mv$slhs))
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, c(.rxParams(object, TRUE), .errPars))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint gradient requires a model with ODE states", call. = FALSE)

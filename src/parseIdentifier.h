@@ -50,6 +50,7 @@ static inline void scTagIdentifier(int symbolIx, const char *value) {
     }
     return;
   }
+  if (tb.inDecl) tb.decl[symbolIx] = 1;
   if (!rxstrcmpi("CMT", value) || isTbsVar(value)) scMarkTime();
   scRecordRead(symbolIx);
 }

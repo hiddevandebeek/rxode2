@@ -220,7 +220,7 @@ static inline void scWorkFree(scWorkT *w) {
 }
 
 // Add what line l reads to the unit's leaf parameters; 0 when it reads a
-// state, a symbol not held in _PP, or an lhs without a candidate value (one
+// state, a symbol not held in _PP (or assigned as well), or an lhs without a candidate value (one
 // assigned in this unit could still hold an earlier record's value).
 static inline int scLineReads(scWorkT *w, int l) {
   int ok = 1;
@@ -232,7 +232,7 @@ static inline int scLineReads(scWorkT *w, int l) {
         continue;
       }
       for (int k = 0; k < w->nb; ++k) w->cur[k] |= w->leaf[(size_t)v * w->nb + k];
-    } else if (scInfo.parIdx[v] >= 0) {
+    } else if (scInfo.parIdx[v] >= 0 && !w->st[v] && !w->asg[v] && tb.svK[v] < 0) {
       int p = scInfo.parIdx[v];
       w->cur[p / 8] |= (unsigned char)(1u << (p % 8));
     } else {

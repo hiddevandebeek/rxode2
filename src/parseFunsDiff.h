@@ -78,6 +78,7 @@ static inline int setDiffLag(transFunctions *tf, char **v2, int lagNo) {
   if (new_or_ith(*v2)){
     addSymbolStr(*v2);
     tb.lag[NV-1] = lagNo;
+    tb.ix = NV-1;
   } else if (tb.ix >= 0) {
     tb.lag[tb.ix] = lagNo;
   } else {
@@ -86,6 +87,8 @@ static inline int setDiffLag(transFunctions *tf, char **v2, int lagNo) {
     trans_syntax_error_report_fn(_gbuf.s);
     return 1;
   }
+  // diff() reads the value itself too
+  if (!tf->isDiff) tb.lagArg = tb.ix;
   return 0;
 }
 

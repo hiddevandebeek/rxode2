@@ -499,9 +499,7 @@ rxode2 <- # nolint
       is.null(calcSens3) &&
       is.null(calcJac) &&
       identical(indLin, FALSE)
-    .mvBase <- NULL
     if (!.plainParse) {
-      .mvBase <- if (.isLinCmt) rxModelVars(.modelBase) else .env$.mv
       .env$.mv <- rxGetModel(.modelBase, calcSens = calcSens, calcJac = calcJac,
                              collapseModel = collapseModel, indLin = indLin,
                              calcSens2 = calcSens2, calcSens3 = calcSens3)
@@ -568,10 +566,6 @@ rxode2 <- # nolint
                              calcSens2 = calcSens2, calcSens3 = calcSens3)
     }
     .env$eventSens <- .eventSensEffectiveMode
-    .env$.readFirst <- NULL
-    if (!is.null(.mvBase) && !identical(rxNorm(.mvBase), rxNorm(.env$.mv))) {
-      .env$.readFirst <- .rxReadFirstGenerated(.mvBase, .env$.mv)
-    }
     model <- rxNorm(.env$.mv)
     class(model) <- "rxModelText"
     .env$.model <- model
@@ -636,9 +630,6 @@ rxode2 <- # nolint
             )
           }
           .rxDll$linCmtM <- .(ifelse(exists(".linCmtM", .env), get(".linCmtM", .env), NA))
-          if (!is.null(.readFirst)) {
-            .rxDll$modVars$readFirst <- .readFirst
-          }
           assign("rxDll", .rxDll, envir = .(.env))
           assign(".mv", .rxDll$modVars, envir = .(.env))
         })
@@ -1032,6 +1023,7 @@ rxGetModel <- function(
       if (length(rxState(.ret)) == 0L) {
         stop("sensitivities do not make sense for models without ODEs", call. = FALSE)
       }
+      .ret <- rxModelVars(.rxStartDeclare(.ret, calcSens))
       .stateInfo <- .rxGenFunState(.ret)
       # third order has no exact jump at a moving switch: keep the smoothed step
       # and let .rxTimeSwitchCheck() warn
@@ -1050,9 +1042,9 @@ rxGetModel <- function(
       )
       .s$..stateInfo <- .stateInfo
       if (rxIs(calcSens, "logical") && calcSens) {
-        calcSens <- .rxParams(model, TRUE)
+        calcSens <- .rxParams(.ret, TRUE)
       }
-      .sensPars <- .rxParams(model, TRUE)
+      .sensPars <- .rxParams(.ret, TRUE)
       calcSens <- .rxSensVarNames(calcSens, .sensPars)
       if (!is.null(calcSens2)) {
         calcSens2 <- .rxSensVarNames(calcSens2, .sensPars)
@@ -1069,6 +1061,9 @@ rxGetModel <- function(
           call. = FALSE
         )
       }
+      calcSens <- .rxStartSens(calcSens, .s$..mv)
+      calcSens2 <- .rxStartSens(calcSens2, .s$..mv)
+      calcSens3 <- .rxStartSens(calcSens3, .s$..mv)
       .rxMtimeCmpCheck(.s, unique(c(calcSens, calcSens2, calcSens3)))
       .rxTimeSwitchCheck(.s, unique(c(calcSens, calcSens2, calcSens3)))
       .tswLines <- .rxTimeSwitchLines(.s, unique(c(calcSens, calcSens2, calcSens3)))
@@ -1140,7 +1135,7 @@ rxGetModel <- function(
       ## compartments, so it is spliced in after .sens/.sens2/.sens3 (a base-only
       ## Jacobian could sit above them, the full one cannot).
       .assembleSens <- function(.jacBlock) {
-        paste(
+        .rxStartOut(paste(
           c(
             .s$..stateInfo["state"],
             .s$..mtimeLines,
@@ -1172,7 +1167,7 @@ rxGetModel <- function(
             ""
           ),
           collapse = "\n"
-        )
+        ))
       }
       .jacBlock <- ""
       if (calcJac) {

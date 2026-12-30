@@ -33,6 +33,9 @@ int rxgUsesTime(const char *s);
 static inline int calcGpuSafe(void) {
   if (!tb.gpu || tb.simflg != 0 || nmtime != 0) return 0;
   if (tb.evid_ != 0 || tb.linCmt != 0 || foundPast != 0 || tb.nCross != 0) return 0;
+  for (int k = 0; k < NV; ++k) {
+    if (tb.svK[k] >= 0) return 0; // the solve chooses its start value (readFirst.h)
+  }
   return (tb.isMexp == 0 && tb.matn == 0 && tb.matnf == 0);
 }
 

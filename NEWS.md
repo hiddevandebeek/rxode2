@@ -18,14 +18,22 @@
 
 ## New features
 
-- `rxSolve()` warns once when a supplied value and an assignment of the same
-  variable do not both count.  In `if (WT > 70) WT <- 70`, or when `WT` is
-  assigned twice, `WT` keeps its value from record to record, like the maximum
-  in `if (cp > peak) peak <- cp`, so a `WT` in the data, `params`, `iCov` or
-  `omega`, or the assignment, was ignored without a message (#3212).  A
-  sensitivity, Jacobian or adjoint model could also apply `WT <- WT/70` twice
-  (#3210).  Assign to a new variable instead.  No result changes;
-  `rxModelVars()$readFirst` lists these variables.
+- A variable that the model assigns starts from the data at every record when
+  the data or `iCov` have it: `if (WT > 70) WT <- 70` caps the weight, and `WT`
+  may be assigned twice or in both branches.  The assignment, or the value, was
+  ignored without a message, or gave `NA` (#3212).  Without such a column the
+  variable keeps its value from record to record as before, like the maximum in
+  `if (cp > peak) peak <- cp`.  A value in `params` can be meant either way: it
+  gives a warning, and `param(WT)` in the model says that `WT` is an input.
+  Fits need the nlmixr2est that declares these columns.
+
+- Sensitivity, Jacobian, pruned and adjoint models read an input that the model
+  assigns (`WT <- WT/70`) by a name of its own, `rx_in_WT`, so it is no longer
+  changed twice (#3210), and a retained variable keeps its value there too (it
+  was 0).
+
+- `WT ~ WT*2` changed `WT` only at the first record for later lines that are
+  computed once per subject.
 
 - `rxSolve()` keeps the translation of an event table and reuses it when the
   table, the model and the flags of the translation repeat, instead of

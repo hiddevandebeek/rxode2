@@ -379,6 +379,7 @@ void wprint_parsetree(D_ParserTables pt, D_ParseNode *pn, int depth, print_node_
     // parses (nlmixr2/rxode2#1279).
     if (nodeHas(param_statement) || nodeHas(interp_statement)) {
       sClear(&sb); sClear(&sbDt); sClear(&sbt);
+      tb.inDecl = nodeHas(param_statement);
     }
     if (nodeHas(power_expression)) {
       aAppendN("Rx_pow(", 7);
@@ -464,6 +465,10 @@ void parseFree(int last) {
   // leaked MXSYM*sizeof(int) on every model parse (~200 KB, invisible to gc()).
   R_Free(tb.lho);
   R_Free(tb.interp);
+  R_Free(tb.decl);
+  R_Free(tb.svK);
+  R_Free(tb.svSlot);
+  R_Free(tb.svOf);
   R_Free(tb.lag);
   R_Free(tb.alag);
   R_Free(tb.splitBolus);
@@ -570,6 +575,10 @@ void reset(void) {
   tb.lho    = R_Calloc(MXSYM, int);
   tb.interp	= R_Calloc(MXSYM, int);
   tb.interpC= 0;
+  tb.decl	= R_Calloc(MXSYM, int);
+  tb.inDecl = 0;
+  tb.lagArg = -1;
+  tb.svPar  = 0;
   tb.lhi    = 1;
   tb.ini	= R_Calloc(MXSYM, int);
   tb.mtime	= R_Calloc(MXSYM, int);
@@ -1084,6 +1093,8 @@ static inline void finalizeSyntaxError(void) {
 void _rxode2parse_assignTranslation(SEXP df);
 SEXP getRxode2ParseDf(void);
 
+SEXP generateReadFirst(void);
+
 SEXP _rxode2_trans(SEXP parse_file, SEXP prefix, SEXP model_md5, SEXP parseStr,
                    SEXP isEscIn, SEXP inME, SEXP goodFuns, SEXP fullPrintIn){
   rxProtectGuard;
@@ -1092,6 +1103,7 @@ SEXP _rxode2_trans(SEXP parse_file, SEXP prefix, SEXP model_md5, SEXP parseStr,
   int isStr = setupTrans(parse_file, prefix, model_md5, parseStr, isEscIn, inME, goodFuns, fullPrintIn);
   in = CHAR(STRING_ELT(parse_file,0));
   trans_internal(in, isStr);
+  if ((foundLag || foundF) && !rx_syntax_error) generateReadFirst(); // which lines are assignments
   if (foundLag && !rx_syntax_error && rxAlagReadsState()) {
     needSort |= needSortAlagState;
   }

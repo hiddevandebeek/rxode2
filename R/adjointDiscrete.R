@@ -23,9 +23,11 @@
 #' @export
 #' @keywords internal
 .rxDiscreteAdjointBuild <- function(object, calcSens) {
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
   .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
+  calcSens <- .rxStartSens(calcSens, .model$..mv)
   .st <- rxode2::rxStateOde(.model)
   .ns <- length(.st)
   .np <- length(calcSens)
@@ -378,8 +380,14 @@
   # covariate interpolation and dose-splitting declarations
   .decl <- .rxDirectiveLines(mv)
   .state <- .rxGenFunState(mv)
-  .param <- if (length(mv$params)) sprintf("param(%s)", paste(mv$params, collapse = ", ")) else character(0)
-  .mtime <- sub(";[[:space:]]*$", "", grep("^mtime[(]", .norm, value = TRUE))
+  # (a variable that starts from the data only when they supply it is no parameter)
+  .param <- setdiff(mv$params, names(mv$readFirst))
+  .param <- if (length(.param)) sprintf("param(%s)", paste(.param, collapse = ", ")) else character(0)
+  .mtime <- if (length(.rxStartNames(model$..mv)) > 0L) {
+    model$..mtimeLines # the model's own line may read a variable after it changed
+  } else {
+    sub(";[[:space:]]*$", "", grep("^mtime[(]", .norm, value = TRUE))
+  }
   list(
     head = c(.param, .decl, unname(.prior[!.isStrP]), unname(.lhs0[!.isStr])),
     ode = c(.ini, .rxPastBaseLinesFromEnv(model)),
@@ -545,6 +553,7 @@
   outputs1 = character(0),
   stiffSp = FALSE
 ) {
+  object <- .rxStartDeclare(object, calcSens)
   # (a quadrature parameter may be one only the outputs read)
   calcSens <- .rxSensVarNames(
     calcSens,
@@ -560,6 +569,8 @@
   # other constants (`z <- 5; if (t > 1) z <- 2`) are substituted.
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
   .model <- .rxLoadPrune(object, doConst = rxode2::rxModelVars(object)$params, promoteLinSens = FALSE)
+  .calcSens0 <- calcSens
+  calcSens <- .rxStartSens(calcSens, .model$..mv)
   .st <- rxode2::rxStateOde(.model)
   .ns <- length(.st)
   .np <- length(calcSens)
@@ -1036,7 +1047,16 @@
   # (calcSens holds the normalized spelling THETA_1_ of a model's THETA[1])
   .outPar <- setdiff(
     .outPar,
-    c(.mv0$params, if (length(.mv0$params)) .rxSensNameSE(.mv0$params), .mv0$lhs, .mv0$state, "t", "time", "pi")
+    c(
+      .mv0$params,
+      if (length(.mv0$params)) .rxSensNameSE(.mv0$params),
+      .mv0$lhs,
+      .mv0$state,
+      .rxStartNames(.model$..mv),
+      "t",
+      "time",
+      "pi"
+    )
   )
   .outPar <- if (length(.outPar)) sprintf("param(%s)", paste(.outPar, collapse = ", "))
   # subject-constant exp()/log()/^ terms as statements ahead of the lines, so rxode2's per-subject cache applies
@@ -1069,14 +1089,14 @@
     unique(c(rxode2::rxModelVars(object)$params, calcSens))
   )
   list(
-    text = paste(
+    text = .rxStartOut(paste(
       c(.carry$head, .outPar, .hz$defs, .hz$lines, .carry$tail),
       collapse = "\n"
-    ),
+    )),
     st = .st,
     ns = .ns,
     np = .np,
-    calcSens = calcSens,
+    calcSens = .calcSens0,
     stiff = isTRUE(stiff),
     fxOff = if (.jac) 0L else -1L,
     fpOff = if (.jac) .ns * .ns else -1L,
@@ -1881,8 +1901,8 @@
 #' @keywords internal
 .rxAdjointVjpModel <- function(object, vjpText, optExpression = TRUE) {
   .mvO <- rxModelVars(object)
-  .par <- .mvO$params
-  vjpText <- unlist(strsplit(vjpText, "\n", fixed = TRUE))
+  .par <- .rxStartPars(.mvO)
+  vjpText <- unlist(strsplit(.rxStartInput(vjpText, .mvO), "\n", fixed = TRUE))
   # the on-request rows of a Jacobian companion (.rxAdjointJacText()): optimized with the rest, then gated again
   .gi <- grep("^if \\(rx__h2_[0-9]+__>0\\.5\\) \\{$", vjpText)
   .gate <- NULL
@@ -1977,6 +1997,7 @@
 #' @export
 #' @keywords internal
 .rxAdjointModel <- function(object, calcSens, stiff = FALSE) {
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .key <- .rxAdjointModelKey(object, paste0("adj", if (isTRUE(stiff)) "S" else ""), calcSens)
   .hit <- get0(.key, envir = .rxAdjointModelCache, inherits = FALSE)
@@ -1984,7 +2005,7 @@
     return(.hit)
   }
   .ex <- .rxAdjointExpand(object, calcSens, stiff = isTRUE(stiff))
-  .ret <- list(model = .rxReadFirstSet(.rxAdjointCompile(.ex$text), object), info = .ex)
+  .ret <- list(model = .rxAdjointCompile(.ex$text), info = .ex)
   assign(.key, .ret, envir = .rxAdjointModelCache)
   .ret
 }
@@ -2197,13 +2218,14 @@ rxSolveAdjointRk4 <- function(object, events, params = NULL, calcSens, method = 
 #' @export
 #' @keywords internal
 rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method = "liblsodaadj", check = NULL, ...) {
+  object <- .rxStartDeclare(object, calcSens)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .stiff <- .rxAdjointMethodStiff(method)
   .key <- .rxAdjointModelKey(object, paste0("adjSeed", if (.stiff) "S" else ""), calcSens)
   .hit <- get0(.key, envir = .rxAdjointModelCache, inherits = FALSE)
   if (is.null(.hit)) {
     .ex <- .rxAdjointExpand(object, calcSens, stiff = .stiff, slots = FALSE)
-    .hit <- list(model = .rxReadFirstSet(.rxAdjointCompile(.ex$text), object), np = .ex$np)
+    .hit <- list(model = .rxAdjointCompile(.ex$text), np = .ex$np)
     assign(.key, .hit, envir = .rxAdjointModelCache)
   }
   .r <- .rxAdjointSeeded(
@@ -2237,7 +2259,11 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #'   packed Hessian entries, 0-based; NULL for one that cannot be device code)
 #' @noRd
 .rxAdjointKernels <- function(object, specs) {
-  .par <- rxModelVars(object)$params
+  .par <- .rxStartPars(rxModelVars(object))
+  specs <- lapply(specs, function(.s) {
+    .s$text <- .rxStartInput(.s$text, rxModelVars(object))
+    .s
+  })
   # the texts' optimization, device code and library are built once per session
   .key <- digest::digest(list(.par, specs))
   .hit <- get0(.key, envir = .rxAdjointKernelCache, inherits = FALSE)
@@ -2543,7 +2569,7 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
 #' Load a built kernel library and resolve its kernels (see `.rxAdjointKernels()`)
 #' @noRd
 .rxAdjointKernelsLoad <- function(object, b) {
-  .par <- rxModelVars(object)$params
+  .par <- .rxStartPars(rxModelVars(object))
   .info <- dyn.load(b$dll)
   .sym <- function(.x, .s) getNativeSymbolInfo(paste0(.x$pre, .s), .info)$address
   Map(

@@ -1,83 +1,210 @@
-#' Names that a generated model reads after it has assigned them
+# The start value of a variable that the model assigns (#3212, #3210)
+#
+# In the models rxode2 generates (pruned, Jacobian, sensitivity, adjoint) every
+# expression is written in the inputs of the model.  An input that the model also
+# assigns, `if (wt > 70) wt <- 70`, has two values, so the generators write
+# `rx_in_wt` for the one at the start of a record.  The parser knows the name and
+# loads it (src/readFirst.h): from the data when they supply `wt`, else with the
+# value `wt` kept.  The order of the generated lines then does not matter.
+
+#' The names of the start values a model reads
 #'
-#' The expressions of a sensitivity, Jacobian or adjoint model are written in
-#' the inputs of the model, so such a read is meant to be the input (#3210).
-#'
-#' @param text normalized model text without `if` / `else`
-#' @param names variables to look for
-#' @return the ones of `names` that are read after an assignment
+#' @param mv model variables
+#' @return character vector, `rx_in_<name>`
 #' @noRd
-.rxReadAfterAssign <- function(text, names) {
-  .set <- .ret <- character(0)
-  for (.e in as.list(parse(text = text, keep.source = FALSE))) {
-    if (!is.call(.e) || length(.e) != 3L) {
-      next
-    }
-    .ret <- union(.ret, intersect(all.names(.e[[3L]]), .set))
-    if (is.name(.e[[2L]])) {
-      .set <- union(.set, intersect(as.character(.e[[2L]]), names))
-    }
+.rxStartNames <- function(mv) {
+  .n <- mv$slhs
+  .n[startsWith(.n, "rx_in_") & substring(.n, 7L) %in% c(mv$params, mv$lhs, mv$slhs)]
+}
+
+#' The inputs that a model assigns and that a solve has to supply
+#' @noRd
+.rxStartOnce <- function(mv) {
+  setdiff(intersect(mv$params, mv$lhs), c(names(mv$ini), names(mv$readFirst)))
+}
+
+#' Read the start values by name
+#'
+#' Puts `wt=rx_in_wt` on top of the model for each variable that it may read
+#' before it assigns it.  An input that the model assigns once (`wt <- wt/70`) is
+#' declared by `param()`, so it stays a required input.
+#'
+#' @param object model
+#' @return `object`, or the model variables with these lines
+#' @noRd
+.rxStartValues <- function(object) {
+  .mv <- rxModelVars(object)
+  .opt <- names(.mv$readFirst)[.mv$readFirst > 0L | vapply(names(.mv$readFirst), .rxStartLagged, NA, mv = .mv)]
+  .req <- .rxStartOnce(.mv)
+  .done <- substring(.rxStartNames(.mv), 7L)
+  .opt <- setdiff(.opt, .done)
+  .req <- setdiff(.req, .done)
+  if (length(.opt) + length(.req) == 0L) {
+    return(object)
   }
-  .ret
+  rxModelVars(paste0(
+    if (length(.req) > 0L) paste0("param(", paste(.req, collapse = ","), ");\n"),
+    paste0(c(.req, .opt), "=rx_in_", c(.req, .opt), ";\n", collapse = ""),
+    rxNorm(.mv)
+  ))
 }
 
-#' `modelVars$readFirst` of a generated model
+#' Take a variable as an input when a sensitivity to it is asked for
 #'
-#' A supplied value and an assignment of the same name do not both count in a
-#' generated model when they do not in the model itself (`readFirst`), nor when
-#' an input that is assigned once (`wt <- wt/70`) is read after that.  The
-#' generated text does not show this any more, so it is taken from the model.
-#' The result has names, which tells the solve to say it is a generated model.
-#'
-#' @param mv model variables of the model
-#' @param gen model variables of the model generated from it
-#' @return character vector
+#' @param object model
+#' @param pars parameter names of the caller (`calcSens`), `TRUE` for all
+#' @return `object`, or the model variables with a `param()` for the ones of
+#'   `pars` that the model may read before it assigns them
 #' @noRd
-.rxReadFirstGenerated <- function(mv, gen) {
-  .ret <- c(mv$readFirst, .rxReadFirstInput(mv, gen), gen$readFirst)
-  .ret <- unique(unname(.ret))
-  stats::setNames(.ret, .ret)
-}
-
-.rxReadFirstInput <- function(mv, gen) {
-  .in <- intersect(mv$params, mv$lhs)
+.rxStartDeclare <- function(object, pars) {
+  if (!is.character(pars)) {
+    return(object)
+  }
+  .mv <- rxModelVars(object)
+  .in <- intersect(pars, names(.mv$readFirst)[.mv$readFirst > 0L])
   if (length(.in) == 0L) {
-    return(character(0))
+    return(object)
   }
-  .rxReadAfterAssign(rxNorm(gen), .in)
+  rxModelVars(paste0("param(", paste(.in, collapse = ","), ");\n", rxNorm(.mv)))
 }
 
-#' Give a compiled generated model its `modelVars$readFirst`
+#' Is this an input that only lag() or diff() keeps from being used as one?
 #'
-#' @param model compiled `rxode2` model
-#' @param object the model it was generated from
-#' @return `model`
+#' `if (wt > 70) wt <- 70` with a `lag(wt)` reads the covariate's records; with
+#' `wt=rx_in_wt` on top `wt` is a variable, whose lag() is the assigned value.
+#'
+#' @param var name in `mv$readFirst`
+#' @param mv model variables
+#' @return `TRUE` or `FALSE`
 #' @noRd
-.rxReadFirstSet <- function(model, object) {
-  mv <- rxModelVars(object)
-  if (length(mv$readFirst) == 0L && length(intersect(mv$params, mv$lhs)) == 0L) {
-    return(model)
-  }
-  .dll <- model$rxDll
-  .dll$modVars$readFirst <- .rxReadFirstGenerated(mv, .dll$modVars)
-  assign("rxDll", .dll, envir = model)
-  model
+.rxStartLagged <- function(var, mv) {
+  .re <- paste0("(?<![A-Za-z0-9_.])(lead0?|first|last)\\(", gsub(".", "\\.", var, fixed = TRUE), "(?![A-Za-z0-9_.])")
+  var %in%
+    mv$params &&
+    !(var %in% c(names(mv$strAssign), names(mv$strCmpParams))) &&
+    !grepl(.re, rxNorm(mv), perl = TRUE)
 }
 
-#' Evaluate without the warning about supplied values of assigned variables
+#' Read the declared start values by name in a quoted model
 #'
-#' @param expr expression with a second solve of the same model and data
-#' @return value of `expr`
+#' @param x quoted `{...}`, whose `param()` names its inputs
+#' @return `x` with `wt=rx_in_wt` on top for each of these it also assigns
 #' @noRd
-.rxReadFirstQuiet <- function(expr) {
-  withCallingHandlers(expr, warning = function(w) {
-    if (
-      grepl(
-        "the model (also )?assigns the variable|the model assigns to the variable|the variable is supplied",
-        conditionMessage(w)
-      )
-    ) {
-      invokeRestart("muffleWarning")
+.rxStartExpr <- function(x) {
+  .is <- function(e, op) is.call(e) && is.name(e[[1]]) && as.character(e[[1]]) %in% op
+  .decl <- unlist(lapply(as.list(x)[-1], function(e) if (.is(e, c("param", "params"))) all.vars(e)))
+  if (length(.decl) == 0L) {
+    return(x)
+  }
+  .assigned <- function(e) {
+    if (.is(e, c("<-", "=", "~"))) {
+      return(if (is.name(e[[2]])) as.character(e[[2]]))
     }
-  })
+    if (.is(e, c("{", "if"))) unlist(lapply(as.list(e)[-1], .assigned))
+  }
+  .vars <- setdiff(intersect(.decl, .assigned(x)), sub("^rx_in_", "", grep("^rx_in_", all.names(x), value = TRUE)))
+  .lines <- lapply(.vars, function(v) call("<-", as.name(v), as.name(paste0("rx_in_", v))))
+  as.call(c(x[[1]], .lines, as.list(x)[-1]))
+}
+
+#' The names to differentiate to
+#'
+#' A sensitivity to `wt` is one to the value that is supplied, `rx_in_wt`.
+#'
+#' @param pars parameter names, or `NULL`
+#' @param mv model variables, after [.rxStartValues()]
+#' @return `pars` with `rx_in_<name>` where the model has it
+#' @noRd
+.rxStartSens <- function(pars, mv) {
+  if (length(pars) == 0L) {
+    return(pars)
+  }
+  .in <- paste0("rx_in_", pars)
+  .w <- .in %in% .rxStartNames(mv)
+  pars[.w] <- .in[.w]
+  pars
+}
+
+#' Name the sensitivities after the parameter again
+#'
+#' @param text generated lines, with states like `rx__sens_center_BY_rx_in_wt__`
+#' @return `text` with `rx__sens_center_BY_wt__`
+#' @noRd
+.rxStartOut <- function(text) {
+  gsub("_(BY|dy)_rx_in_", "_\\1_", text)
+}
+
+#' A generated model with its inputs under their own names
+#'
+#' The event sensitivities differentiate to the parameters by name and their code
+#' runs before any line of the model, where `wt` still has its start value.  So
+#' `rx_in_wt` is written `wt` here, and the `wt` that is assigned `rx_set_wt`.
+#'
+#' @param object model
+#' @return `object`, or model text
+#' @noRd
+.rxStartSwap <- function(object) {
+  .mv <- rxModelVars(object)
+  .vars <- substring(.rxStartNames(.mv), 7L)
+  if (length(.vars) == 0L) {
+    return(object)
+  }
+  .text <- gsub("(^|\n)param\\([^\n]*", "", rxNorm(.mv))
+  .sub <- function(from, to, text) {
+    .re <- paste0("(?<![A-Za-z0-9_.\"'])", gsub(".", "\\.", from, fixed = TRUE), "(?![A-Za-z0-9_.\"'])")
+    gsub(.re, to, text, perl = TRUE)
+  }
+  for (.v in .vars) {
+    .text <- .sub(paste0("rx_in_", .v), .v, .sub(.v, paste0("rx_set_", .v), .text))
+  }
+  .text
+}
+
+#' The parameter vector of a solve
+#'
+#' @param mv model variables
+#' @return names: the parameters, then the variables that may start from the data
+#' @noRd
+.rxStartPars <- function(mv) {
+  union(mv$params, names(mv$readFirst)[mv$readFirst > 0L])
+}
+
+#' Generated text for a model that has only the inputs
+#'
+#' @param text model lines that read `rx_in_wt`, but do not assign `wt`
+#' @param mv model variables of the model they belong to
+#' @return `text` that reads the parameter `wt`
+#' @noRd
+.rxStartInput <- function(text, mv) {
+  for (.v in .rxStartNames(mv)) {
+    .re <- paste0("(?<![A-Za-z0-9_.])", gsub(".", "\\.", .v, fixed = TRUE), "(?![A-Za-z0-9_.])")
+    text <- gsub(.re, substring(.v, 7L), text, perl = TRUE)
+  }
+  text
+}
+
+#' Declare the inputs of a ui model that the data supply and the model assigns
+#'
+#' For an estimation, which generates its models from the ui and passes only the
+#' covariates of the ui: a data column that the model may read before it assigns
+#' it (`if (WT > 70) WT <- 70`) gets a `param(WT)` on top of the model, and so
+#' does an input that is assigned once (`WT <- WT/70`).
+#'
+#' @param ui rxode2 ui model
+#' @param supplied names of the data columns
+#' @return `ui`, changed when the data has such a column
+#' @export
+#' @keywords internal
+.rxDeclareInputs <- function(ui, supplied) {
+  .mv <- rxModelVars(ui)
+  .vars <- names(.mv$readFirst)[.mv$readFirst > 0L]
+  .vars <- c(.vars, .rxStartOnce(.mv))
+  .vars <- .vars[.vars %in% c(supplied, tolower(supplied), toupper(supplied))]
+  if (length(.vars) == 0L) {
+    return(ui)
+  }
+  .line <- as.call(c(quote(param), lapply(.vars, as.name)))
+  suppressMessages(eval(bquote(model(ui, {
+    .(.line)
+  }, append = NA, auto = FALSE))))
 }

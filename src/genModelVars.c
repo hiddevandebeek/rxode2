@@ -4,13 +4,19 @@
 
 SEXP _rxode2parse_getUdf(void);
 extern void calcLinCmt(void);
+// The start values of the model parsed last (readFirst.h): modelVars$readFirst
+SEXP generateReadFirst(void) {
+  return svResolve();
+}
+
 SEXP generateModelVars(void) {
   calcLinCmt();
   assertNoLinCmtDepotCentral();
+  rxProtectGuard;
+  SEXP readFirst = rxP(generateReadFirst());
   calcNparamsNlhsNslhs();
   calcNextra();
 
-  rxProtectGuard;
   SEXP lst   = rxP(Rf_allocVector(VECSXP, 37));
   SEXP names = rxP(Rf_allocVector(STRSXP, 37));
 
@@ -435,7 +441,7 @@ SEXP generateModelVars(void) {
   SET_VECTOR_ELT(lst,   35, transitDoseSexp);
 
   SET_STRING_ELT(names, 36, Rf_mkChar("readFirst"));
-  SET_VECTOR_ELT(lst,   36, calcReadFirst());
+  SET_VECTOR_ELT(lst,   36, readFirst);
 
 
   Rf_setAttrib(tran,  R_NamesSymbol, trann);

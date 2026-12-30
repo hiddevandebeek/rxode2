@@ -820,6 +820,9 @@ typedef struct rx_solve_s {
   // interpolated (locf, nocb, midpoint) time-varying covariate, 2 changes at
   // every call (a smooth covariate or a residual variable drawn per record)
   int *subjConstParKind;
+  // bit k: this solve supplies the k-th usable variable of modelVars$readFirst,
+  // so the variable starts from its _PP value at every record
+  unsigned long long inputMask;
 } rx_solve;
 
 typedef void (*rxode2_assignFuns2_t)(rx_solve, rx_solving_options, t_F, t_LAG, t_RATE, t_DUR,t_calc_mtime, t_ME, t_IndF, t_getTime, t_locateTimeIndex, t_handle_evidL,t_getDur);

@@ -916,7 +916,7 @@
 # names, which are never model parameters but do make the subjects in a group
 # solve differently.
 .rxGroupSolveParams <- function(mv) {
-  .p <- mv$params
+  .p <- c(mv$params, names(mv$readFirst))
   if (isTRUE(unname(mv$flags["mix"]) > 0L)) {
     .p <- c(.p, "mixest", "mixunif")
   }

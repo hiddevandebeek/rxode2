@@ -1024,7 +1024,7 @@ List rxModelVars_blank() {
   ret[35] = IntegerVector::create(0); // transitDose
   retN[35] = "transitDose";
 
-  ret[36] = CharacterVector::create(); // readFirst
+  ret[36] = IntegerVector::create(); // readFirst
   retN[36] = "readFirst";
 
   ret.attr("names") = retN;
@@ -1684,6 +1684,10 @@ NumericVector rxSetupScale(const RObject &obj,
 
 #include "rxGlobals.h"
 
+CharacterVector rxReadFirstNames(const List &mv, bool use, bool all);
+CharacterVector rxReadFirstPars(const List &mv);
+std::vector<int> rxReadFirstInterp(const List &mv);
+void rxReadFirstWarn(const List &mv, std::vector<std::string> supplied);
 extern bool rxEtTransStrCmpQuiet;
 void rxEtSetSensShift(List mv);
 // Quiets etTrans string-comparison warnings while in scope; keep the scope to
@@ -5195,7 +5199,7 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
     ncov = 0;
     std::vector<int> covPos(dfN);
     curcovi=0;
-    IntegerVector interp0 = as<IntegerVector>(rxSolveDat->mv[RxMv_interp]);
+    std::vector<int> interp0 = rxReadFirstInterp(rxSolveDat->mv);
     //
     // linear, midpoint, spline and pchip interpolate between values
     bool isLinearOrMidpointInterp = op->is_locf == 0 || op->is_locf >= 3;
@@ -5729,25 +5733,45 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
   }
 }
 
-CharacterVector rxReadFirstGet(List mv);
-void rxReadFirstWarn(const List &mv, std::vector<std::string> supplied);
-
 // Warn for parameters and simulated effects the model reads before it assigns
-// them (etTrans() does it for the data columns)
-static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat) {
-  CharacterVector readFirst = rxReadFirstGet(rxSolveDat->mv);
-  if (readFirst.size() == 0) return;
+// them, unless the variable starts from them (rx->inputMask); etTrans() does it
+// for the data columns
+static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat, const CharacterVector &usable) {
+  CharacterVector unused = rxReadFirstNames(rxSolveDat->mv, false, true);
   std::vector<std::string> in;
+  if (usable.size() + unused.size() == 0) return;
+  rx_solve* rx = getRxSolve_();
   auto add = [&](const CharacterVector &names) {
     for (int j = 0; j < names.size(); ++j) {
       std::string v = as<std::string>(names[j]);
-      if (std::find(readFirst.begin(), readFirst.end(), v) != readFirst.end()) in.push_back(v);
+      int k = std::find(usable.begin(), usable.end(), v) - usable.begin();
+      bool used = k < usable.size() && ((rx->inputMask >> k) & 1);
+      if (!used && (k < usable.size() || std::find(unused.begin(), unused.end(), v) != unused.end())) in.push_back(v);
     }
   };
   if (!rxSolveDat->fromIni) add(rxSolveDat->nmP); // not the model's own default values
   add(rxSolveDat->omegaN);
   add(rxSolveDat->sigmaN);
   rxReadFirstWarn(rxSolveDat->mv, in);
+}
+
+static inline void rxSolve_addRequired(std::string &msg, const CharacterVector &pars, int i) {
+  msg += (msg == "" ? "The following parameter(s) are required for solving: " : ", ") + as<std::string>(pars[i]);
+}
+
+// rx->inputMask: the variables of modelVars$readFirst that are a covariate or
+// simulated in this solve, so that they start from that value
+static void rxSolve_inputMask(rxSolve_t* rxSolveDat, const CharacterVector &pars, const CharacterVector &cov1,
+                              const CharacterVector &usable) {
+  rx_solve* rx = getRxSolve_();
+  rx->inputMask = 0;
+  for (int k = 0; k < usable.size(); ++k) {
+    std::string v = as<std::string>(usable[k]);
+    auto in = [&](const CharacterVector &x) { return std::find(x.begin(), x.end(), v) != x.end(); };
+    bool supplied = in(cov1) || in(rxSolveDat->omegaN) || in(rxSolveDat->sigmaN);
+    for (int j = rx->op->ncov; j--;) supplied = supplied || v == as<std::string>(pars[_globals.gpar_cov[j] - 1]);
+    if (supplied) rx->inputMask |= 1ULL << k;
+  }
 }
 
 // Setup the parameter order and covariate from the dataset and input parameters
@@ -5782,6 +5806,9 @@ static inline void rxSolve_parOrder(const RObject &obj, const List &rxControl,
     mvCov1N = tmpCov1.attr("names");
   }
   int i, j;
+  CharacterVector usable = rxReadFirstNames(rxSolveDat->mv, true, true);
+  int npar0 = as<CharacterVector>(rxSolveDat->mv[RxMv_params]).size();
+  rxSolve_inputMask(rxSolveDat, pars, mvCov1N, usable);
 
   for (i = rx->npars; i--;) {
     curPar = false;
@@ -5856,12 +5883,8 @@ static inline void rxSolve_parOrder(const RObject &obj, const List &rxControl,
         }
       }
     }
-    if (!curPar){
-      if (errStr == ""){
-        errStr = "The following parameter(s) are required for solving: " + pars[i];
-      } else {
-        errStr = errStr + ", " + pars[i];
-      }
+    if (!curPar && i < npar0) { // a slot behind the parameters need not be supplied
+      rxSolve_addRequired(errStr, pars, i);
       allPars = false;
     }
   }
@@ -5871,7 +5894,7 @@ static inline void rxSolve_parOrder(const RObject &obj, const List &rxControl,
     rxSolveFree();
     stop(errStr);
   }
-  rxSolve_readFirstWarn(rxSolveDat);
+  rxSolve_readFirstWarn(rxSolveDat, usable);
 }
 
 static inline void rxSolve_assignGpars(rxSolve_t* rxSolveDat);
@@ -6144,7 +6167,7 @@ static inline void rxSolve_resample(const RObject &obj,
   if (!Rf_isNull(rxControl[Rxc_resample])) {
     SEXP sampleVars = rxControl[Rxc_resample];
     bool doSample = true;
-    CharacterVector pars = rxSolveDat->mv[RxMv_params];
+    CharacterVector pars = rxReadFirstPars(rxSolveDat->mv);
     if (TYPEOF(sampleVars) == LGLSXP) {
       doSample = asBool(rxControl[Rxc_resample], "resample");
       if (doSample){
@@ -6827,6 +6850,33 @@ extern "C" SEXP _rxode2_rxPeerSolvable_(SEXP mv, SEXP neq) {
 
 // This creates the final dataset from the currently solved object.
 // Most of this is a direct C call, but some items are done in C++
+// A variable that starts from the data is both an output and a covariate; keep
+// the output, so that every column has its own name
+static List rxSolve_dropRaw(const List &dat, const List &mv) {
+  if (getRxSolve_()->inputMask == 0) return dat;
+  CharacterVector usable = rxReadFirstNames(mv, true, true), names = dat.names();
+  std::vector<std::string> seen;
+  std::vector<int> keep;
+  for (int j = 0; j < names.size(); ++j) {
+    std::string v = as<std::string>(names[j]);
+    if (std::find(usable.begin(), usable.end(), v) != usable.end()) {
+      if (std::find(seen.begin(), seen.end(), v) != seen.end()) continue;
+      seen.push_back(v);
+    }
+    keep.push_back(j);
+  }
+  if ((int)keep.size() == names.size()) return dat;
+  List ret(keep.size());
+  CharacterVector nm(keep.size());
+  for (int j = 0; j < (int)keep.size(); ++j) {
+    ret[j] = dat[keep[j]];
+    nm[j] = names[keep[j]];
+  }
+  ret.attr("names") = nm;
+  Rf_setAttrib(ret, R_RowNamesSymbol, Rf_getAttrib(dat, R_RowNamesSymbol));
+  return ret;
+}
+
 List rxSolve_df(const RObject &obj,
                 const List &rxControl,
                 const Nullable<CharacterVector> &specParams,
@@ -6879,7 +6929,7 @@ List rxSolve_df(const RObject &obj,
     }
   }
 
-  List dat = rxode2_df(doDose, doTBS, lvlI, isIdentity);
+  List dat = rxSolve_dropRaw(rxode2_df(doDose, doTBS, lvlI, isIdentity), rxSolveDat->mv);
   if (rx->whileexit) {
     warning(_("exited from at least one while after %d iterations, (increase with `rxSolve(..., maxwhile=#)`)"), rx->maxwhile);
   }
@@ -8219,7 +8269,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
     RSprintf("Time3: %f\n", ((double)(clock() - _lastT0))/CLOCKS_PER_SEC);
     _lastT0 = clock();
 #endif// rxSolveT
-    CharacterVector pars = rxSolveDat->mv[RxMv_params];
+    CharacterVector pars = rxReadFirstPars(rxSolveDat->mv);
     rx->npars = pars.size();
     rxSolveDat->hasCmt = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_hasCmt] == 1;
     // Assign Pointers

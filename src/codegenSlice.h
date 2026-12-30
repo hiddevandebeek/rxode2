@@ -442,7 +442,9 @@ static inline int cslEmittedAssign(int show_ode, int i) {
 static inline int cslEmittedIni(int show_ode, int i) {
   if (cslIsMe(show_ode) || sbPm.lProp[i] < 0) return 0;
   int lh = tb.lh[sbPm.lProp[i]];
-  return lh == isLHS || lh == isLHSstr || lh == isLHSparam || lh == isLhsStateExtra;
+  // or assigned when a value is supplied (readFirst.h)
+  return lh == isLHS || lh == isLHSstr || lh == isLHSparam || lh == isLhsStateExtra ||
+    tb.svK[sbPm.lProp[i]] >= 0;
 }
 
 static inline int cslEmittedDdt(int show_ode) {

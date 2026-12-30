@@ -41,14 +41,21 @@ static inline void scMarkTime(void) {
   tb.lnTime[sbPm.n] = 1;
 }
 
+static inline int scIsPropLine(int ty) {
+  return ty == TDDT || ty == FBIO || ty == ALAG || ty == RATE || ty == DUR || ty == PAST;
+}
+
 // The line being parsed reads symbol `ix`: its right-hand side, or the
 // condition of the block it opens.  The symbol it assigns is not a read.
 // (d/dt(), f(), ... print their own left-hand side, so for them didEq stays 0.)
 static inline void scRecordRead(int ix) {
   if (ix < 0) return;
-  int n = sbPm.n, ty = sbPm.lType[n];
-  int prop = ty == TDDT || ty == FBIO || ty == ALAG || ty == RATE || ty == DUR || ty == PAST;
-  if (!tb.inCond && tb.didEq != 1 && !prop) return;
+  int n = sbPm.n;
+  if (!tb.inCond && tb.didEq != 1 && !scIsPropLine(sbPm.lType[n])) return;
+  if (ix == tb.lagArg) { // lag(x) reads an earlier record's x
+    tb.lagArg = -1;
+    return;
+  }
   scLineEnsure(n);
   if (tb.lnRn[n] == 0) {
     tb.lnR0[n] = tb.lnRefN;

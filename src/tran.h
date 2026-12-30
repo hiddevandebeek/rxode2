@@ -62,6 +62,14 @@ lhs symbols?
   // 5 = natural cubic spline via spline()
   // 6 = monotone cubic Hermite via pchip()
   int interpC;// = 0; // current interpolation method
+  int *decl;   // named in param(): an input, however often it is assigned
+  int inDecl;  // parsing a param() statement
+  int lagArg;  // symbol whose next identifier is the argument of lag(), -1 for none
+  // Start values (readFirst.h), per symbol, filled by svResolve()
+  int *svK;    // number of the name in modelVars$readFirst a solve may supply, or -1
+  int *svSlot; // its _PP index
+  int *svOf;   // for rx_in_<x>: the symbol x, or -1
+  int svPar;   // slots behind the declared parameters
   int *ini;        /* initial variable assignment =2 if there are two assignments */
   int *mtime;
   double *iniv;        /* Initial values */
@@ -540,7 +548,7 @@ extern sbuf sb, sbDt; /* buffer w/ current parsed & translated line */
 extern sbuf sbt;
 
 
-#define ENDLINE tb.ixL=-1; tb.didEq=0; tb.NEnd=NV; tb.curLhs=-1; tb.curStmt=-1;
+#define ENDLINE tb.inDecl=0; tb.lagArg=-1; tb.ixL=-1; tb.didEq=0; tb.NEnd=NV; tb.curLhs=-1; tb.curStmt=-1;
 
 #define aAppendN(str, len) sAppendN(&sb, str, len); sAppendN(&sbDt, str, len);
 #define aProp(prop) curLineProp(&sbPm, prop); curLineProp(&sbPmDt, prop); curLineProp(&sbNrmL, prop);

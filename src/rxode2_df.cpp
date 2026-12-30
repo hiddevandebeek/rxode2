@@ -681,6 +681,8 @@ extern "C" SEXP rxDfKeepCols(SEXP vals) {
 }
 extern "C" int rxTteN(void);
 
+CharacterVector rxReadFirstPars(const List &mv); // the _PP names
+
 SEXP rxode2_df(int doDose0, int doTBS, std::vector<int>& lvlI, bool isIdentity) {
   rx_solve *rx;
   rx = &rx_global;
@@ -1023,7 +1025,7 @@ SEXP rxode2_df(int doDose0, int doTBS, std::vector<int>& lvlI, bool isIdentity) 
     df[i++] = IntegerVector(Rcpp::no_init((R_xlen_t)rx->nr));
   }
   doseCols += nevid2col;
-  CharacterVector paramNames = rxParamNames(op->modNamePtr);
+  CharacterVector paramNames = rxReadFirstPars(as<List>(rxModelVarsC(op->modNamePtr)));
   CharacterVector fkeepNames = get_fkeepn();
   CharacterVector lhsNames = rxLhsNames(op->modNamePtr);
   // time, after the dose columns (cmt, ss, rate, dur and ii under nmevid)
@@ -1679,7 +1681,7 @@ SEXP rxode2_df(int doDose0, int doTBS, std::vector<int>& lvlI, bool isIdentity) 
       }
     }
     // Put in Cov names
-    CharacterVector paramNames2 = rxParamNames(op->modNamePtr);
+    CharacterVector paramNames2 = rxReadFirstPars(as<List>(rxModelVarsC(op->modNamePtr)));
     int *par_cov = op->par_cov;
     for (i = 0; i < ncov*add_cov; i++){
       SET_STRING_ELT(sexp_colnames2,jj, STRING_ELT(paramNames2, par_cov[i]-1));

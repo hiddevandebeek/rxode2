@@ -2011,7 +2011,7 @@
   }
   # numeric defaults (`lg <- 0.3`) stay symbolic so their derivatives survive
   # lazy: the costly symbolic load runs only if a modeled alag/F/rate/dur reads it
-  delayedAssign(".model", .rxLoadPrune(obj, doConst = FALSE))
+  delayedAssign(".model", .rxLoadPrune(.rxStartSwap(obj), doConst = FALSE))
   .states <- map$states
   .params <- map$sensParams
   .cmtName <- function(cmt) map$states[match(cmt, map$stateCmt)]

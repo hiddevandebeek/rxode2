@@ -112,7 +112,7 @@ rxMemSummary <- function(nobs, ndoses, id = seq_along(nobs)) {
   .solveDat <- NULL
   .modelParams <- character(0)
   if (!is.null(model)) {
-    .modelParams <- rxModelVars(model)$params
+    .modelParams <- .rxGroupSolveParams(rxModelVars(model))
   }
   if (is.rxEt(dat)) {
     .solveInput <- dat

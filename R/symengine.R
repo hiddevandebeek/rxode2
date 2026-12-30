@@ -5571,6 +5571,9 @@ local({
 #'   `diff()` is bound to its defining expression (so a derivative through it
 #'   is not lost) instead of a bare symbol.  For loads that differentiate the
 #'   model; defaults to `pkTime`, which those loads set.
+#' @param start When `TRUE`, an input that the model also assigns is read as
+#'   `rx_in_<name>`, its value at the start of a record, so the order of the
+#'   lines written from the environment does not matter.
 #' @inheritParams rxToSE
 #' @return rxode2/symengine environment
 #' @author Matthew Fidler
@@ -5597,7 +5600,8 @@ rxS <- function(
   envir = parent.frame(),
   pkTime = FALSE,
   timeSwitch = FALSE,
-  bindLagged = isTRUE(pkTime)
+  bindLagged = isTRUE(pkTime),
+  start = TRUE
 ) {
   ## a new model, a new translation session (see rxSymEngineCacheReset())
   rxSymEngineCacheReset()
@@ -5609,7 +5613,7 @@ rxS <- function(
   # when handed the model (text or object), so taking them off `x` cost five
   # parses of the same model per rxS() call; handed the already-parsed
   # modelVars they short-circuit and return the same values.
-  .env$..mv <- rxModelVars(x)
+  .env$..mv <- rxModelVars(if (start) .rxStartValues(x) else x)
   # crossTime() sensitivities need frozen copies of the states
   .crossMv <- .rxCrossAugment(.env$..mv)
   if (!is.null(.crossMv)) {
@@ -5672,6 +5676,7 @@ rxS <- function(
   # "tlast"
   .pars <- c(
     rxParams(.mv),
+    .rxStartNames(.mv),
     rxState(.mv),
     "t",
     "time",
@@ -5744,6 +5749,11 @@ rxS <- function(
   }
   if (.pkTime) {
     .env$..lhs0 <- c(c(rx_time_pk = "rx_time_pk~t"), .env$..lhs0)
+  }
+  # an input that the model assigns stays declared (see .rxStartValues())
+  .req <- intersect(substring(.rxStartNames(.mv), 7L), setdiff(.mv$params, names(.mv$readFirst)))
+  if (length(.req) > 0L) {
+    .env$..lhs0 <- c(rx_start = paste0("param(", paste(.req, collapse = ","), ")"), .env$..lhs0)
   }
   class(.env) <- "rxS"
   return(.env)
