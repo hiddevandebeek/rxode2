@@ -525,7 +525,10 @@ assertRxUiNoEtaDist <- function(ui, extra = "") {
 #' @noRd
 #' @author Matthew L. Fidler
 .rxEtaDistD <- function(txt, var, numDer = "forward", parent = parent.frame()) {
-  force(parent)
+  # (NULL: a translation that did not start in rxFromSE())
+  if (is.null(parent)) {
+    parent <- parent.frame()
+  }
   if (!requireNamespace("symengine", quietly = TRUE)) {
     return(NULL)
   }
