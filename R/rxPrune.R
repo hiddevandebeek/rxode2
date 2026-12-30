@@ -402,6 +402,11 @@
     } else if (identical(x[[1]], quote(`(`))) {
       return(paste0("(", .rxPrune(x[[2]], envir = envir, strAssign = strAssign), ")"))
     } else if (identical(x[[1]], quote(`{`))) {
+      if (is.null(envir$.ifSnap)) {
+        # the whole model, from a caller that walks it itself
+        envir$.ifSnap <- TRUE
+        x <- .rxPruneIfSnap(x, names(strAssign))
+      }
       x <- .rxPdeExpandBlock(x)
       .x2 <- x[-1]
       return(paste0(lapply(.x2, .rxPrune, envir = envir, strAssign = strAssign), collapse = "\n"))
@@ -542,6 +547,7 @@
   .env$.ifCond <- NULL
   .env$.ifElse <- NULL
   .env$.def1 <- NULL
+  .env$.ifSnap <- TRUE # .rxPruneParse() did it
   .env$.modInIf <- .rxPruneModInIf(expr)
   .env$..captureN <- 0L
   .env$..capturedEvid <- list()

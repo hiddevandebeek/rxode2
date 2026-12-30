@@ -58,9 +58,14 @@ static inline int rfOnlyHist(int i, int k) {
   return hist > 0 && other == 0;
 }
 
+// An assignment or a condition, not d/dt() or a dosing property
+static inline int rfIsStmt(int ty) {
+  return ty == TASSIGN || ty == TLOGIC || ty == TMTIME || ty == TINI;
+}
+
 static inline void rfLine(rfWorkT *w, int i, char *def, int inBlock) {
   int ty = sbPm.lType[i];
-  int read = rfRead | (ty == TASSIGN || ty == TLOGIC || ty == TMTIME || ty == TINI ? rfStmt : 0);
+  int read = rfRead | (rfIsStmt(ty) ? rfStmt : 0);
   for (int r = tb.lnR0[i]; r < tb.lnR0[i] + tb.lnRn[i]; ++r) {
     int k = tb.lnRef[r];
     if (def[k] || (w->flag[k] & read) == read || rfOnlyHist(i, k)) continue;

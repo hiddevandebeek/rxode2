@@ -3244,7 +3244,8 @@
   .np <- length(.params)
   .pIdx <- stats::setNames(seq_along(.params) - 1L, .params)
   .cx <- function(e) {
-    .rxEventSensCExpr(.rxInputAliasExpr(e, info$inputSym), .pp, info$map$stateCmt, if (is.null(info$delayCmt)) info$map$stateCmt else info$delayCmt)
+    e <- .rxInputAliasExpr(e, info$inputSym)
+    .rxEventSensCExpr(e, .pp, info$map$stateCmt, if (is.null(info$delayCmt)) info$map$stateCmt else info$delayCmt)
   }
   .lines <- function(tab, buf) {
     if (is.null(tab) || nrow(tab) == 0L) {

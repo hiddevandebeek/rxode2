@@ -2119,36 +2119,42 @@ CharacterVector rxReadFirstGet(List mv) {
   return as<CharacterVector>(mv["readFirst"]);
 }
 
+static inline bool rxReadFirstHas(SEXP x, const std::string &v) {
+  for (int i = 0; i < Rf_length(x); ++i) {
+    if (v == CHAR(STRING_ELT(x, i))) return true;
+  }
+  return false;
+}
+
+// What a solve does with a supplied value of variable `v`: 0 v starts from it,
+// 1 not used, 2 used, but not the constant the model assigns to v inside if
+// (then v is no lhs)
+static inline int rxReadFirstUse(const List &mv, const std::string &v) {
+  if (!rxReadFirstHas(mv[RxMv_params], v)) return 1;
+  if (!rxReadFirstHas(mv[RxMv_lhs], v)) return 2;
+  return rxReadFirstHas(Rf_getAttrib(mv[RxMv_ini], R_NamesSymbol), v) ? 1 : 0;
+}
+
 // One warning for the supplied names a solve does not combine with what the
 // model assigns to them (#3212)
 void rxReadFirstWarn(const List &mv, std::vector<std::string> supplied) {
   // quiet: the solve translates again, with 'iCov'
   if (supplied.empty() || rxEtTransStrCmpQuiet) return;
-  CharacterVector pars = as<CharacterVector>(mv[RxMv_params]);
-  CharacterVector lhs = as<CharacterVector>(mv[RxMv_lhs]);
   std::sort(supplied.begin(), supplied.end());
   supplied.erase(std::unique(supplied.begin(), supplied.end()), supplied.end());
-  SEXP iniN = Rf_getAttrib(mv[RxMv_ini], R_NamesSymbol);
-  CharacterVector ini = Rf_isNull(iniN) ? CharacterVector(0) : as<CharacterVector>(iniN);
-  std::string value = "", assign = "";
-  for (const std::string &v : supplied) {
-    auto in = [&](const CharacterVector &x) { return std::find(x.begin(), x.end(), v) != x.end(); };
-    if (in(pars) && in(lhs) && !in(ini)) continue; // starts as the input already
-    // a parameter whose only assignment is a constant is not an lhs
-    bool constOnly = in(pars) && !in(lhs);
-    std::string &out = constOnly ? assign : value;
-    out += (out == "" ? "'" : ", '") + v + "'";
-  }
-  if (value == "" && assign == "") return;
+  const char *what[] = {
+    _("supplied values not used, since the model also assigns the variable: "),
+    _("assignment inside 'if' not used, since the variable is supplied: ")};
   std::string msg = "";
-  if (value != "") {
-    msg += _("supplied values not used, since the model also assigns the variable: ") + value;
+  for (int use = 1; use <= 2; ++use) {
+    std::string names = "";
+    for (const std::string &v : supplied) {
+      if (rxReadFirstUse(mv, v) == use) names += (names == "" ? "'" : ", '") + v + "'";
+    }
+    if (names != "") msg += std::string(what[use - 1]) + names + "\n";
   }
-  if (assign != "") {
-    msg += (msg == "" ? "" : "\n") +
-      std::string(_("assignment inside 'if' not used, since the variable is supplied: ")) + assign;
-  }
-  msg += _("\nassign the result to a new variable instead, like 'wt2 <- wt; if (wt > 70) wt2 <- 70'");
+  if (msg == "") return;
+  msg += _("assign the result to a new variable instead, like 'wt2 <- wt; if (wt > 70) wt2 <- 70'");
   etTransModeledCheckWarn1(msg);
 }
 
