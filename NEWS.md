@@ -948,6 +948,20 @@
   using the closed form of an added dose, which gave wrong amounts.
 
 - Adjoint derivatives of `delay()` models with the one-step methods are no longer wrong when a step is as long as the delay (seen for the delay time with `dop853s` and `k87s`, and for an `f()` parameter with `f78s`): a Runge-Kutta node summed from the Butcher matrix missed 0 or 1 by rounding, so a stage at an end of the step could read the delay history from the wrong side of a kink or jump.
+- `method = "liblsoda"` with `dense = TRUE` on a `delay()` model: the solver stops at every dose it has scheduled
+  itself (steady state with a lag time), not only the first.  The record index macros had no parentheses around their
+  arguments and read before the array, so the solve could step past such a dose and fail with "could not solve the
+  system".
+
+- `method = "liblsodaadj"` on a stiff model with more than one dose: the gradient is no longer `NA` or inaccurate.  At
+  a dose `"liblsoda"` restarts with the Adams method but keeps the corrector of the stiff method, which gives steps far
+  past the stability limit of the Adams formula that cannot be reversed.  The forward solve that `"liblsodaadj"` records
+  now restarts with the method and corrector that belong together: Adams with functional iteration, or, once the method
+  switch has found the subject's problem stiff, BDF with chord iteration (#1611).  Its states can differ from
+  `"liblsoda"`: by the order of the solver tolerance, but at loose tolerances (`1e-3`, rarely `1e-4`) on a very stiff
+  model by much more and without a message; use `1e-5` or less there.  Ordinary `"liblsoda"` solves are unchanged.  A
+  user-set `hmin` can be too large for such a restart in BDF ("could not solve the system"); use the default `hmin = 0`.
+
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
 - The endpoint compartment numbers of a model that combines a multi-compartment
