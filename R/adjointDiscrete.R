@@ -2464,7 +2464,6 @@
   if (!is.null(.hit)) {
     return(.hit)
   }
-  .rxAdjointRefuseLinCmt(object)
   .ex <- .rxAdjointExpand(object, calcSens, stiff = isTRUE(stiff))
   .ret <- list(model = .rxAdjointCompile(.ex$text), info = .ex)
   assign(.key, .ret, envir = .rxAdjointModelCache)
@@ -2627,16 +2626,6 @@
   any(.m %in% .rxAdjointStiffMethods)
 }
 
-#' Refuse a model with linCmt(): the adjoint solvers reverse the steps of d/dt() only
-#' @param object rxode2 model, or its text
-#' @return nothing, called for the error
-#' @noRd
-.rxAdjointRefuseLinCmt <- function(object) {
-  if (.rxLinNcmt(object)[["numLin"]] > 0L || .rxHasUnexpandedLinCmt(rxModelVars(object))) {
-    stop("the adjoint methods do not support a model with linCmt(); write its compartments as d/dt()", call. = FALSE)
-  }
-}
-
 #' Solve a model with an in-engine discrete-adjoint (`s`) method
 #'
 #' Applies the (cached) adjoint expansion, solves with the requested adjoint
@@ -2714,7 +2703,6 @@ rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method 
   )
   .hit <- get0(.key, envir = .rxAdjointModelCache, inherits = FALSE)
   if (is.null(.hit)) {
-    .rxAdjointRefuseLinCmt(object)
     .ex <- .rxAdjointExpand(object, calcSens, stiff = .stiff, slots = FALSE)
     # (tangent states jump at the doses only where the engine transposes that)
     .m <- if (.jump) .rxAdjointCompile(.ex$text) else .rxAdjointCompile(.ex$text, tanJump = FALSE)
