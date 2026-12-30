@@ -210,7 +210,7 @@
   if (inherits(object, "rxSolve")) {
     return(object)
   }
-  if (is.environment(object)) {
+  if (inherits(object, "rxode2") && is.environment(object)) {
     # as the user wrote it: a generated sensitivity model has other lines
     .args <- get0(".inputAliasArgs", envir = object, inherits = FALSE)
     if (is.null(.args)) {
