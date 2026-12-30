@@ -293,4 +293,15 @@ rxTest({
     m <- rxode2("d/dt(a) <- -rx_in_WT*a")
     expect_error(suppressMessages(rxSolve(m, et(amt = 1) |> et(1))), "write 'param(WT)' in the model", fixed = TRUE)
   })
+
+  test_that("d/dt() takes the definition below it", {
+    start <- function(x) .rxStartOnce(rxModelVars(x))
+    expect_equal(start("d/dt(a) <- -ka*a\nka <- exp(tka)"), character(0))
+    expect_equal(start("d/dt(a) <- -a\nf(a) <- fa\nfa <- exp(tka)"), character(0))
+    expect_equal(start("d/dt(a) <- -WT*a\nWT <- WT/2"), "WT")
+    expect_equal(start("k <- WT\nd/dt(a) <- -k*a\nWT <- HT*2"), "WT")
+    expect_equal(start("if (WT > 70) {k <- 1} else {k <- 2}\nWT <- HT*2"), "WT")
+    expect_equal(start("d/dt(a) <- -a\nif (HT > 1) {WT <- WT*0.9}"), "WT")
+    expect_false(grepl("rx_in_", rxNorm(rxGetModel("d/dt(a) <- -ka*a\nka <- exp(tka)", calcSens = "tka"))))
+  })
 })

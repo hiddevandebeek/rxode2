@@ -30,7 +30,42 @@
     .lines <- strsplit(rxNorm(mv), "\n", fixed = TRUE)[[1L]]
     .set <- c(.set, sub("~.*$", "", grep("^[A-Za-z0-9_.]+~", .lines, value = TRUE)))
   }
-  setdiff(intersect(mv$params, .set), c(names(mv$ini), names(mv$readFirst)))
+  .set <- setdiff(intersect(mv$params, .set), c(names(mv$ini), names(mv$readFirst)))
+  if (length(.set) == 0L) .set else .rxStartRead(mv, .set)
+}
+
+#' The variables that a statement reads before, or while, the model assigns them
+#'
+#' `d/dt()` and the dosing properties take the definition below them
+#' (`ka <- exp(tka)` after the equations), so what only they read is no input.
+#'
+#' @param mv model variables
+#' @param vars names
+#' @return the ones of `vars` that are read
+#' @noRd
+.rxStartRead <- function(mv, vars) {
+  .ret <- .set <- character(0)
+  .walk <- function(e) {
+    .op <- if (is.call(e)) as.character(e[[1L]])[1L] else ""
+    if (.op == "{") {
+      for (.e in as.list(e)[-1L]) {
+        .walk(.e)
+      }
+    } else if (.op %in% c("if", "while")) {
+      .ret <<- union(.ret, setdiff(all.vars(e[[2L]]), .set))
+      for (.e in as.list(e)[-(1:2)]) {
+        .walk(.e)
+      }
+    } else if (.op %in% c("=", "<-", "~")) {
+      .lhs <- e[[2L]]
+      if (is.name(.lhs) || identical(.lhs[[1L]], quote(mtime))) {
+        .ret <<- union(.ret, setdiff(all.vars(e[[3L]]), .set))
+        .set <<- union(.set, all.vars(.lhs))
+      }
+    }
+  }
+  .walk(as.call(c(quote(`{`), as.list(parse(text = rxNorm(mv), keep.source = FALSE)))))
+  intersect(vars, .ret)
 }
 
 #' Read the start values by name
