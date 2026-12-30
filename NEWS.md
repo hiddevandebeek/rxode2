@@ -85,6 +85,18 @@
   out of the model because they are zero; the blocks are declared with
   `rxode2AdjPairSet(hess = 3)`, as for `liblsodaadj`. Steps of a modeled
   infusion stay in that form too. Results agree to rounding.
+- Fits with `ros4`, `ros43`, `ros6`, `radauiia5` and the other implicit methods are set up about as fast as with
+  `liblsoda` (#3134), and models with hundreds of sensitivity states now work.  The symbolic Jacobian of a model with
+  sensitivities has the lines of the model's own states only; every sensitivity block has that same diagonal block, so
+  one small factorization per step solves them all, and the couplings between the blocks come from differences of the
+  right-hand side.  A model with sensitivity states whose equations do not have this form, or
+  with a state in a comparison, `if`, `abs()`, `max()` or the like, keeps the whole Jacobian.
+  `rxModelVars()$trans["jac"]` is `"plain"` for a model with the lines of its own states only.  Models without sensitivities solve as before, bit for bit.
+- Shorter C compile of generated models: the subject-level constants function tests its lines' parameters in one loop over
+  a table instead of one written-out condition per line.  The values are the same.
+- `rxOptExpr()`: a model with a number of 15 significant digits that ends in 1 or 9 (`0.892198252055701`, common after a
+  constant such as `(WT/70)^0.75` is folded) is optimized by the C pass; it fell back to the much slower R pass.  The
+  optimized text is unchanged.
 - The liblsoda adjoint keeps its steps in the step record that is meant for every solver, and a solve that keeps its
   record for the gradient does so in that record's slots; its own store is gone.  A solve that keeps its record needs
   fewer instructions.  The test for unstable Adams steps in the backward sweep is a threshold found once per order,
@@ -827,6 +839,10 @@
 - A model whose text is exactly as long as the longest file path (1024 bytes on macOS,
   4096 on linux) is no longer taken for a file name, which stopped with `empty buf for
   FILE_to_parse` or `cannot open the connection` (#3161).
+- A table `etTrans()` translated for a model can be solved with an implicit method (`ros4`, `radauiia5`, ...):
+  the model with the Jacobian uses it as it is.  It was translated again, which lost the covariates that are
+  constant in each subject ("parameter(s) are required for solving"), or, when the parameters also held one,
+  used that value instead of the data's (nlmixr2est#2647).
 
 - A user function with more than one statement, defined inside a model function, is no longer written as `NULL` in `ui$fun`.
   The function was lost when the model was printed, and fitting it with nlmixr2 failed with "function '...' or its
@@ -847,6 +863,7 @@
   data record or an `mtime()` (`(t > m1)`) the step next to the switch mixed both sides, and the error was of first
   order in the step.
 
+- The model with the symbolic Jacobian that the implicit and Rosenbrock methods (`ros4`, `radauiia5`, ...) solve is built in much less time and memory for large models: common subexpressions of the `df()/dy()` lines are written once, and the text used to derive them is no longer parsed and compiled.
 * Forward event sensitivities (`eventSens = "jump"`) are now right when `alag()`
   depends on a parameter only through `delay()` and `f()` reads the dose times;
   at the stop of a data duration whose `alag()` reads `delay()`; for an infusion
