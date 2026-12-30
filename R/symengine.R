@@ -5735,11 +5735,13 @@ rxS <- function(
   .env$..laggedAssignSeen <- integer(0)
   .env$..bindLagged <- isTRUE(bindLagged)
   # an input the model assigns: its symbol always means the input's value, which
-  # counts as the first assignment
+  # counts as the first assignment.  Not so for `ka <- exp(tka)` below the d/dt()
+  # that reads ka: there d/dt() takes the definition.
   .env$..inputs <- setdiff(intersect(.rxReadFirst(.expr), c(.mv$lhs, .mv$slhs)), .env$..laggedVars)
-  .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars, .env$..inputs)
+  .self <- intersect(.env$..inputs, .rxReadFirst(.expr, self = TRUE))
+  .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars, .self)
   .env$..reassignSeen <- integer(0)
-  for (.v in .env$..inputs) {
+  for (.v in .self) {
     .rxSEreassignSnap(.env, as.name(.v), symengine::Symbol(.rxSEres(.v)))
   }
   .env$..inDdtRhs <- FALSE
@@ -5964,10 +5966,11 @@ rxS <- function(
 #' Variables read before (or in) their first assignment
 #'
 #' @param expr a quoted model
+#' @param self only the variables that their first assignment itself reads
 #' @return character vector of the assigned variables whose first read is the
 #'   value the model is given (a covariate or parameter)
 #' @noRd
-.rxReadFirst <- function(expr) {
+.rxReadFirst <- function(expr, self = FALSE) {
   .read <- new.env(parent = emptyenv())
   .set <- new.env(parent = emptyenv())
   .acc <- character(0)
@@ -5978,7 +5981,7 @@ rxS <- function(
       .walk(e[[3]])
       if (is.name(e[[2]])) {
         .v <- as.character(e[[2]])
-        if (!exists(.v, envir = .set) && exists(.v, envir = .read)) {
+        if (!exists(.v, envir = .set) && exists(.v, envir = .read) && (!self || .v %in% all.vars(e[[3]]))) {
           .acc <<- c(.acc, .v)
         }
         assign(.v, TRUE, envir = .set)

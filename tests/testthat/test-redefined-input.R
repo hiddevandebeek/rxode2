@@ -104,6 +104,11 @@ rxTest({
     }
   })
 
+  test_that("d/dt() takes a definition written below it", {
+    .s <- rxS("d/dt(center) <- -ke * center\nke <- exp(tcl)")
+    expect_equal(.s$..ddt, "d/dt(center)=-center*exp(tcl)")
+  })
+
   test_that("the lines that overwrite an input come last", {
     expect_equal(.rxLhsInputsLast(c("a=b", "wt=wt/70", "cl=wt"), "wt"), c("a=b", "cl=wt", "wt=wt/70"))
     # nothing reads it afterwards: unchanged
