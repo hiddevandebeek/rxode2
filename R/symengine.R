@@ -5968,21 +5968,23 @@ rxS <- function(
 #'   value the model is given (a covariate or parameter)
 #' @noRd
 .rxReadFirst <- function(expr) {
-  .read <- .set <- .acc <- character(0)
+  .read <- new.env(parent = emptyenv())
+  .set <- new.env(parent = emptyenv())
+  .acc <- character(0)
   .walk <- function(e) {
-    if (is.call(e) && as.character(e[[1]])[1] %in% c("{", "if", "while")) {
-      lapply(as.list(e)[-1], .walk)
-    } else if (is.call(e) && as.character(e[[1]])[1] %in% c("<-", "=", "~") && length(e) == 3L) {
-      .read <<- c(.read, all.vars(e[[3]]))
+    if (is.name(e)) {
+      assign(as.character(e), TRUE, envir = .read)
+    } else if (is.call(e) && length(e) == 3L && as.character(e[[1]])[1] %in% c("<-", "=", "~")) {
+      .walk(e[[3]])
       if (is.name(e[[2]])) {
         .v <- as.character(e[[2]])
-        if (!(.v %in% .set) && .v %in% .read) {
+        if (!exists(.v, envir = .set) && exists(.v, envir = .read)) {
           .acc <<- c(.acc, .v)
         }
-        .set <<- c(.set, .v)
+        assign(.v, TRUE, envir = .set)
       }
-    } else {
-      .read <<- c(.read, all.vars(e))
+    } else if (is.call(e)) {
+      lapply(as.list(e)[-1], .walk)
     }
   }
   .walk(expr)
@@ -6012,9 +6014,11 @@ rxS <- function(
   .rd <- lapply(substring(lhs, nchar(.nm) + 2L), function(.x) {
     unlist(regmatches(.x, gregexpr("[A-Za-z_.][A-Za-z0-9_.]*", .x)))
   })
-  .readBy <- function(.i, .j) any(vapply(.rd[.j], function(.r) .nm[.i] %in% .r, logical(1)))
-  .w <- .w[vapply(.w, function(.i) .readBy(.i, seq_along(lhs)[-seq_len(.i)]), logical(1))]
-  .new <- .w[vapply(.w, function(.i) .readBy(.i, .w[.w > .i]), logical(1))]
+  .readAfter <- function(.i, .j) any(vapply(.rd[.j[.j > .i]], function(.r) .nm[.i] %in% .r, logical(1)))
+  if (!any(vapply(.w, .readAfter, logical(1), .j = seq_along(lhs)))) {
+    return(lhs)
+  }
+  .new <- .w[vapply(.w, .readAfter, logical(1), .j = .w)]
   .last <- c(lhs[setdiff(.w, .new)], sprintf("%s=rx_new_%s", .nm[.new], .nm[.new]))
   lhs[.new] <- sprintf("rx_new_%s~%s", .nm[.new], substring(lhs[.new], nchar(.nm[.new]) + 2L))
   c(lhs[setdiff(seq_along(lhs), setdiff(.w, .new))], .last)
