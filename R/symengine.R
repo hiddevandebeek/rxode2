@@ -897,7 +897,7 @@ rxD <- function(name, derivatives) {
 }
 
 ## The R walker's linCmtB() translations are cached too (the C translator does not take that text).
-## An answer depends on the translation state: the C stamp, the event-sensitivity mode (stepZeroD),
+## An answer depends on the translation state: the C stamp, the derivative of a history function (parHistD),
 ## whether a left-hand side is being written and whether the C translator is on.  The key is a hash
 ## of the kind, that state and the text.  The hashes are kept in a fixed number of buckets (the
 ## first three hex digits), each a named character vector: an environment binding per hash would
@@ -908,7 +908,7 @@ rxD <- function(name, derivatives) {
 .rxSElinStamp <- function() {
   c(
     .rxSEstamp(),
-    as.integer(isTRUE(.rxSEstate$stepZeroD)),
+    as.integer(isTRUE(.rxSEstate$parHistD)),
     as.integer(isTRUE(.rxSEstate$isLhs)),
     ## a nested translation takes the C or the R route by this option
     as.integer(isTRUE(getOption("rxode2.symengineC", TRUE)))
