@@ -54,6 +54,8 @@ static inline void scTagIdentifier(int symbolIx, const char *value) {
   scRecordRead(symbolIx);
 }
 
+#include "inputAlias.h"
+
 static inline void handleIdentifier(nodeInfo ni, char *name, char *value) {
   // Handles identifiers, add it as a symbol if needed (a dose-time
   // sensitivity slot is not a symbol; it changes at each dose, so its line is
@@ -63,6 +65,7 @@ static inline void handleIdentifier(nodeInfo ni, char *name, char *value) {
     return;
   }
   if (isIdentifier(ni, name)) {
+    value = inAliasDecl(value);
     int symbolIx;
     if (new_or_ith(value)){
       // If it is new, add it

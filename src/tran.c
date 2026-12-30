@@ -379,6 +379,7 @@ void wprint_parsetree(D_ParserTables pt, D_ParseNode *pn, int depth, print_node_
     // parses (nlmixr2/rxode2#1279).
     if (nodeHas(param_statement) || nodeHas(interp_statement)) {
       sClear(&sb); sClear(&sbDt); sClear(&sbt);
+      tb.inDecl = 1;
     }
     if (nodeHas(power_expression)) {
       aAppendN("Rx_pow(", 7);
@@ -698,6 +699,7 @@ void reset(void) {
   tb.lnRefN     = 0;
   tb.lnRefAlloc = MXSYM;
   tb.inCond     = 0;
+  tb.inDecl     = 0;
   tb.spN        = 0;
   tb.spAlloc    = MXSYM;
   tb.spStackN   = 0;

@@ -188,6 +188,7 @@ lhs symbols?
   int *lnRef;
   int lnRefN;
   int lnRefAlloc;
+  int inDecl; // parsing a param() or interpolation statement
   int inCond; // parsing an if/while/ifelse condition
   // if/while/ifelse blocks as sbPm line spans: condition line, else line (-1
   // without one), closing line and whether it is a while loop
@@ -540,7 +541,7 @@ extern sbuf sb, sbDt; /* buffer w/ current parsed & translated line */
 extern sbuf sbt;
 
 
-#define ENDLINE tb.ixL=-1; tb.didEq=0; tb.NEnd=NV; tb.curLhs=-1; tb.curStmt=-1;
+#define ENDLINE tb.inDecl=0; tb.ixL=-1; tb.didEq=0; tb.NEnd=NV; tb.curLhs=-1; tb.curStmt=-1;
 
 #define aAppendN(str, len) sAppendN(&sb, str, len); sAppendN(&sbDt, str, len);
 #define aProp(prop) curLineProp(&sbPm, prop); curLineProp(&sbPmDt, prop); curLineProp(&sbNrmL, prop);

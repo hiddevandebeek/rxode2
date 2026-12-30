@@ -459,6 +459,20 @@ rxode2 <- # nolint
     ## rxToIndLin() would leave a rewritten matrix-exponential model as the last
     ## parse.
     .env$.mv <- rxGetModel(model, collapseModel = collapseModel, indLin = FALSE)
+    if (length(.env$.mv$readFirst) > 0L) {
+      # what .rxInputAlias() needs to build this model again
+      .env$.inputAliasArgs <- list(
+        mv = .env$.mv,
+        calcJac = calcJac,
+        calcSens = calcSens,
+        calcSens2 = calcSens2,
+        calcSens3 = calcSens3,
+        collapseModel = collapseModel,
+        linCmtSens = linCmtSens,
+        indLin = indLin
+      )
+      if (!missing(eventSens)) .env$.inputAliasArgs$eventSens <- eventSens
+    }
     ## Ask the model, not the parser global: the flag is sticky across parses and
     ## `rxGetModel()` does not re-parse model variables it is handed, so reading
     ## it here both missed a real linCmt() model and claimed one that was not

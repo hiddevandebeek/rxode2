@@ -22,6 +22,7 @@
 #include "pkTime.h"
 #include "parseSubjConst.h"
 #include "subjConst.h"
+#include "inputAlias.h"
 #include "readFirst.h"
 
 extern int foundPast;
@@ -748,7 +749,7 @@ static inline void paramSubThetaEtaToBufw(char *buf) {
     }
   }
   if (!foundIt){
-    sPrint(&_bufw, "%s", buf);
+    sPrint(&_bufw, "%s", inAliasParam(buf));
   }
   if (!strcmp("CMT", _bufw.s)) {
     tb.hasCmt = 1;

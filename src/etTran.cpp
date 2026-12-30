@@ -2128,14 +2128,18 @@ void rxReadFirstWarn(const List &mv, std::vector<std::string> supplied) {
   CharacterVector lhs = as<CharacterVector>(mv[RxMv_lhs]);
   std::sort(supplied.begin(), supplied.end());
   supplied.erase(std::unique(supplied.begin(), supplied.end()), supplied.end());
+  SEXP iniN = Rf_getAttrib(mv[RxMv_ini], R_NamesSymbol);
+  CharacterVector ini = Rf_isNull(iniN) ? CharacterVector(0) : as<CharacterVector>(iniN);
   std::string value = "", assign = "";
   for (const std::string &v : supplied) {
-    // a parameter whose only assignment is a constant is not an lhs
     auto in = [&](const CharacterVector &x) { return std::find(x.begin(), x.end(), v) != x.end(); };
+    if (in(pars) && in(lhs) && !in(ini)) continue; // starts as the input already
+    // a parameter whose only assignment is a constant is not an lhs
     bool constOnly = in(pars) && !in(lhs);
     std::string &out = constOnly ? assign : value;
     out += (out == "" ? "'" : ", '") + v + "'";
   }
+  if (value == "" && assign == "") return;
   std::string msg = "";
   if (value != "") {
     msg += _("supplied values not used, since the model also assigns the variable: ") + value;

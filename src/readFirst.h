@@ -1,9 +1,9 @@
 // -*- mode: C++; c-indent-level: 2; c-basic-offset: 2; indent-tabs-mode: nil; -*-
 // Variables the model assigns but may read before that (#3212):
 // `if (WT > 70) WT <- 70`, `if (cp > peak) peak <- cp`.  The text does not say
-// whether such a name is an input or keeps the value of the previous record;
-// it is the latter, so values supplied for it are not used.  modelVars$readFirst
-// lists them for the solve, which warns when the data or the parameters have one.
+// whether such a name is an input or keeps the value of the previous record:
+// it is an input when the data or the parameters supply it.  modelVars$readFirst
+// lists them for .rxInputAlias() (R/inputAlias.R).
 #ifndef __READFIRST_H__
 #define __READFIRST_H__
 
@@ -13,6 +13,7 @@
 
 #define rfRead 1  // read where not every path has assigned it
 #define rfConst 2 // a constant is assigned to it inside if/else/while
+#define rfStmt 4  // the read is in an assignment or a condition, not in d/dt() or f()
 
 typedef struct {
   int *span;  // per line: the block it opens, -1 for none
@@ -58,12 +59,15 @@ static inline int rfOnlyHist(int i, int k) {
 }
 
 static inline void rfLine(rfWorkT *w, int i, char *def, int inBlock) {
+  int ty = sbPm.lType[i];
+  int read = rfRead | (ty == TASSIGN || ty == TLOGIC || ty == TMTIME || ty == TINI ? rfStmt : 0);
   for (int r = tb.lnR0[i]; r < tb.lnR0[i] + tb.lnRn[i]; ++r) {
     int k = tb.lnRef[r];
-    if (!def[k] && !(w->flag[k] & rfRead) && !rfOnlyHist(i, k)) w->flag[k] |= rfRead;
+    if (def[k] || (w->flag[k] & read) == read || rfOnlyHist(i, k)) continue;
+    w->flag[k] |= read;
   }
-  int ini = sbPm.lType[i] == TINI && sbPm.lProp[i] >= 0;
-  int lhs = ini || sbPm.lType[i] == TMTIME ? sbPm.lProp[i] : scLineLhs(i);
+  int ini = ty == TINI && sbPm.lProp[i] >= 0;
+  int lhs = ini || ty == TMTIME ? sbPm.lProp[i] : scLineLhs(i);
   if (lhs < 0) return;
   def[lhs] = 1;
   if (ini && inBlock) w->flag[lhs] |= rfConst;
@@ -87,14 +91,15 @@ static void rfLines(rfWorkT *w, int a, int b, char *def, int inBlock) {
   }
 }
 
-// Is a value supplied for symbol k mixed up with what the model assigns to it?
-// Not for an input assigned once (wt <- wt/70), which starts as the input, nor
-// for a parameter with a default value (ka <- 1).
+// Is symbol k assigned by the model and read before that, so that what a value
+// supplied for it means depends on the order of the lines?  Not a parameter
+// with a default value (ka <- 1), nor an input that only d/dt() or a dosing
+// property reads above its assignment (`ka <- exp(tka)` below d/dt()).
 static inline int rfIsMixed(int k, int flag) {
   int lh = tb.lh[k];
   if (!(flag & rfRead)) return 0;
   if (lh == notLHS) return tb.ini[k] == 1 && tb.ini0[k] == 0 && (flag & rfConst);
-  if (lh == isLHSparam) return tb.ini[k] == 1;
+  if (lh == isLHSparam) return tb.ini[k] == 1 || (flag & rfStmt);
   return scIsLhsKind(lh) || lh == isLhsStateExtra;
 }
 

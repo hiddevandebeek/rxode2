@@ -5248,6 +5248,7 @@ rxSolve.default <- function(
   if (!any(class(object) %in% c("rxSolve", "rxode2", "character", "rxModelVars", "rxDll"))) {
     stop("Unsupported type of model trying to be solved")
   }
+  object <- .rxInputAlias(object, params, events, .ctl$iCov)
   .envReset <- new.env(parent = emptyenv())
   .envReset$ret <- NULL
   .envReset$reset <- TRUE
