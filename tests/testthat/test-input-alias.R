@@ -57,7 +57,8 @@ rxTest({
   })
 
   test_that("a value in params does not restart a retained variable at every record", {
-    # nothing tells whether it is the value of every record or only of the first: not used, and the solve says so
+    # nothing tells whether it is the value of every record or only of the first:
+    # not used, and the solve says so
     m <- rxode2("k <- 0.3 * kk\nd/dt(a) <- -a\nd/dt(b) <- a - k * b\nif (is.na(peak)) peak <- 0\nif (b > peak) peak <- b")
     ev <- et(amt = 100) |> et(c(0.5, 1, 2, 4, 8))
     s0 <- rxSolve(m, c(kk = 1), ev)
@@ -69,7 +70,9 @@ rxTest({
       expect_identical(s1$peak, s0$peak)
     }
     m <- rxode2("if (wt > 1.7) {\nwt <- 1.7\n}\nd/dt(a) <- -0.1 * wt * kk * a")
-    expect_warning(rxSolve(m, c(kk = 1, wt = 2), ev), "supplied values not used", fixed = TRUE)
+    # here the value is used, and the constant of the `if` is not
+    msg <- "assignment inside 'if' not used, since the variable is supplied: 'wt'"
+    expect_warning(rxSolve(m, c(kk = 1, wt = 2), ev), msg, fixed = TRUE)
   })
 
   test_that("string variables and lead() are not covered: the solve says so", {

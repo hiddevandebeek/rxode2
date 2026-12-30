@@ -23,8 +23,9 @@
   ignored without a message, and `WT` assigned twice, or in both branches, was
   `NA`.  `WT` is an input when the data or `iCov` have it; without it
   the variable keeps its value from record to record, as before, like the maximum
-  in `if (cp > peak) peak <- cp`.  A value in `params` is not used for such a
-  variable, as before, but now gives a warning.  `rxModelVars()$readFirst` lists these
+  in `if (cp > peak) peak <- cp`.  A value in `params` works as before
+  for such a variable, now with a warning that says whether the value or the
+  assignment is not used.  `rxModelVars()$readFirst` lists these
   variables; a string variable is not covered and gives a warning (#3212).
 
 - Sensitivity, Jacobian and adjoint models of a model that redefines an input
