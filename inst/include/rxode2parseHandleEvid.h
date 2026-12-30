@@ -4157,8 +4157,6 @@ static inline void _linCmtSensKeep(double *yp, rx_solving_options *op,
   for (int k = 0; k < width; ++k) sens[k] *= keep;
 }
 
-}
-
 // A steady-state bolus record whose x(0) is set before its dose, so that the
 // dose stays (rxode2#2898).  ss = 3 sets no x(0); under ssReset, ss = 1 resets
 // in handleSS(), which gives an ODE compartment its dose again itself.
