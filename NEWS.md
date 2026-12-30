@@ -807,6 +807,20 @@
   solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
   moving into other compartments, which made the solution wrong.
 
+- A variable read by `lag()` keeps its definition when its name is one symengine reserves (`E`, `I`, `e`, `Catalan`,
+  `EulerGamma`, `GoldenRatio`); the fit stopped with "parameter(s) are required" (#3069).
+
+- A model variable named like a dose history value (`tad`, `dosenum`, `podo`, ...) is read as that variable in the
+  sensitivity model.  A `tad` variable was silently replaced by the time after dose; the others stopped the load.
+
+- A covariate or parameter that the model assigns again (`wt <- wt/70`) is read at its position in the models that
+  `calcSens`, `calcJac` and the adjoint write; a line after the assignment could use the new value where the old one was
+  meant, so predictions and sensitivities were wrong without a message (#3210).
+
+- `rxPrune()`, and so a model with `calcSens` or a fit, keeps the value of a covariate or parameter where an `if` does
+  not assign it (it became 0), and tests the value from before the `if` in every line of the branches
+  (`if (wt > 70) {wt <- wt/2; k <- 2}`) (#3210).
+
 - `rxode2(model, calcSens = )`, `calcJac = ` and `calcSens = FALSE` keep the model's `locf()`, `linear()`, `nocb()`,
   `midpoint()`, `spline()`, `pchip()` and `split*()` lines.  They were dropped without a message, so the model solved with
   the default covariate interpolation or with unsplit doses (#2932).  The adjoint models kept all but `spline()` and

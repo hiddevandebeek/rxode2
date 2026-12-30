@@ -289,10 +289,66 @@
 }
 
 .rxPruneKeep <- function(lhs, envir) {
-  if (any(envir$.def1 == lhs) || any(envir$.else == lhs)) {
+  if (any(envir$.def1 == lhs) || any(envir$.else == lhs) || any(envir$.inputs == lhs)) {
     return(lhs)
   }
   if (any(envir$.modHelperDefault == lhs)) "1" else "0"
+}
+
+#' Keep the value an `if` tests while its branches assign the tested variable
+#'
+#' Pruning writes the condition into every assignment of the branches, so
+#' `if (wt > 70) {wt <- 70; big <- 1}` would test the new `wt` in the second
+#' one.  The condition then reads `rx_if<k>_wt`, set just before the `if`.
+#'
+#' @param x quoted model
+#' @param skip variables to leave alone (string variables)
+#' @return `x` with those lines added; the same `x` when none is needed
+#' @noRd
+.rxPruneIfSnap <- function(x, skip = character(0)) {
+  .k <- 0L
+  .hist <- c("lag", "lead", "diff", "first", "last", "lag0", "lead0", "diff0")
+  .is <- function(e, op) is.call(e) && is.name(e[[1]]) && as.character(e[[1]]) %in% op
+  .assigned <- function(e) {
+    if (.is(e, c("<-", "=", "~"))) {
+      return(deparse1(e[[2]]))
+    }
+    if (.is(e, c("{", "if"))) unlist(lapply(as.list(e)[-1], .assigned)) else NULL
+  }
+  .rename <- function(e, v, new) {
+    if (is.name(e) && identical(as.character(e), v)) {
+      return(as.name(new))
+    }
+    if (is.call(e) && !.is(e, .hist)) {
+      e[-1] <- lapply(as.list(e)[-1], .rename, v = v, new = new)
+    }
+    e
+  }
+  .walk <- function(e) {
+    if (!.is(e, c("{", "if"))) {
+      return(e)
+    }
+    e[-1] <- lapply(as.list(e)[-1], .walk)
+    if (.is(e, "{")) {
+      return(e)
+    }
+    .set <- unlist(lapply(as.list(e)[-(1:2)], .assigned))
+    if (length(.set) < 2L) {
+      return(e)
+    }
+    .pre <- list()
+    for (.v in setdiff(intersect(all.vars(e[[2]]), .set), skip)) {
+      .new <- paste0("rx_if", .k + 1L, "_", .v)
+      .cond <- .rename(e[[2]], .v, .new)
+      if (!identical(.cond, e[[2]])) {
+        .k <<- .k + 1L
+        e[[2]] <- .cond
+        .pre <- c(.pre, call("~", as.name(.new), as.name(.v)))
+      }
+    }
+    if (length(.pre)) as.call(c(quote(`{`), .pre, e)) else e
+  }
+  .walk(x)
 }
 
 #'  Internal Pruning function
@@ -345,6 +401,12 @@
     } else if (identical(x[[1]], quote(`(`))) {
       return(paste0("(", .rxPrune(x[[2]], envir = envir, strAssign = strAssign), ")"))
     } else if (identical(x[[1]], quote(`{`))) {
+      if (is.null(envir$.inputs)) {
+        # the whole model: a variable read before it is assigned keeps its input
+        # value where an `if` does not assign it
+        envir$.inputs <- .rxReadFirst(x)
+        x <- .rxPruneIfSnap(x, names(strAssign))
+      }
       x <- .rxPdeExpandBlock(x)
       .x2 <- x[-1]
       return(paste0(lapply(.x2, .rxPrune, envir = envir, strAssign = strAssign), collapse = "\n"))
@@ -503,10 +565,11 @@
 #' @author Matthew L. Fidler
 .rxPruneParse <- function(x) {
   .mv <- rxModelVars(x)
-  list(
-    expr = eval(parse(text = paste0("quote({", rxNorm(x), "})"))),
-    strAssign = .mv$strAssign
-  )
+  .expr <- eval(parse(text = paste0("quote({", rxNorm(x), "})")))
+  .inputs <- .rxReadFirst(.expr)
+  .expr <- .rxPruneIfSnap(.expr, names(.mv$strAssign))
+  attr(.expr, "inputs") <- .inputs
+  list(expr = .expr, strAssign = .mv$strAssign)
 }
 
 #' Prune branches with the R walker
