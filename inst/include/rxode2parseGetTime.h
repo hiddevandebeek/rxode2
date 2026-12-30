@@ -117,6 +117,13 @@ static inline int getLagNewind(rx_solving_options_ind *ind) {
   return ind->_newind;
 }
 
+// The solve has timed the record `raw` with the alag() it just read (from = -1)
+// or by the time of the record `from`
+static inline void lagTimed(rx_solving_options_ind *ind, int raw, int from) {
+  rxLagLog *log = ind->lagLog;
+  if (log != NULL) log->call(log, ind, from < 0 ? RX_LAG_TIMED : RX_LAG_FOLLOWS, raw, from);
+}
+
 static inline double getLag(rx_solving_options_ind *ind, int id, int cmt, double time, double *y) {
   rx_solving_options *op = (ind->op ? ind->op : &op_global);
   returnBadTime(time);
@@ -125,6 +132,8 @@ static inline double getLag(rx_solving_options_ind *ind, int id, int cmt, double
   rxReadAt at(ind);
   at.lag();
   double ret = ind->fns->lag(id, cmt, time, y);
+  // (after it: the covariates are the ones it read)
+  if (ind->lagLog != NULL) ind->lagLog->call(ind->lagLog, ind, RX_LAG_READ, ind->idx, time);
   if (ISNA(ret)) {
     int newBadSolve = 1;
 #pragma omp atomic write
@@ -223,6 +232,18 @@ static inline int rxSsDoseRec(rx_solving_options_ind *ind, int raw) {
   int wh, cmt, wh100, whI, wh0;
   getWh(getEvid(ind, raw), &wh, &cmt, &wh100, &whI, &wh0);
   return (wh0 >= EVID0_SS0 && wh0 <= EVID0_SS2) || wh0 == EVID0_SSINF ? raw : -1;
+}
+
+// 0: raw is no infusion; 2: one with a duration of a lagged steady-state dose, whose f() is read at its lagged start
+// (ind->ssFLag); 1: another one
+static inline int rxInfReadKind(rx_solving_options_ind *ind, int raw) {
+  int wh, cmt, wh100, whI, wh0, rec = rxSsDoseRec(ind, raw);
+  if (!isDose(getEvid(ind, raw))) return 0;
+  getWh(getEvid(ind, raw), &wh, &cmt, &wh100, &whI, &wh0);
+  if (whI == EVIDF_NORMAL || whI == EVIDF_REPLACE || whI == EVIDF_MULT) return 0;
+  if (whI != EVIDF_INF_DUR || rec < 0 || (ind->rx ? ind->rx : &rx_global)->doseAtRecord) return 1;
+  getWh(getEvid(ind, rec), &wh, &cmt, &wh100, &whI, &wh0);
+  return wh0 == EVID0_SS0 || wh0 == EVID0_SS20 ? 2 : 1;
 }
 
 // The ind->idx a read at dose record `raw` uses: its sorted position, since a
@@ -354,6 +375,7 @@ static inline void updateDur(int idx, rx_solving_options_ind *ind, double *yp, i
   if (dur > 0) {
     setDoseP1(ind, idx, -rateT);
     setAllTimesP1(ind, idx, laggedStart + dur);
+    lagTimed(ind, idx + 1, started ? idx : -1);
   } else {
     updateDurNonPositive(idx, ind, dur, laggedStart);
   }
@@ -430,6 +452,7 @@ static inline void updateRate(int idx, rx_solving_options_ind *ind, double *yp, 
     dur = amt/rate; // mg/hr
     setDoseP1(ind, idx, -rateT);
     setAllTimesP1(ind, idx, laggedStart + dur);
+    lagTimed(ind, idx + 1, started ? idx : -1);
   } else {
     updateRateNonPositive(idx, ind, laggedStart);
   }
@@ -762,6 +785,7 @@ static inline int updateModeledRates(rx_solve *rx, rx_solving_options_ind *ind,
     }
     int moved = modeledReread(ind, kind, j, on, cmt, rOld, tNow, yp, InfusionRate);
     if (moved < 0) return ret;
+    if (moved && ind->applied != NULL) ind->applied->missed = 1;
     ret |= moved;
     if (j >= 0) {
       esRereadT r = {i, j, on, cmt, kind == MODELED_RATE, ncmt, rOld, tNow};

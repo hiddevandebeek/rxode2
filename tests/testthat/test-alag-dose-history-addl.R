@@ -38,4 +38,21 @@ rxTest({
       expect_equal(s(m, 0.5)$rx__sens_depot_BY_tw__, fd, tolerance = 1e-5)
     }
   })
+
+  test_that("the adjoint gradient is the forward one, for addl and for rows", {
+    withr::local_options(rxode2.useLinCmt = FALSE)
+    cs <- c("ka", "tw")
+    ml <- sub("= -depot", "= -ka*depot", sub("= depot", "= ka*depot", mm, fixed = TRUE), fixed = TRUE)
+    q <- c(ka = 1, tw = 0.5)
+    m <- rxode2(ml, calcSens = cs)
+    for (e in list(addl, rows)) {
+      f <- rxSolve(m, q, e, method = "dop853", atol = 1e-11, rtol = 1e-11, returnType = "data.frame")
+      for (me in c("liblsodaadj", "dop853s", "ros4s", "radauiia5s")) {
+        a <- rxSolveAdjointRk4(ml, e, params = q, calcSens = cs, method = me, atol = 1e-10, rtol = 1e-10)
+        for (n in grep("^rx__sens_", names(f), value = TRUE)) {
+          expect_equal(a[[n]], f[[n]], tolerance = 1e-6, label = paste(me, n))
+        }
+      }
+    }
+  })
 })

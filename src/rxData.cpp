@@ -2131,6 +2131,14 @@ double maxAtolRtolFactor = 0.1;
 // before the flag): ros54p evaluates df/dt only then or with a covariate
 // changing over the interval
 extern "C" int rxModelTimeDep = 1;
+// ... and reads the clock (flags["clockDep"]): delay() alone does not
+extern "C" int rxModelClockDep = 1;
+// (both 1 for a model built before the flags)
+static void rxModelTimeSet(SEXP flags) {
+  const int n = Rf_length(flags);
+  rxModelTimeDep = n > RxMvFlag_timeDep ? INTEGER(flags)[RxMvFlag_timeDep] : 1;
+  rxModelClockDep = n > RxMvFlag_clockDep ? INTEGER(flags)[RxMvFlag_clockDep] : rxModelTimeDep;
+}
 // the model can push events (flags["evid_"]: evid_(), bolus(), infuse(), ...);
 // 1 until a solve sets it, so updateSolve() keeps its push state then
 extern "C" int rxModelEvidPush = 1;
@@ -8317,8 +8325,7 @@ SEXP rxSolve_(const RObject &obj, const List &rxControl,
     op->hasDelay = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_hasDelay];
     rxModelEvidPush = INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_evid_] != 0;
     rxLhsStoreReset(); // a caller turns the lhs store on per solve
-    rxModelTimeDep = (Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_timeDep) ?
-      INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_timeDep] : 1;
+    rxModelTimeSet(rxSolveDat->mv[RxMv_flags]);
     // crossTime()/crossValue() call sites (none in models parsed before them)
     rxCrossSetN((Rf_length(rxSolveDat->mv[RxMv_flags]) > RxMvFlag_nCross) ?
                 INTEGER(rxSolveDat->mv[RxMv_flags])[RxMvFlag_nCross] : 0);
@@ -11048,8 +11055,15 @@ static int rxAdjVjpRefused(int method, int nBase, int nSens, int *why) {
   return 1;
 }
 
+// the number of time rows after the dlag block (the marker rx__adjTime_<n>__ of .rxAdjointExpand()); 0: none
+int rxAdjTimeRows(CharacterVector &lhs) {
+  int n = 0;
+  for (int i = lhs.size(); i-- > 0;)
+    if (strncmp(CHAR(lhs[i]), "rx__adjTime_", 12) == 0) return sscanf(CHAR(lhs[i]) + 12, "%d", &n) == 1 ? n : 0;
+  return 0;
+}
 // companion-carried blocks: offsets past the lhs; 0 (filled) or 2 (refused)
-static int rxAdjCompanionLayout(int method, int mask, int nLhs, int nBase, int np, int *lay, int *why) {
+static int rxAdjCompanionLayout(int method, int mask, int nLhs, int nBase, int np, int nTime, int *lay, int *why) {
   // liblsodaadj, and the one-step discrete-adjoint methods (src/rk4s.cpp) that read the companion the same way
   if (method != 202 && method != 0 && !(method >= 200 && !rxAdjDenseOnly(method))) { if (why) *why = 3; return 2; }
   if (method != 202 && method != 0) {   // a one-step method without a registered Jacobian companion has nothing to read
@@ -11060,7 +11074,11 @@ static int rxAdjCompanionLayout(int method, int mask, int nLhs, int nBase, int n
   int _o = nLhs;
   lay[3] = _o; _o += nBase * nBase;
   lay[4] = _o; _o += nBase * np;
-  for (int b = 0; b < 4; ++b) if (mask & (1 << b)) { lay[_slot[b]] = _o; _o += nBase * np; }
+  for (int b = 0; b < 4; ++b) {
+    if (!(mask & (1 << b))) continue;
+    lay[_slot[b]] = _o;
+    _o += (b == 2 ? 2 : 1) * nBase * np + (b == 1 ? nTime : 0);   // (drate: rate() and dur() rows)
+  }
   // bit 4: the stiff one-step methods' dJ/dtheta (nBase^2 np) and dJ/dy (nBase^3) blocks
   if (mask & 16) { lay[6] = _o; _o += nBase * nBase * np; lay[7] = _o; _o += nBase * nBase * nBase; }
   lay[0] = 2;
@@ -11086,7 +11104,7 @@ static int rxAdjVjpCompanion(int npVjp, int method, CharacterVector &lhs, int nB
     return 2;
   }
   if (mask < 0) return 0;
-  return rxAdjCompanionLayout(method, mask, (int)lhs.size(), nBase, np, lay, why);
+  return rxAdjCompanionLayout(method, mask, (int)lhs.size(), nBase, np, rxAdjTimeRows(lhs), lay, why);
 }
 
 // a composite's stiff secondary that reads dJ/dtheta, dJ/dy (ros4s 213, radauiia5s 236) on a companion-only
@@ -11103,8 +11121,23 @@ static int rxAdjSecondaryRefuse(SEXP mv, int stiff2, int rc, int *why) {
   return 2;
 }
 
+// the bits that the lhs adds to lay[0]: + 32 with time rows after the dlag block (at dlagOff); the marker of tangent
+// states (.rxAdjointExpand()): + 4, and + 8 in a model without f(), alag(), rate() and dur(), + 16 in one with an eta
+// in one of those (the etas are the last parameters then)
+static int rxAdjLhsMarks(CharacterVector &lhs, int dlagOff) {
+  const int ret = dlagOff >= 0 && rxAdjTimeRows(lhs) > 0 ? 32 : 0;
+  for (int i = lhs.size(); i-- > 0;) {
+    if (strncmp(CHAR(lhs[i]), "rx__adjTan", 10) != 0) continue;
+    const char *kind = CHAR(lhs[i]) + 10;
+    return ret | (strcmp(kind, "Plain__") == 0 ? 12 : strcmp(kind, "Eta__") == 0 ? 20 : 4);
+  }
+  return ret;
+}
+
 // Scans a model's states and lhs for the adjoint expansion (.rxAdjointExpand).
-// lay[0..15] = adjoint, nBase, np, fxOff, fpOff, dfOff, jpOff, jyOff, fxdOff,
+// lay[0..15] = adjoint (1, or 2 with companion-carried blocks; + 4, 8, 16 with tangents and + 32 with time rows, see
+// below), nBase, np,
+// fxOff, fpOff, dfOff, jpOff, jyOff, fxdOff,
 // tauOff, dtauOff, dlagOff, drateOff, sensOff, method, dx0Off.  Returns 0 (layout
 // filled), 1 (no expansion: forward-only) or 2 (refused; why: 1 no ODE state,
 // 2 sensitivity states without the Jacobian lhs, 3 a method that needs the
@@ -11128,7 +11161,9 @@ static int rxode2AdjLayout0(SEXP mv, int method, int *lay, int *why) {
   lay[13] = _nBase; lay[15] = _off[10];
   // companion-carried blocks: offsets past the lhs (liblsodaadj fills a stand-in buffer from the companion;
   // method 0: a caller that only asks for the layout), adjoint = 2
-  return rxAdjVjpCompanion(_npVjp, method, _adjLhs, _nBase, _np, lay, why);
+  const int rc = rxAdjVjpCompanion(_npVjp, method, _adjLhs, _nBase, _np, lay, why);
+  if (rc == 0) lay[0] |= rxAdjLhsMarks(_adjLhs, lay[11]);
+  return rc;
 }
 
 // downstream C entry point: no C++ exception crosses it
