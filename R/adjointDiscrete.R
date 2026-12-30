@@ -545,6 +545,7 @@
   outputs1 = character(0),
   stiffSp = FALSE
 ) {
+  object <- .rxInputAliasSens(object, calcSens)
   # (a quadrature parameter may be one only the outputs read)
   calcSens <- .rxSensVarNames(
     calcSens,
@@ -1069,10 +1070,7 @@
     unique(c(rxode2::rxModelVars(object)$params, calcSens))
   )
   list(
-    text = paste(
-      c(.carry$head, .outPar, .hz$defs, .hz$lines, .carry$tail),
-      collapse = "\n"
-    ),
+    text = .rxInputAliasOut(c(.carry$head, .outPar, .hz$defs, .hz$lines, .carry$tail), .model$..inputSym),
     st = .st,
     ns = .ns,
     np = .np,
@@ -2169,6 +2167,7 @@
 #'                   calcSens = c("ka", "cl"))
 #' }
 rxSolveAdjointRk4 <- function(object, events, params = NULL, calcSens, method = "rk4s", ...) {
+  object <- .rxInputAlias(object, params, events)
   .b <- .rxAdjointModel(object, calcSens, stiff = .rxAdjointMethodStiff(method))
   .df <- as.data.frame(rxode2::rxSolve(.b$model, events, params = params, method = method, ...))
   .drop <- grep("^(rx__adj|rxCaptureId[0-9]+$)", names(.df), value = TRUE)
@@ -2197,6 +2196,7 @@ rxSolveAdjointRk4 <- function(object, events, params = NULL, calcSens, method = 
 #' @export
 #' @keywords internal
 rxSolveAdjointSeeded <- function(object, events, params, calcSens, sets, method = "liblsodaadj", check = NULL, ...) {
+  object <- .rxInputAlias(object, params, events)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .stiff <- .rxAdjointMethodStiff(method)
   .key <- .rxAdjointModelKey(object, paste0("adjSeed", if (.stiff) "S" else ""), calcSens)

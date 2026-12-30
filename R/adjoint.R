@@ -52,7 +52,7 @@ rxSolveAdjoint <- function(
   rtol = 1e-06,
   ...
 ) {
-  object <- .rxAdjointObject(object)
+  object <- .rxInputAlias(.rxAdjointObject(object), params, events)
   .primal <- as.data.frame(rxode2::rxSolve(object, params = params, events, returnType = "data.frame", ...))
   .obsTimes <- sort(unique(.primal$time))
   .build <- .rxAdjointSolveBuild(object, calcSens, events, adjStates = adjStates)
@@ -134,6 +134,7 @@ rxSolveAdjoint <- function(
   )
   object <- .rxAdjointObject(object)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
+  object <- .rxInputAliasSens(object, calcSens)
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
   .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
@@ -231,6 +232,7 @@ rxSolveAdjoint <- function(
   .rxAdjRefuseEvents(events, c(3L, 4L), .rxAdjResetMsg)
   object <- .rxAdjointObject(object)
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
+  object <- .rxInputAliasSens(object, calcSens)
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
   .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
@@ -365,7 +367,7 @@ rxSolveAdjoint <- function(
       paste0("rx__df_", j, "_dy_", x, "__=", rxode2::rxFromSE(.d))
     })
   }))
-  .cfmod <- rxode2::rxode2(paste(c(.mText, .jacLines, .fLhs, .fRHSlhs), collapse = "\n"))
+  .cfmod <- rxode2::rxode2(paste0(.mText, "\n", .rxInputAliasOut(c(.jacLines, .fLhs, .fRHSlhs), .model$..inputSym)))
 
   list(
     st = .st,
@@ -677,6 +679,7 @@ rxSolveAdjoint <- function(
   .errPars <- all.vars(parse(text = .rxSensNameSE(c(pred, as.character(unlist(errModel))))))
   .errPars <- setdiff(.errPars, c(.mv$state, .mv$lhs, .mv$slhs))
   calcSens <- .rxSensVarNames(calcSens, c(.rxParams(object, TRUE), .errPars))
+  object <- .rxInputAliasSens(object, calcSens)
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
   .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE)
@@ -875,20 +878,20 @@ rxSolveAdjoint <- function(
   }
 
   ## forward checkpoint model (predictions, dh/dy, dh/dtheta, dF/dtheta, RHS f_i)
-  .fmod <- rxode2::rxode2(paste(c(.mText,
+  .fmod <- rxode2::rxode2(paste0(.mText, "\n", .rxInputAliasOut(c(
     paste0("rx__pred__=", .predC),
     vapply(.st, function(i) paste0("rx__dhdy_", i, "__=", .dhdy[[i]]), character(1)),
     vapply(calcSens, function(p) paste0("rx__dhdp_", p, "__=", .dhdp[[p]]), character(1)),
-    .fLhs, .fRHSlhs), collapse = "\n"))
+    .fLhs, .fRHSlhs), .model$..inputSym)))
 
   ## forward model that ALSO emits the Jacobian J (df_i/dy_j), forcing
   ## (df_i/dtheta_p), the dF/dtheta entries and the RHS f_i as outputs, so a
   ## single solve feeds the C++ sweep (incl. the dose-dual terms).
-  .cfmod <- rxode2::rxode2(paste(c(.mText, .jacLines,
+  .cfmod <- rxode2::rxode2(paste0(.mText, "\n", .rxInputAliasOut(c(.jacLines,
     paste0("rx__pred__=", .predC),
     vapply(.st, function(i) paste0("rx__dhdy_", i, "__=", .dhdy[[i]]), character(1)),
     vapply(calcSens, function(p) paste0("rx__dhdp_", p, "__=", .dhdp[[p]]), character(1)),
-    .fLhs, .fRHSlhs), collapse = "\n"))
+    .fLhs, .fRHSlhs), .model$..inputSym)))
 
   list(
     st = .st,

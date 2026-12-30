@@ -1038,6 +1038,8 @@ rxGetModel <- function(
         stop("sensitivities do not make sense for models without ODEs", call. = FALSE)
       }
       .stateInfo <- .rxGenFunState(.ret)
+      .hist0 <- if (isTRUE(calcSens)) .rxParams(.ret, TRUE) else unique(c(calcSens, calcSens2, calcSens3))
+      .ret <- .rxInputAliasSens(.ret, .hist0)
       # third order has no exact jump at a moving switch: keep the smoothed step
       # and let .rxTimeSwitchCheck() warn
       .rxSEstate$mtimeSmooth <- !is.null(calcSens3)
@@ -1047,7 +1049,7 @@ rxGetModel <- function(
           FALSE,
           pkTime = TRUE,
           timeSwitch = if (is.null(calcSens3)) TRUE else "check",
-          histName = if (isTRUE(calcSens)) .rxParams(.ret, TRUE) else unique(c(calcSens, calcSens2, calcSens3))
+          histName = .hist0
         ),
         finally = {
           .rxSEstate$mtimeSmooth <- FALSE
@@ -1055,9 +1057,9 @@ rxGetModel <- function(
       )
       .s$..stateInfo <- .stateInfo
       if (rxIs(calcSens, "logical") && calcSens) {
-        calcSens <- .rxParams(model, TRUE)
+        calcSens <- .rxParams(.ret, TRUE)
       }
-      .sensPars <- .rxParams(model, TRUE)
+      .sensPars <- .rxParams(.ret, TRUE)
       calcSens <- .rxSensVarNames(calcSens, .sensPars)
       if (!is.null(calcSens2)) {
         calcSens2 <- .rxSensVarNames(calcSens2, .sensPars)
@@ -1145,7 +1147,7 @@ rxGetModel <- function(
       ## compartments, so it is spliced in after .sens/.sens2/.sens3 (a base-only
       ## Jacobian could sit above them, the full one cannot).
       .assembleSens <- function(.jacBlock) {
-        paste(
+        .rxInputAliasOut(
           c(
             .s$..stateInfo["state"],
             .s$..mtimeLines,
@@ -1176,7 +1178,7 @@ rxGetModel <- function(
             .s$..stateInfo["dvid"],
             ""
           ),
-          collapse = "\n"
+          .s$..inputSym
         )
       }
       .jacBlock <- ""
@@ -1204,6 +1206,7 @@ rxGetModel <- function(
       .ret <- rxModelVars(.new)
     } else {
       ## calcSens=FALSE removes the sensitivity equations.
+      .ret <- .rxInputAliasSens(.ret)
       .stateInfo <- .rxGenFunState(.ret)
       .s <- .rxLoadPrune(.ret, FALSE, pkTime = TRUE)
       .s$..stateInfo <- .stateInfo
@@ -1275,6 +1278,7 @@ rxGetModel <- function(
     }
     .litParams <- .ret$params
     if (.calcJac) {
+      .ret <- .rxInputAliasSens(.ret)
       if (length(rxState(.ret)) <= 0) {
         ## Jacobian capitalized because it should be spelled with a capital
         stop("Jacobians do not make sense for models without ODEs", call. = FALSE)

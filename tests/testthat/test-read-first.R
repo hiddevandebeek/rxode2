@@ -8,6 +8,8 @@ rxTest({
   test_that("variables the model may read before it assigns them are listed (#3212)", {
     expect_equal(readFirst("if (WT > 70) {WT <- 70}\nout <- WT"), "WT")
     expect_equal(readFirst("if (HT > 1) {WT <- 3}\nout <- WT"), "WT")
+    expect_equal(readFirst("WT <- WT/70\nout <- WT"), "WT")
+    expect_equal(readFirst("if (WT > 70) {WT <- WT*0.9}\nout <- WT"), "WT")
     expect_equal(readFirst("if (WT > 70) {WT <- WT/2} else {WT <- WT*2}"), "WT")
     expect_equal(readFirst("WT <- WT/2\nWT <- WT*3"), "WT")
     expect_equal(readFirst("WT <- WT/2\nWT <- 5"), "WT")
@@ -17,9 +19,9 @@ rxTest({
     expect_equal(readFirst("if (lag0(fl) == 0) fl <- 1 else fl <- 0\nif (fl > 2) fl <- a"), character(0))
   })
 
-  test_that("inputs, defaults and calculated variables are not listed", {
-    expect_equal(readFirst("WT <- WT/70\nout <- WT"), character(0))
-    expect_equal(readFirst("if (WT > 70) {WT <- WT*0.9}\nout <- WT"), character(0))
+  test_that("defaults and calculated variables are not listed", {
+    # an input that only d/dt() reads above its definition
+    expect_equal(readFirst("d/dt(a) <- -ka * a\nka <- exp(tka)"), character(0))
     expect_equal(readFirst("ka <- 1\nout <- ka"), character(0))
     expect_equal(readFirst("out <- ka\nka <- 1"), character(0))
     expect_equal(readFirst("ka <- 1\nka <- ka*WT\nout <- ka"), character(0))
@@ -31,41 +33,16 @@ rxTest({
     expect_equal(readFirst("y <- lag(y, 1) + a\nout <- y"), character(0))
   })
 
-  test_that("a supplied value that is not used gives one warning (#3212)", {
+  test_that("etTrans() warns about a value the model it is given does not use (#3212)", {
+    # rxSolve() solves a model that starts from the value (test-input-alias.R)
     twice <- mod("WT <- WT/2\nWT <- WT*3")
     cap <- mod("if (WT > 70) {WT <- 70}")
-    solveWarn <- function(...) {
-      w <- character(0)
-      withCallingHandlers(rxSolve(...), warning = function(e) {
-        w <<- c(w, conditionMessage(e))
-        invokeRestart("muffleWarning")
-      })
-      w
+    expect_warning(etTrans(d, twice), notUsed, fixed = TRUE)
+    expect_warning(etTrans(setNames(d, c("time", "amt", "evid", "wt")), twice), notUsed, fixed = TRUE)
+    expect_warning(etTrans(d, cap), ifNotUsed, fixed = TRUE)
+    for (x in c("WT <- WT/70", "if (WT > 70) {WT <- WT*0.9}", "WT <- 5", "w <- WT\nif (WT > 70) {w <- 70}")) {
+      expect_no_warning(etTrans(d, mod(x)))
     }
-    for (x in list(d, setNames(d, c("time", "amt", "evid", "wt")))) {
-      w <- solveWarn(twice, x)
-      expect_length(w, 1)
-      expect_match(w, notUsed, fixed = TRUE)
-      expect_match(w, "assign the result to a new variable", fixed = TRUE)
-    }
-    w <- solveWarn(cap, d)
-    expect_length(w, 1)
-    expect_match(w, ifNotUsed, fixed = TRUE)
-
-    d0 <- cbind(id = 1, d[, 1:3])
-    expect_match(solveWarn(twice, d0, iCov = data.frame(id = 1, WT = 60)), notUsed, fixed = TRUE)
-    expect_match(solveWarn(twice, c(WT = 60), d0), notUsed, fixed = TRUE)
-    expect_match(solveWarn(twice, data.frame(WT = 60), d0), notUsed, fixed = TRUE)
-    # again for the next solve of the same table
-    expect_length(solveWarn(cap, d), 1)
-    # not supplied
-    expect_length(solveWarn(twice, d0), 0)
-    expect_length(solveWarn(cap, d0), 0)
-  })
-
-  test_that("a covariate changed once, a default and a new name give no warning", {
-    for (x in c("WT <- WT/70", "WT <- 5", "w <- WT\nif (WT > 70) {w <- 70}")) {
-      expect_no_warning(rxSolve(mod(x), d))
-    }
+    expect_no_warning(etTrans(d[, 1:3], twice))
   })
 })

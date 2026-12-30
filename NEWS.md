@@ -18,12 +18,18 @@
 
 ## New features
 
-- `rxSolve()` warns when a supplied value is not used because the model assigns
-  the same variable after it may have read it.  In `if (WT > 70) WT <- 70`, or
-  when `WT` is assigned twice, `WT` keeps its value from record to record, like
-  the maximum in `if (cp > peak) peak <- cp`, and a `WT` in the data, `params` or
-  `iCov` was ignored without a message.  Assign to a new variable instead.  No
-  result changes; `rxModelVars()$readFirst` lists these variables (#3212).
+- A covariate or parameter that the model assigns more than once, or inside
+  `if`, starts from the value that is supplied.  `if (WT > 70) WT <- 70` was
+  ignored without a message, and `WT` assigned twice, or in both branches, was
+  `NA`.  `WT` is an input when the data, `params` or `iCov` have it; without it
+  the variable keeps its value from record to record, as before, like the maximum
+  in `if (cp > peak) peak <- cp`.  `rxModelVars()$readFirst` lists these
+  variables; a string variable is not covered and gives a warning (#3212).
+
+- Sensitivity, Jacobian and adjoint models of a model that redefines an input
+  (`WT <- WT/70`) read the input where the model does; it could be scaled twice
+  (#3210).  `rxPrune()` tests the condition of an `if` before its branches change
+  the variable it tests
 
 - `rxSolve()` keeps the translation of an event table and reuses it when the
   table, the model and the flags of the translation repeat, instead of

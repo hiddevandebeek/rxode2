@@ -5732,6 +5732,7 @@ rxS <- function(
   .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars)
   .env$..reassignSeen <- integer(0)
   .env$..inDdtRhs <- FALSE
+  .rxInputAliasSym(.env, .expr, .mv)
   # loads the model into .env by side effect; the returned text is not used
   .rxToSE(.expr, envir = .env)
   # keep its linCmt() system with the environment, so expressions translated

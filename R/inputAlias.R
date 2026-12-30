@@ -39,6 +39,107 @@
   )
 }
 
+#' The variables that the model itself starts from their input
+#'
+#' `wt <- wt/70`: `wt` is a parameter and an output.
+#'
+#' @param mv model variables
+#' @return character vector
+#' @noRd
+.rxInputAliasGiven <- function(mv) {
+  setdiff(intersect(.rxInputAliasVars(mv), intersect(mv$params, mv$lhs)), names(mv$ini))
+}
+
+#' Name the input of `wt <- wt/70` before the model is differentiated
+#'
+#' A generated model writes its lines in another order; with `wt=rx_in_wt/70`
+#' it does not matter which of them reads the input after `wt` has changed.
+#'
+#' @param object model
+#' @param calcSens parameters the next `rxS()` differentiates to, `NULL` for none
+#' @return `object`, or the changed model's variables when it redefines an input
+#' @noRd
+.rxInputAliasSens <- function(object, calcSens = NULL) {
+  .mv <- rxModelVars(object)
+  # a variable the caller names as a parameter is an input
+  .vars <- union(.rxInputAliasGiven(.mv), intersect(.rxInputAliasVars(.mv), calcSens))
+  if (!is.null(calcSens)) {
+    .rxSEstate$inputSym <- intersect(calcSens, c(.vars, .rxInputAliasIn(rxNorm(.mv))))
+  }
+  if (length(.vars) == 0L) object else rxModelVars(.rxInputAliasText(.mv, .vars))
+}
+
+#' Variables with a `rx_in_<name>` in a model
+#'
+#' @param x model text, or a quoted model
+#' @return character vector of the names
+#' @noRd
+.rxInputAliasIn <- function(x) {
+  .n <- if (is.character(x)) {
+    unlist(regmatches(x, gregexpr("(?<![A-Za-z0-9_.])rx_in_[A-Za-z0-9_.]+", x, perl = TRUE)))
+  } else {
+    all.names(x)
+  }
+  unique(substring(.n[startsWith(.n, "rx_in_")], 7L))
+}
+
+#' Differentiate to the input of a redefined parameter
+#'
+#' In `tcl=exp(rx_in_tcl)` a sensitivity to `tcl` is one to the value that is
+#' supplied: while such a model is loaded `rx_in_tcl` is the symbol `tcl`, since
+#' every use of the assigned `tcl` is its expression.  `.rxInputAliasOut()` writes
+#' the input's name again.
+#'
+#' @param env symengine environment
+#' @param expr quoted model
+#' @param mv model variables; its sensitivity states name their parameters
+#' @return nothing; `env$..inputSym` has the names
+#' @noRd
+.rxInputAliasSym <- function(env, expr, mv) {
+  .vars <- .rxInputAliasIn(expr)
+  .sens <- vapply(.vars, function(.v) any(grepl(paste0("_BY_", .v, "_"), mv$sens, fixed = TRUE)), logical(1))
+  env$..inputSym <- setdiff(.vars[.sens | .vars %in% .rxSEstate$inputSym], env$..laggedVars)
+  .rxSEstate$inputSym <- NULL
+  for (.v in env$..inputSym) {
+    assign(paste0("rx_in_", .v), symengine::Symbol(.rxSEres(.v)), envir = env)
+  }
+}
+
+#' Write `rx_in_<name>` where an expression means the input
+#'
+#' @param x expressions
+#' @param vars `env$..inputSym` of the model the expressions come from
+#' @return `x`
+#' @noRd
+.rxInputAliasExpr <- function(x, vars) {
+  if (length(vars) == 0L) {
+    return(x)
+  }
+  .re <- paste(gsub(".", "\\.", vars, fixed = TRUE), collapse = "|")
+  gsub(paste0("(?<![A-Za-z0-9_.])(", .re, ")(?![A-Za-z0-9_.(])"), "rx_in_\\1", x, perl = TRUE)
+}
+
+#' The same for the right-hand sides of model lines
+#'
+#' @param text model lines
+#' @inheritParams .rxInputAliasExpr
+#' @return `text` as one string
+#' @noRd
+.rxInputAliasOut <- function(text, vars) {
+  text <- paste(text, collapse = "\n")
+  if (length(vars) == 0L) {
+    return(text)
+  }
+  .lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  .w <- regexpr("[=~]", .lines)
+  .has <- .w > 0L
+  .lines[.has] <- paste0(
+    substring(.lines[.has], 1L, .w[.has]),
+    .rxInputAliasExpr(substring(.lines[.has], .w[.has] + 1L), vars)
+  )
+  paste(.lines, collapse = "\n")
+}
+
 #' Names that a solve supplies
 #'
 #' @param ... parameters, event table and `iCov`, in any order
@@ -64,8 +165,27 @@
 #' @noRd
 .rxSuppliedVars <- function(vars, supplied) {
   .own <- c(
-    "id", "time", "evid", "amt", "dv", "cmt", "ytype", "state", "var", "value", "dose",
-    "ss", "rate", "dur", "addl", "ii", "mdv", "dvid", "cens", "limit", "method"
+    "id",
+    "time",
+    "evid",
+    "amt",
+    "dv",
+    "cmt",
+    "ytype",
+    "state",
+    "var",
+    "value",
+    "dose",
+    "ss",
+    "rate",
+    "dur",
+    "addl",
+    "ii",
+    "mdv",
+    "dvid",
+    "cens",
+    "limit",
+    "method"
   )
   supplied <- supplied[!(tolower(supplied) %in% .own)]
   intersect(vars, c(supplied, tolower(supplied), toupper(supplied)))
@@ -87,9 +207,12 @@
     return(object)
   }
   .mv <- rxModelVars(object)
-  .vars <- .rxInputAliasVars(.mv)
-  # those that the plain model already starts from the input: wt <- wt/70
-  .vars <- setdiff(.vars, setdiff(intersect(.mv$params, .mv$lhs), names(.mv$ini)))
+  # as the user wrote it: a generated sensitivity model has other lines
+  .args <- if (inherits(object, "rxode2")) object$.inputAliasArgs else NULL
+  if (is.null(.args)) {
+    .args <- list(mv = .mv)
+  }
+  .vars <- setdiff(.rxInputAliasVars(.args$mv), .rxInputAliasGiven(.args$mv))
   if (length(.vars) == 0L) {
     return(object)
   }
@@ -100,14 +223,30 @@
   .key <- paste(c(.mv$trans[["lib.name"]], .vars), collapse = " ")
   .ret <- .rxInputAliasCache[[.key]]
   if (is.null(.ret)) {
-    .args <- if (inherits(object, "rxode2")) object$.inputAliasArgs else NULL
-    if (is.null(.args)) {
-      .args <- list(mv = .mv)
-    }
     .text <- .rxInputAliasText(.args$mv, .vars)
     # without a compiler the solve goes on with a warning that the value is not used
     .ret <- tryCatch(do.call(rxode2, c(list(model = .text), .args[-1])), error = function(e) object)
     assign(.key, .ret, envir = .rxInputAliasCache)
   }
   .ret
+}
+
+#' Start the assigned variables of a ui model from the data
+#'
+#' For an estimation, which generates its models from the ui: a data column that
+#' the model reads and assigns (`if (WT > 70) WT <- 70`) gets `WT <- rx_in_WT` on
+#' top of the model, where `rx_in_WT` is the value in the data.
+#'
+#' @param ui rxode2 ui model
+#' @param supplied names of the data columns
+#' @return `ui`, changed when the data has such a column
+#' @export
+#' @keywords internal
+.rxInputAliasUi <- function(ui, supplied) {
+  .vars <- .rxSuppliedVars(.rxInputAliasVars(rxModelVars(ui)), supplied)
+  if (length(.vars) == 0L) {
+    return(ui)
+  }
+  .lines <- lapply(.vars, function(.v) call("<-", as.name(.v), as.name(paste0("rx_in_", .v))))
+  suppressMessages(eval(bquote(model(ui, .(as.call(c(quote(`{`), .lines))), append = NA, auto = FALSE))))
 }

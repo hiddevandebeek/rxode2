@@ -3244,7 +3244,7 @@
   .np <- length(.params)
   .pIdx <- stats::setNames(seq_along(.params) - 1L, .params)
   .cx <- function(e) {
-    .rxEventSensCExpr(e, .pp, info$map$stateCmt, if (is.null(info$delayCmt)) info$map$stateCmt else info$delayCmt)
+    .rxEventSensCExpr(.rxInputAliasExpr(e, info$inputSym), .pp, info$map$stateCmt, if (is.null(info$delayCmt)) info$map$stateCmt else info$delayCmt)
   }
   .lines <- function(tab, buf) {
     if (is.null(tab) || nrow(tab) == 0L) {
@@ -3979,6 +3979,7 @@ rxEventSensDeactivate <- function() {
     map = .map,
     derivs = .d,
     params = .mv$params,
+    inputSym = intersect(.map$sensParams, .rxInputAliasIn(rxNorm(.mv))),
     ev3 = .ev3,
     delayCmt = stats::setNames(seq_along(.mv$state), .mv$state)
   )
