@@ -222,13 +222,6 @@
   which of `f()`, `alag()`, `rate()` and `dur()` a `linCmt()` compartment models.  With an rxode2lincmt that uses them,
   and `rxode2LinCmtDoseRec()` (nlmixr2/rxode2#2674), `linCmtB(which1 = -16)` is the sensitivity to each of these.
   Slot 156, `rxode2IndSolveNo()`, numbers a subject's solves, so nothing kept from one is read in the next.
-- Forward event sensitivities of all orders now follow a modeled `rate()` /
-  `dur()` that changes while its infusion runs (a covariate, the time or the
-  state), as the plain solve does since #1586; before, a solve with sensitivities
-  (and so a fit) kept the rate of the dose.  Where the rate changes in a
-  steady-state regimen, in a `linCmt()` compartment or, with `nonmem = TRUE`,
-  where another infusion stops, the solve stops with an error.
-
 - Model libraries are built by calling `make` with the makefiles `R CMD SHLIB` would use, instead of through `R CMD SHLIB`
   (Unix only; same flags and the same library, one R start-up less per model, about 0.2 s).
   `R CMD SHLIB` is still used when the two could differ, and builds the model again if `make` fails.
@@ -1011,8 +1004,6 @@
 - The adjoint methods refuse a dose whose lag time is exactly 0 when `f()` reads a `nocb` or `midpoint` covariate that
   changes right after the dose's record: the solution has no derivative there.  A number was returned before.
 
-- `rxSolveAdjointRk4()` and `rxSolveAdjointSeeded()` refuse a model with `linCmt()`; its sensitivities were meaningless.
-
 - An `alag()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `dose()`, `podo()`, `dosenum()`) is now read
   again at each lagged dose's data time, so an `addl` repeat is timed with the doses before it, as the same dose written
   as a row is; it used to depend on whether a record fell at that time.
@@ -1055,20 +1046,6 @@
   order in the step.
 
 - The model with the symbolic Jacobian that the implicit and Rosenbrock methods (`ros4`, `radauiia5`, ...) solve is built in much less time and memory for large models: common subexpressions of the `df()/dy()` lines are written once, and the text used to derive them is no longer parsed and compiled.
-- An `alag()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `dose()`, `podo()`, `dosenum()`) is now read
-  again at each lagged dose's data time, so an `addl` repeat is timed with the doses before it, as the same dose written
-  as a row is; it used to depend on whether a record fell at that time.
-
-- A translated event table without the `.rxAdded` column no longer splits the doses of `splitBolus()` or
-  `splitInfusion()` a second time when many doses fall at the same time.
-
-- `eventSens = "fd"` sensitivities are now reset at replace, multiply and compartment-off records, as with `"jump"`;
-  finite differences of the dose parameters do not give these.
-- After a solve in which an `alag()` was `NA`, a subject solved again had its records left unsorted until the next
-  solve set-up, so a fit (nlmixr2est) could fail from then on.  Each subject is now sorted by its own times.
-- Third-order event sensitivities are correct where a `nonmem = TRUE` infusion
-  starts at the time of another compartment's lagged dose.
-
 * Forward event sensitivities (`eventSens = "jump"`) are now right when `alag()`
   depends on a parameter only through `delay()` and `f()` reads the dose times;
   at the stop of a data duration whose `alag()` reads `delay()`; for an infusion
@@ -1210,19 +1187,6 @@
   using the closed form of an added dose, which gave wrong amounts.
 
 - Adjoint derivatives of `delay()` models with the one-step methods are no longer wrong when a step is as long as the delay (seen for the delay time with `dop853s` and `k87s`, and for an `f()` parameter with `f78s`): a Runge-Kutta node summed from the Butcher matrix missed 0 or 1 by rounding, so a stage at an end of the step could read the delay history from the wrong side of a kink or jump.
-- `method = "liblsoda"` with `dense = TRUE` on a `delay()` model: the solver stops at every dose it has scheduled
-  itself (steady state with a lag time), not only the first.  The record index macros had no parentheses around their
-  arguments and read before the array, so the solve could step past such a dose and fail with "could not solve the
-  system".
-
-- `method = "liblsodaadj"` on a stiff model with more than one dose: the gradient is no longer `NA` or inaccurate.  At
-  a dose `"liblsoda"` restarts with the Adams method but keeps the corrector of the stiff method, which gives steps far
-  past the stability limit of the Adams formula that cannot be reversed.  The forward solve that `"liblsodaadj"` records
-  now restarts with the method and corrector that belong together: Adams with functional iteration, or, once the method
-  switch has found the subject's problem stiff, BDF with chord iteration (#1611).  Its states can differ from
-  `"liblsoda"`: by the order of the solver tolerance, but at loose tolerances (`1e-3`, rarely `1e-4`) on a very stiff
-  model by much more and without a message; use `1e-5` or less there.  Ordinary `"liblsoda"` solves are unchanged.  A
-  user-set `hmin` can be too large for such a restart in BDF ("could not solve the system"); use the default `hmin = 0`.
 - `rxode2(model, calcSens = )`, `calcJac = ` and `calcSens = FALSE` keep the model's `locf()`, `linear()`, `nocb()`,
   `midpoint()`, `spline()`, `pchip()` and `split*()` lines.  They were dropped without a message, so the model solved with
   the default covariate interpolation or with unsplit doses (#2932).  The adjoint models kept all but `spline()` and
@@ -1295,20 +1259,8 @@
   observation.  It was set to 0 by every record of another endpoint and by doses, so the correlation had no effect
   (in estimation and in simulation), without a message.
 
-- Event sensitivities with a modeled lag time: an infusion, `replace` or `multiply` record that switches a
-  compartment back on now has the sensitivity of the right-hand side that starts with it, at the state the
-  compartment has (drug flowing into it, a nonzero `inits=` value that other compartments read), at first,
-  second and third order; so do `evid = 7` records and `ss = 2` records with `ssAtDoseTime = FALSE` (first and
-  second order).  A bolus into a compartment that is off is no longer solved as a replacement in a
-  `matExp()` model with `eventSens = "jump"`.
-
 - A variable that is declared twice with `mtime()` is one model time.  The second one was never set, and a solve could
   stop, in some sessions only, with "could not solve the system".
-
-- `method = "indLin"` (and so `matExp()` models) now holds a switched-off compartment (`evid = 2`
-  with a negative `cmt`), and its sensitivity compartments, until it is turned on again, as the other
-  solvers do.  Before, the compartment kept evolving, and a non-zero amount held in it kept
-  moving into other compartments, which made the solution wrong.
 
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
@@ -1434,7 +1386,6 @@
   error that points to `linToOde()`; solving such a model crashed R.  The same
   error is given when an ODE reads the `linCmt()` output and a `linCmt()`
   parameter is in `calcSens`, whose sensitivities were wrong.
-- A steady-state infusion (`ss = 1` or `2`, `rate = -1` or `-2`, or a fixed rate or duration) into a compartment with a modeled `alag()` no longer crashes R ("segfault from C stack overflow") when `eventSens` is active and the model reads a covariate that changes over time.  Reading that covariate at a record pushed by the steady state evaluated `alag()` again, which read the covariate again, without end.  The pushed record's own time is now used.
 - A modeled `alag()` no longer moves a compartment turn-off (`evid = 2`, negative `cmt`) or turn-on (`evid = 2`, positive `cmt`) of its compartment: the record acts at its data time, as in NONMEM, where `ALAG` moves doses only.  It used to act at its time plus the lag (a turn-off at 2 with a lag of 1.3 acted at 3.3), so results change for models with such records.  The forward event sensitivities (`eventSens = "jump"`, first, second and third order) with respect to a parameter of the lag now add the jump of a lagged dose that lands in a compartment that is off, and the `liblsodaadj` adjoint no longer adds a moving-time term at a turn-off or turn-on (#2275).
 - A steady-state infusion (`ss = 1`) whose modeled `rate()` or `dur()` reads an
   eta, solved with its sensitivities on more than one thread, could give wrong
@@ -2845,13 +2796,6 @@
   moved only its start, so it ran longer or shorter and delivered the wrong
   amount.  `rxModelVars()$needSort` marks these models with bit 32; a model saved
   before that mark keeps the earlier stops.
-- An `mtime()` written after `alag()`, `dur()`, `rate()` or `past()` no
-  longer clears their marks in `rxModelVars()$needSort`, and an `f()` written
-  after an `mtime()` no longer reads as an `alag()`; the marks now do not
-  depend on the order of the statements.  With the marks cleared, as in
-  5.1.8, a state-dependent `alag()` was not evaluated again at its dose's
-  data time and a state-dependent `dur()` or `rate()` was not computed again
-  at its dose: both kept the value from the initial state.
 - `method = "cvode"` now re-initialises from the last accepted step and
   carries on when a step fails its error or convergence test, instead of
   failing the solve.  A stiff model carried across a dose-free stretch, such
@@ -3497,14 +3441,6 @@
 
 ### Solving
 
-- The aggregated `dop853` step-limit and step-size warnings and the `intdy`
-  warning used to print values read from no argument (indeterminate numbers).
-  They now aggregate on their fixed text (with the real `nmax`) and give the
-  `x`, `h` and `t` they saw as mean +/- sd (min/max).  The `etTrans()` rate and duration errors format the subject ID
-  as a string.  A model's `printf()` whose format does not match its arguments
-  (`printf("%d", x)` with a double `x`) now gives a `-Wformat` warning when the
-  model compiles; it compiles as before.
-
 - The aggregated solver warning summary no longer drops warnings silently.
   Once it holds 64 distinct messages, the warnings of any further message are
   counted in a last line, "[more than 64 distinct messages]: N warning(s) not
@@ -3652,9 +3588,6 @@
   adjoint sensitivities.  Before, each infusion stop closed the most recent
   infusion instead of its own, and overlapping infusions overwrote each
   other's terms instead of adding them.
-
-- `method = "cvodesadj"` no longer fails its backward solve, returning
-  wrong sensitivities, when two events fall at the same time.
 
 - `method = "abs"` now stops with an error when sensitivities are
   requested through an `f()`, `alag()`, `rate()` or `dur()` that depends on
