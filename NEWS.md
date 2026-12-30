@@ -801,6 +801,10 @@
   expanding `addl` no longer read the whole table once per subject.  With 2500 subjects one column assignment
   allocated about 10 GB of temporary memory, and in a long R session could end in
   "Cannot allocate memory" at the next process start.
+- A model whose text is exactly as long as the longest file path (1024 bytes on macOS,
+  4096 on linux) is no longer taken for a file name, which stopped with `empty buf for
+  FILE_to_parse` or `cannot open the connection` (#3161).
+
 - A user function with more than one statement, defined inside a model function, is no longer written as `NULL` in `ui$fun`.
   The function was lost when the model was printed, and fitting it with nlmixr2 failed with "function '...' or its
   derivatives are not supported in rxode2".
@@ -861,6 +865,36 @@
 - `rxRestoreState_()` / `rxLoadState()` refuse a saved state of several simulations with a message.
 - `rxSolve(addDosing = TRUE)` no longer drops the row of a dose (or shows another dose's `amt`, `ii` or `rate`) when a
   modeled `dur()`/`rate()` infusion stops after a later dose starts (#3064).
+- Event sensitivities: an `f()`, `alag()`, `rate()` or `dur()` expression is now translated to C by the model
+  parser.  Before, `abs()` was C's integer `abs()` and `gamma()` / `factorial()` were C's log-gamma, which gave
+  silently wrong sensitivities; `%%`, `dnorm()` and `is.na()` did not compile.  R user functions there, and a
+  derivative that still has to read another record, are refused with a message.
+
+- The derivative of `x %% y` to `y` is `-trunc(x/y)`; it was 0, so sensitivities of a model with an estimated
+  divisor were wrong.  As for `floor()`, this is the derivative between the jumps of `%%`: a jump that moves
+  with a parameter (`t %% p`) adds no term to the sensitivities.
+
+- Sensitivities: `first()`, `last()`, `lag()`, `lead()` and `diff()` of a parameter have their derivative
+  (1, and 0 for `diff()`); it was 0, or the model did not build.  A variable that `lag()` keeps as a symbol
+  is followed to its definition before an `f()`, `alag()`, `rate()`, `dur()` or `mtime()` expression is
+  differentiated; where that has no derivative it is an error.
+- `rxS()` loads `lag()`, `lead()`, `first()`, `last()` and `diff()` of a variable with a dotted name (`lag(z.a)`);
+  it was a parse error.
+- Sensitivities: comparisons in an event expression (also inside `max()`) have their locally constant
+  derivative, constants are folded with the model's `round()` and `%%`, the incomplete gamma derivatives
+  are right in the upper tail and for large shapes, and the GPU keeps a small shape positive.
+- `rxFromSE()` keeps the operands of `%%` together (`rxMod(x+1,3)` was written as `x+1%%3`).
+
+- `rxS()` no longer swaps the two arguments of `lowergamma()` and `uppergamma()`, so their sensitivities are
+  those of the model.  Their derivatives are analytic (`gammapDera()` in the shape, which now also
+  works for shapes of `1e-4` and below), not a finite difference of fixed width.
+
+- `rxFromSE()` parenthesizes a second or higher derivative that is a sum (`lowergamma()` in its shape), and the
+  derivative of `etaSinhAsinh()` to its `eps`; in a product only the first term was multiplied.
+
+- `mtime()` sensitivities read `tlast()`, `dose()`, `podo()` and `tfirst()` of a compartment (they did not
+  compile).
+
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
 - The endpoint compartment numbers of a model that combines a multi-compartment
