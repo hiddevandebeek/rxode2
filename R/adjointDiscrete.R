@@ -295,15 +295,9 @@
     return("0")
   }
   .d <- symengine::D(se, .rxSEres(wrt))
-  # read at events: comparisons (max() in a divisor) have their locally constant derivative
-  .old <- .rxSEstate$stepZeroD
   .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
   .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .old
-    .rxSEstate$parHistD <- .oldHist
-  })
+  on.exit(.rxSEstate$parHistD <- .oldHist)
   rxode2::rxFromSE(.d, parent = parent)
 }
 
