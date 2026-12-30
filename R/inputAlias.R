@@ -144,6 +144,19 @@
   paste(.lines, collapse = "\n")
 }
 
+# Is this argument of a solve the data?  `rxSolve()` takes the parameters and the
+# events in either order.  A value in the parameters does not say whether the
+# variable starts from it at every record or only at the first one
+# (`if (cp > peak) peak <- cp` with `peak = 0`), so it is not used, with the
+# warning of `rxReadFirstWarn()`.
+.rxInputAliasData <- function(x) {
+  if (is.rxEt(x) || inherits(x, "rxEtTran")) {
+    return(x)
+  }
+  .n <- if (is.matrix(x)) colnames(x) else if (is.data.frame(x)) names(x)
+  if (any(tolower(.n) %in% c("time", "evid"))) x
+}
+
 #' Names that a solve supplies
 #'
 #' @param ... parameters, event table and `iCov`, in any order

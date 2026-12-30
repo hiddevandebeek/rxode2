@@ -45,13 +45,8 @@ rxTest({
       b <- solve0(m2)
       expect_equal(a[cols(a)], b[cols(a)], info = n)
       expect_equal(a$wt, b[[m[[3]]]], info = n)
-      # from params and from iCov
+      # from iCov
       d0 <- d[names(d) != "wt"]
-      expect_equal(
-        solve0(m1, data = d0, par = c(p, wt = 2))$cp,
-        solve0(m2, data = d0, par = c(p, wt = 2))$cp,
-        info = n
-      )
       ic <- data.frame(id = 1:2, wt = c(1.2, 2.2))
       expect_equal(
         rxSolve(rxode2(m1), p, d0, iCov = ic)$cp,
@@ -59,6 +54,22 @@ rxTest({
         info = n
       )
     }
+  })
+
+  test_that("a value in params does not restart a retained variable at every record", {
+    # nothing tells whether it is the value of every record or only of the first: not used, and the solve says so
+    m <- rxode2("k <- 0.3 * kk\nd/dt(a) <- -a\nd/dt(b) <- a - k * b\nif (is.na(peak)) peak <- 0\nif (b > peak) peak <- b")
+    ev <- et(amt = 100) |> et(c(0.5, 1, 2, 4, 8))
+    s0 <- rxSolve(m, c(kk = 1), ev)
+    expect_equal(s0$peak, cummax(s0$b))
+    for (start in c(0, 40)) {
+      expect_warning(s1 <- rxSolve(m, c(kk = 1, peak = start), ev), "supplied values not used", fixed = TRUE)
+      expect_identical(s1$peak, s0$peak)
+      expect_warning(s1 <- rxSolve(m, ev, c(kk = 1, peak = start)), "supplied values not used", fixed = TRUE)
+      expect_identical(s1$peak, s0$peak)
+    }
+    m <- rxode2("if (wt > 1.7) {\nwt <- 1.7\n}\nd/dt(a) <- -0.1 * wt * kk * a")
+    expect_warning(rxSolve(m, c(kk = 1, wt = 2), ev), "supplied values not used", fixed = TRUE)
   })
 
   test_that("string variables and lead() are not covered: the solve says so", {

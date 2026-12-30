@@ -21,9 +21,10 @@
 - A covariate or parameter that the model assigns more than once, or inside
   `if`, starts from the value that is supplied.  `if (WT > 70) WT <- 70` was
   ignored without a message, and `WT` assigned twice, or in both branches, was
-  `NA`.  `WT` is an input when the data, `params` or `iCov` have it; without it
+  `NA`.  `WT` is an input when the data or `iCov` have it; without it
   the variable keeps its value from record to record, as before, like the maximum
-  in `if (cp > peak) peak <- cp`.  `rxModelVars()$readFirst` lists these
+  in `if (cp > peak) peak <- cp`.  A value in `params` is not used for such a
+  variable, as before, but now gives a warning.  `rxModelVars()$readFirst` lists these
   variables; a string variable is not covered and gives a warning (#3212).
 
 - Sensitivity, Jacobian and adjoint models of a model that redefines an input
