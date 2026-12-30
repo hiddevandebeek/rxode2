@@ -4065,7 +4065,6 @@ static inline int _esLagMoves3(const double *L1, const double *L2, int cmt, int 
   return moves;
 }
 
-
 // The right-hand side that moves the state f() reads in the steady-state cycles
 // (handleSS()) of a lagged dose whose record stays at its data time: as at that record,
 // like the cycle's integrations (ssRecHold).  A classic record (evid 110, 120) moves
