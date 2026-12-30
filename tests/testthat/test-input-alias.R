@@ -61,6 +61,14 @@ rxTest({
     }
   })
 
+  test_that("string variables and lead() are not covered: the solve says so", {
+    m <- "nxt <- lead(wt)\nif (wt > 1.7) {\nwt <- 1.7\n}\nd/dt(center) <- -0.1 * wt * center"
+    expect_warning(solve0(m), "not used, since the variable is supplied: 'wt'", fixed = TRUE)
+    # lag() reads the value the model gave the variable at the previous record
+    twin <- "w1 <- wt\nnxt <- lag(w1)\nif (wt > 1.7) {\nw1 <- 1.7\n}\nd/dt(center) <- -0.1 * w1 * center"
+    expect_equal(expect_no_warning(solve0(sub("lead", "lag", m)))$nxt, solve0(twin)$nxt)
+  })
+
   test_that("interpolation and the parameter's place are those of the input", {
     m <- models$twice
     for (i in c("locf", "nocb", "linear", "midpoint")) {

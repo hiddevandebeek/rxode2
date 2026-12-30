@@ -1,7 +1,8 @@
 #' Variables of a model that are both an input and assigned
 #'
 #' `rxModelVars()$readFirst` without the string variables, whose levels the
-#' parser takes from the assignments.
+#' parser takes from the assignments, and those that lead(), first() or last()
+#' read: an assigned variable has no later record.
 #'
 #' @param mv model variables
 #' @return character vector
@@ -11,7 +12,10 @@
   if (length(.v) == 0L) {
     return(character(0))
   }
-  setdiff(.v, c(names(mv$strAssign), names(mv$strCmpParams), names(mv$lhsStr)[mv$lhsStr]))
+  .re <- "(?<![A-Za-z0-9_.])(lead0?|first|last)\\([^,)]*"
+  .later <- unlist(regmatches(rxNorm(mv), gregexpr(.re, rxNorm(mv), perl = TRUE)))
+  .later <- sub("^[^(]*\\(", "", .later)
+  setdiff(.v, c(names(mv$strAssign), names(mv$strCmpParams), names(mv$lhsStr)[mv$lhsStr], .later))
 }
 
 #' Start assigned variables from their input
