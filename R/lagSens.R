@@ -153,11 +153,9 @@
     }
     .read <- c(.read, .new)
   }
-  # the history of a parameter holds the same value at every record: read at the event itself, or as first() and
-  # last(), it does not depend on where the records are (.rxSEparHistD() has its derivative)
-  .par <- .h$name[!(.h$var %in% .lhs) & (startsWith(.h$fn, "first") | startsWith(.h$fn, "last"))]
-  .par <- c(.par, setdiff(.h$name[!(.h$var %in% .lhs)], .syms(.ddt)))
-  .rec <- setdiff(.read, .par)
+  # first() and last() of a parameter have the same value wherever the records are (their derivative:
+  # .rxSEparHistD())
+  .rec <- setdiff(.read, .h$name[!(.h$var %in% .lhs) & .h$fn %in% c("first", "last")])
   if (records && length(.rec) > 0L && any(c(.rxSEres(c(params, .state)), .moves) %in% .when)) {
     .rxHistStop(
       .h$var[match(.rec[1L], .h$name)],
