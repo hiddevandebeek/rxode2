@@ -316,8 +316,9 @@
 
 ## Carried output assignments in the original model's lhs order, each string
 ## output's levels() just before its first assignment.  Internal lines (capture
-## variables, lag snapshots) stay right after the line they follow.
-.rxAdjointOutputLines <- function(lines, mv) {
+## variables, lag snapshots) stay right after the line they follow, and a line
+## that overwrites an input stays last (.rxLhsInputsLast()).
+.rxAdjointOutputLines <- function(lines, mv, inputs = character(0)) {
   if (length(lines) == 0L) {
     return(character(0))
   }
@@ -326,6 +327,7 @@
   for (.i in seq_along(.key)) {
     if (is.na(.key[.i])) .key[.i] <- if (.i == 1L) 0 else .key[.i - 1L]
   }
+  .key[.nm %in% inputs] <- length(mv$lhs) + 1L
   .ord <- order(.key, seq_along(lines))
   lines <- lines[.ord]
   .nm <- .nm[.ord]
@@ -384,7 +386,11 @@
     head = c(.param, .decl, unname(.prior[!.isStrP]), unname(.lhs0[!.isStr])),
     ode = c(.ini, .rxPastBaseLinesFromEnv(model)),
     tail = c(
-      .rxAdjointOutputLines(c(.mtime, unname(.prior[.isStrP]), unname(.lhs0[.isStr]), .outConst, model$..lhs), mv),
+      .rxAdjointOutputLines(
+        c(.mtime, unname(.prior[.isStrP]), unname(.lhs0[.isStr]), .outConst, model$..lhs),
+        mv,
+        model$..inputs
+      ),
       model$..restoreLines,
       .state[c("statef", "dvid")]
     )

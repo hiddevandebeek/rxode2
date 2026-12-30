@@ -535,6 +535,12 @@ extern "C" SEXP _rxode2_rxPruneC(SEXP expr, SEXP strAssign, SEXP capture) {
   }
   st.capture = Rf_asLogical(capture) == 1;
   st.els = nullptr;
+  // variables read before they are assigned (.rxPruneParse()): the input's value
+  // is kept where an `if` does not assign them
+  SEXP inputs = Rf_getAttrib(expr, Rf_install("inputs"));
+  for (int i = 0; i < Rf_length(inputs); ++i) {
+    st.def1.insert(CHAR(STRING_ELT(inputs, i)));
+  }
   std::string out;
   if (!rxPruneRun(st, expr, out)) return R_NilValue;
   SEXP ret = rx_protect.protect(Rf_mkString(out.c_str()));

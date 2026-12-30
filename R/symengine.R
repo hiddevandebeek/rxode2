@@ -2161,8 +2161,9 @@ rxToSE <- function(x, envir = NULL, progress = FALSE, promoteLinSens = TRUE, par
       if (regexpr("^(nlmixr|rx)_", .var) == -1) {
         .l <- envir$..lhs
         .inLhs <- any(startsWith(as.character(.l), paste0(.name, "=")))
-        .later <- is.character(envir$..doConst) &&
-          (.name %in% names(envir$..lhs0) || .inLhs)
+        .later <- .name %in%
+          envir$..inputs ||
+          (is.character(envir$..doConst) && (.name %in% names(envir$..lhs0) || .inLhs))
         if (.isNum && .later) {
           # a constant after the variable's first assignment (`z <- 5;
           # if (t > 1) z <- 2; z <- 3`): for a caller that re-emits the model
@@ -5531,6 +5532,10 @@ local({
 ## Is the constant assigned to `var` substituted (rxS(doConst = ))?  A character
 ## doConst names the constants that stay symbolic.
 .rxSEdoConst <- function(envir, var) {
+  if (any(var == .rxSEres(envir$..inputs))) {
+    # the symbol means the input's value, never this constant
+    return(TRUE)
+  }
   .dc <- envir$..doConst
   if (is.character(.dc)) {
     return(!(var %in% .rxSEres(.dc)))
@@ -5729,8 +5734,14 @@ rxS <- function(
   .env$..laggedAssignN <- .rxCountLaggedAssign(.expr, .env$..laggedVars)
   .env$..laggedAssignSeen <- integer(0)
   .env$..bindLagged <- isTRUE(bindLagged)
-  .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars)
+  # an input the model assigns: its symbol always means the input's value, which
+  # counts as the first assignment
+  .env$..inputs <- setdiff(intersect(.rxReadFirst(.expr), c(.mv$lhs, .mv$slhs)), .env$..laggedVars)
+  .env$..reassignN <- .rxCountReassign(.expr, .env$..laggedVars, .env$..inputs)
   .env$..reassignSeen <- integer(0)
+  for (.v in .env$..inputs) {
+    .rxSEreassignSnap(.env, as.name(.v), symengine::Symbol(.rxSEres(.v)))
+  }
   .env$..inDdtRhs <- FALSE
   # loads the model into .env by side effect; the returned text is not used
   .rxToSE(.expr, envir = .env)
@@ -5742,6 +5753,7 @@ rxS <- function(
   if (!is.character(doConst)) {
     .env$..lhs <- .rxDropDeadLhs(.env$..lhs)
   }
+  .env$..lhs <- .rxLhsInputsLast(.env$..lhs, .env$..inputs)
   if (.pkTime) {
     .env$..lhs0 <- c(c(rx_time_pk = "rx_time_pk~t"), .env$..lhs0)
   }
@@ -5949,16 +5961,76 @@ rxS <- function(
   .n[.n > 1L]
 }
 
+#' Variables read before (or in) their first assignment
+#'
+#' @param expr a quoted model
+#' @return character vector of the assigned variables whose first read is the
+#'   value the model is given (a covariate or parameter)
+#' @noRd
+.rxReadFirst <- function(expr) {
+  .read <- .set <- .acc <- character(0)
+  .walk <- function(e) {
+    if (is.call(e) && as.character(e[[1]])[1] %in% c("{", "if", "while")) {
+      lapply(as.list(e)[-1], .walk)
+    } else if (is.call(e) && as.character(e[[1]])[1] %in% c("<-", "=", "~") && length(e) == 3L) {
+      .read <<- c(.read, all.vars(e[[3]]))
+      if (is.name(e[[2]])) {
+        .v <- as.character(e[[2]])
+        if (!(.v %in% .set) && .v %in% .read) {
+          .acc <<- c(.acc, .v)
+        }
+        .set <<- c(.set, .v)
+      }
+    } else {
+      .read <<- c(.read, all.vars(e))
+    }
+  }
+  .walk(expr)
+  .acc
+}
+
+#' Write the lines that overwrite an input last
+#'
+#' The `..lhs` lines hold their full expression, so a name in them is the
+#' input's value; a line that overwrites the input comes after every line that
+#' reads it, and only its last assignment is needed.  When two overwritten inputs
+#' read each other, the new value waits in `rx_new_<name>`.
+#'
+#' @param lhs character vector of `name=expr` lines
+#' @param inputs the inputs the model assigns
+#' @return `lhs`, reordered when it overwrites an input that another line reads
+#' @noRd
+.rxLhsInputsLast <- function(lhs, inputs) {
+  .nm <- sub("=.*$", "", lhs)
+  .keep <- !(.nm %in% inputs & duplicated(.nm, fromLast = TRUE))
+  lhs <- lhs[.keep]
+  .nm <- .nm[.keep]
+  .w <- which(.nm %in% inputs)
+  if (length(.w) == 0L) {
+    return(lhs)
+  }
+  .rd <- lapply(substring(lhs, nchar(.nm) + 2L), function(.x) {
+    unlist(regmatches(.x, gregexpr("[A-Za-z_.][A-Za-z0-9_.]*", .x)))
+  })
+  .readBy <- function(.i, .j) any(vapply(.rd[.j], function(.r) .nm[.i] %in% .r, logical(1)))
+  .w <- .w[vapply(.w, function(.i) .readBy(.i, seq_along(lhs)[-seq_len(.i)]), logical(1))]
+  .new <- .w[vapply(.w, function(.i) .readBy(.i, .w[.w > .i]), logical(1))]
+  .last <- c(lhs[setdiff(.w, .new)], sprintf("%s=rx_new_%s", .nm[.new], .nm[.new]))
+  lhs[.new] <- sprintf("rx_new_%s~%s", .nm[.new], substring(lhs[.new], nchar(.nm[.new]) + 2L))
+  c(lhs[setdiff(seq_along(lhs), setdiff(.w, .new))], .last)
+}
+
 #' Count the assignments of each variable assigned more than once
 #'
 #' @param expr a quoted model
 #' @param exclude variables to skip (the lagged variables, which have their own
 #'   snapshots)
+#' @param inputs variables whose input value counts as one more assignment
 #' @return named integer of assignment counts, only for variables assigned
 #'   more than once
 #' @author Matthew Fidler
 #' @noRd
-.rxCountReassign <- function(expr, exclude = character(0)) {
+.rxCountReassign <- function(expr, exclude = character(0), inputs = character(0)) {
   .acc <- character(0)
   .walk <- function(e) {
     if (!is.call(e)) {
@@ -5976,7 +6048,7 @@ rxS <- function(
     }
   }
   .walk(expr)
-  .acc <- .acc[!(.acc %in% exclude)]
+  .acc <- c(inputs, .acc[!(.acc %in% exclude)])
   .n <- table(.acc)
   .n <- setNames(as.integer(.n), names(.n))
   .n[.n > 1L]
