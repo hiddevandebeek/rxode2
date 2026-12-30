@@ -64,7 +64,7 @@
       }
     }
   }
-  .walk(as.call(c(quote(`{`), as.list(parse(text = rxNorm(mv), keep.source = FALSE)))))
+  .walk(parse(text = paste0("{", rxNorm(mv), "}"), keep.source = FALSE)[[1L]])
   intersect(vars, .ret)
 }
 
