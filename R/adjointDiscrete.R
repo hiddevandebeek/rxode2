@@ -1605,19 +1605,6 @@
   list(lit = if (.w == 1L) ", 1, 0)" else ", 0, 1)", fn = .fn, cond = .fa[[1L]])
 }
 
-#' Whether a factor of a symengine product is an `ifelse()`
-#' @noRd
-.rxSeHasIfelse <- function(e) {
-  .a <- symengine::get_args(e)
-  any(vapply(
-    seq_along(.a),
-    function(.i) {
-      symengine::get_type(.a[[.i]]) == "FunctionSymbol" && startsWith(as.character(.a[[.i]]), "ifelse(")
-    },
-    NA
-  ))
-}
-
 #' Write symengine expressions with their common sub-expressions shared
 #'
 #' The entries of a derivative table repeat the same factors (the partial derivatives of the right-hand side, the
@@ -1737,9 +1724,8 @@
     .lit <- NULL
     .fn <- NULL
     # only arithmetic and elementary functions (and ifelse() and the comparisons) are opened; anything else (a model
-    # function, its derivative) is written whole, as rxFromSE() writes it.  So is a product with an ifelse(): it
-    # moves into the branch, and one that is not taken is not evaluated
-    if (.ty %in% .open && !.rxSeWhole(.e, .ty) && !(.ty == "Mul" && .rxSeHasIfelse(.e))) {
+    # function, its derivative) is written whole, as rxFromSE() writes it
+    if (.ty %in% .open && !.rxSeWhole(.e, .ty)) {
       .a <- symengine::get_args(.e)
       .kids <- vapply(.a, .visit, "", USE.NAMES = FALSE)
     } else if (.ty == "FunctionSymbol" && (.fn <- symengine::get_name(.e)) %in% c("ifelse", .rxSEstepFun)) {
