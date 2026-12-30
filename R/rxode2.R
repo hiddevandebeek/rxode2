@@ -1028,7 +1028,13 @@ rxGetModel <- function(
       # and let .rxTimeSwitchCheck() warn
       .rxSEstate$mtimeSmooth <- !is.null(calcSens3)
       .s <- tryCatch(
-        .rxLoadPrune(.ret, FALSE, pkTime = TRUE, timeSwitch = if (is.null(calcSens3)) TRUE else "check"),
+        .rxLoadPrune(
+          .ret,
+          FALSE,
+          pkTime = TRUE,
+          timeSwitch = if (is.null(calcSens3)) TRUE else "check",
+          histName = if (isTRUE(calcSens)) .rxParams(.ret, TRUE) else unique(c(calcSens, calcSens2, calcSens3))
+        ),
         finally = {
           .rxSEstate$mtimeSmooth <- FALSE
         }
@@ -1099,10 +1105,14 @@ rxGetModel <- function(
         .rxSens(.s, calcSens, calcSens2, calcSens3, symmetric = .sym)
         .sens3 <- .s$..sens3
       }
-      .tmp2 <- .s$..lhs
-      if (collapseModel) {
-        .tmp2 <- ""
-      }
+      .sensVars <- Filter(Negate(is.null), list(calcSens, calcSens2, calcSens3))
+      .hist <- .rxHistSensLines(
+        .s,
+        .rxHistSensInfo(.s, unique(unlist(.sensVars))),
+        c(.s$..sens, .sens2, .sens3),
+        .sensVars
+      )
+      .tmp2 <- .rxLhsPost(.s, collapseModel)
       ## Jacobian for stiff (Rosenbrock/implicit) solvers.  `.rxJacobian(.s)`
       ## above ran over the ORIGINAL states only (it feeds the variational
       ## equations), so `.s$..jacobian` is the base-system Jacobian -- INCOMPLETE
@@ -1127,6 +1137,8 @@ rxGetModel <- function(
             .s$..mtimeLines,
             .tswLines,
             .s$..lhs0,
+            .hist$pre,
+            .rxLhsPre(.s, collapseModel),
             .s$..ddt,
             .s$..sens,
             .sens2,
@@ -1144,6 +1156,7 @@ rxGetModel <- function(
             ## the 2nd-order sens compartments (no-op unless rxSolve adds the t0 doses).
             .s$..sens2DelayAlagF,
             .tmp2,
+            .hist$post,
             .rxRestoreDosingLines(.s, collapseModel),
             .s$..stateInfo["statef"],
             .s$..stateInfo["dvid"],
@@ -1208,15 +1221,13 @@ rxGetModel <- function(
       if (!.calcJac) {
         .tmp1 <- ""
       }
-      .tmp2 <- .s$..lhs
-      if (collapseModel) {
-        .tmp2 <- ""
-      }
+      .tmp2 <- .rxLhsPost(.s, collapseModel)
       .new <- paste(
         c(
           .s$..stateInfo["state"],
           .s$..mtimeLines,
           .s$..lhs0,
+          .rxLhsPre(.s, collapseModel),
           .s$..ddt,
           .tmp1,
           .tmp2,
@@ -1262,15 +1273,13 @@ rxGetModel <- function(
       if (!.calcJac) {
         .tmp1 <- ""
       }
-      .tmp2 <- .s$..lhs
-      if (collapseModel) {
-        .tmp2 <- ""
-      }
+      .tmp2 <- .rxLhsPost(.s, collapseModel)
       .new <- paste(
         c(
           .s$..stateInfo["state"],
           .s$..mtimeLines,
           .s$..lhs0,
+          .rxLhsPre(.s, collapseModel),
           .s$..ddt,
           .rxPastBaseLinesFromEnv(.s),
           .tmp1,
@@ -1289,15 +1298,13 @@ rxGetModel <- function(
       .stateInfo <- .rxGenFunState(.ret)
       .s <- .rxLoadPrune(.ret, FALSE, pkTime = TRUE)
       .s$..stateInfo <- .stateInfo
-      .tmp2 <- .s$..lhs
-      if (collapseModel) {
-        .tmp2 <- ""
-      }
+      .tmp2 <- .rxLhsPost(.s, collapseModel)
       .new <- paste(
         c(
           .s$..stateInfo["state"],
           .s$..mtimeLines,
           .s$..lhs0,
+          .rxLhsPre(.s, collapseModel),
           .s$..ddt,
           .rxPastBaseLinesFromEnv(.s),
           .tmp2,
