@@ -1003,6 +1003,25 @@
   named like an attached one (for example `mad()`) stopped with a wrong number of arguments.
 - Event sensitivities (`eventSens = "jump"`) of a modeled `dur()` where `f()` is exactly 0: the infusion was taken for a dose of duration 0, a bolus, so the derivative with respect to `f()` was that of a bolus and the second- and third-order ones were 0, steady state or not.  The solved states do not change (#2912).
 - A steady-state infusion with a data `dur` equal to `ii` and `f()` exactly 0 no longer fails to solve, or stops short of the steady state, when the dosed compartment is empty (#2967).
+- With `rxControl(nonmem = TRUE)`, `rxOptExpr()` could change the solution of a model that reads `time` in a
+  `d/dt()` line: the expression it moved into a temporary was read with the record time.  A temporary now gives
+  each line that reads it that line's own time (#3132).
+
+- A steady-state dose applies initial conditions that are expressions (such
+  as `x(0) = exp(tb)`) again; the sensitivities of those states are now
+  restarted with them.  Before, a sensitivity whose initial condition is zero
+  kept the value of the preceding doses, so forward sensitivities (and the
+  FOCEi gradients built on them) after a later `ss = 1` or `ss = 2` dose could
+  be wrong without a message when the steady state depends on where its search
+  starts (for example a conserved receptor total).  A numeric `x(0)` is not
+  applied again, and neither are its sensitivities.
+  `rxOptExpr()`, the sensitivity models (`calcSens`) and the adjoint expansion
+  keep an `x(0)` expression that folds to a number (`0*tb`) an expression.
+  The sensitivities of an `x(0)` that reads another state (`b(0) <- 2*a`) now
+  follow that state, also in `rxSensMatExp()` models and the continuous
+  adjoint; before, they were zero at the start.  `rxSensMatExp()` gives the
+  sensitivities of an `x(0)` that reads a parameter their initial conditions.
+
 - A state named `E` (symengine's Euler constant) used in `tlast()`, `tfirst()`, `tad()`, `tafd()`, `dose()`, `podo()`, `delay()`, `transit()` and their `0` forms no longer turns into `M_E` in a model with sensitivities (`calcSens`), which made the sensitivity model fail to parse.
 - `rxPrune()` of an `alag()`, `f()`, `rate()` or `dur()` set inside `if`/`else` no longer reads the modifier on the right-hand side (a syntax error that also dropped the first branch); a hidden helper variable carries its value, so the branch not taken keeps the previous assignment or the default (`f()` 1, the others 0).
 - The endpoint compartment numbers of a model that combines a multi-compartment
