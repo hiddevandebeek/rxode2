@@ -41,17 +41,19 @@ static inline void scMarkTime(void) {
   tb.lnTime[sbPm.n] = 1;
 }
 
-static inline int scIsPropLine(int ty) {
+// Is the parser past the left-hand side of the line, whose type is `ty`?  d/dt(),
+// f(), indLin(), ... print their own left-hand side, so for them didEq stays 0.
+static inline int scIsReading(int ty) {
+  if (tb.inCond || tb.didEq == 1 || tb.curIndLin != 0) return 1;
   return ty == TDDT || ty == FBIO || ty == ALAG || ty == RATE || ty == DUR || ty == PAST;
 }
 
 // The line being parsed reads symbol `ix`: its right-hand side, or the
 // condition of the block it opens.  The symbol it assigns is not a read.
-// (d/dt(), f(), ... print their own left-hand side, so for them didEq stays 0.)
 static inline void scRecordRead(int ix) {
   if (ix < 0) return;
   int n = sbPm.n;
-  if (!tb.inCond && tb.didEq != 1 && !scIsPropLine(sbPm.lType[n])) return;
+  if (!scIsReading(sbPm.lType[n])) return;
   if (ix == tb.lagArg) { // lag(x) reads an earlier record's x
     tb.lagArg = -1;
     return;

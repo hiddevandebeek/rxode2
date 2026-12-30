@@ -5733,12 +5733,11 @@ static inline void rxSolve_datSetupHmax(const RObject &obj, const List &rxContro
   }
 }
 
-// Warn for parameters and simulated effects the model reads before it assigns
-// them, unless the variable starts from them (rx->inputMask); etTrans() does it
-// for the data columns
-static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat, const CharacterVector &usable) {
-  CharacterVector unused = rxReadFirstNames(rxSolveDat->mv, false, true);
-  std::vector<std::string> in;
+// Warn for the data columns (etTrans() lists them), parameters and simulated
+// effects that the model reads before it assigns them, unless the variable
+// starts from them (rx->inputMask)
+static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat, const CharacterVector &usable, const RObject &ev1) {
+  CharacterVector unused = rxReadFirstNames(rxSolveDat->mv, false, true), in;
   if (usable.size() + unused.size() == 0) return;
   rx_solve* rx = getRxSolve_();
   auto add = [&](const CharacterVector &names) {
@@ -5749,10 +5748,19 @@ static inline void rxSolve_readFirstWarn(rxSolve_t* rxSolveDat, const CharacterV
       if (!used && (k < usable.size() || std::find(unused.begin(), unused.end(), v) != unused.end())) in.push_back(v);
     }
   };
+  SEXP data = Rf_getAttrib(Rf_getAttrib(ev1, R_ClassSymbol), Rf_install("readFirst"));
+  if (!Rf_isNull(data)) add(data);
   if (!rxSolveDat->fromIni) add(rxSolveDat->nmP); // not the model's own default values
   add(rxSolveDat->omegaN);
   add(rxSolveDat->sigmaN);
-  rxReadFirstWarn(rxSolveDat->mv, in);
+  if (in.size() == 0) return;
+  Function warn = getRxFn(".rxReadFirstWarn");
+  try {
+    warn(rxSolveDat->mv, in);
+  } catch (...) { // options(warn = 2)
+    rxSolveFree();
+    throw;
+  }
 }
 
 static inline void rxSolve_addRequired(std::string &msg, const CharacterVector &pars, int i) {
@@ -5894,7 +5902,7 @@ static inline void rxSolve_parOrder(const RObject &obj, const List &rxControl,
     rxSolveFree();
     stop(errStr);
   }
-  rxSolve_readFirstWarn(rxSolveDat, usable);
+  rxSolve_readFirstWarn(rxSolveDat, usable, ev1);
 }
 
 static inline void rxSolve_assignGpars(rxSolve_t* rxSolveDat);

@@ -2130,20 +2130,22 @@ std::vector<int> rxReadFirstInterp(const List &mv) {
   return ret;
 }
 
-// The parameter that a data or iCov column supplies: the one with its name, else
-// the one that has it in lower or upper case; -1 for none
-static int etTransCovPar(const std::string &name, const CharacterVector &pars) {
+// The parameter that column `name` of the columns `names` supplies, -1 for none:
+// the last one that has its name, or its name in upper case (the last parameter
+// also in lower case).  When both PEAK and peak are columns and parameters, each
+// column goes to its own.
+static int etTransCovPar(const std::string &name, const CharacterVector &pars, const CharacterVector &names) {
   std::string lo = name, up = name;
   std::transform(lo.begin(), lo.end(), lo.begin(), ::tolower);
   std::transform(up.begin(), up.end(), up.begin(), ::toupper);
-  for (int j = pars.size(); j--;) {
-    if (name == as<std::string>(pars[j])) return j;
-  }
-  for (int j = pars.size(); j--;) {
+  int n = pars.size(), ret = -1, own = -1;
+  for (int j = n; j--;) {
     std::string par = as<std::string>(pars[j]);
-    if (lo == par || up == par) return j;
+    if (own < 0 && par == name) own = j;
+    if (ret < 0 && (par == name || par == up || (j == n - 1 && par == lo))) ret = j;
   }
-  return -1;
+  if (own >= 0 && rxNameIn(names, as<std::string>(pars[ret]))) return own;
+  return ret;
 }
 
 // Columns `names` that supply variables of the model that are no parameters
@@ -2154,7 +2156,7 @@ static void etTransExtraCov(const CharacterVector &extra, const CharacterVector 
                             const std::vector<int> &own, std::vector<int> &covCol, std::vector<int> &covParPos) {
   for (int i = names.size(); i--;) {
     int col = icov ? -i - 1 : i;
-    int par = etTransCovPar(as<std::string>(names[i]), extra);
+    int par = etTransCovPar(as<std::string>(names[i]), extra, names);
     if (par < 0 || std::find(own.begin(), own.end(), i) != own.end() ||
         std::find(covCol.begin(), covCol.end(), col) != covCol.end()) continue;
     covCol.push_back(col);
@@ -2204,29 +2206,8 @@ static std::vector<std::string> etTransUnused(const List &mv, const CharacterVec
   return ret;
 }
 
-// One warning for the supplied names a solve does not combine with what the
-// model assigns to them (#3212)
-void rxReadFirstWarn(const List &mv, std::vector<std::string> supplied) {
-  // quiet: the solve translates again, with 'iCov'
-  if (supplied.empty() || rxEtTransStrCmpQuiet) return;
-  CharacterVector pars = mv[RxMv_params], lhs = mv[RxMv_lhs];
-  std::sort(supplied.begin(), supplied.end());
-  supplied.erase(std::unique(supplied.begin(), supplied.end()), supplied.end());
-  const char *text[2] = {
-    _("supplied values not used, since the model also assigns the variable: "),
-    _("assigned constant not used, since the variable is supplied: ")};
-  std::string names[2], msg = "";
-  for (const std::string &v : supplied) {
-    // a parameter whose only assignment is a constant is not an lhs
-    std::string &out = names[rxNameIn(pars, v) && !rxNameIn(lhs, v)];
-    out += (out == "" ? "'" : ", '") + v + "'";
-  }
-  for (int i = 0; i < 2; ++i) {
-    if (names[i] != "") msg += std::string(text[i]) + names[i] + "\n";
-  }
-  msg += _("write 'param(wt)' in the model if 'wt' is an input that starts from them at every record, "
-           "or assign the result to a new variable, like 'wt2 <- wt; if (wt > 70) wt2 <- 70'");
-  etTransModeledCheckWarn1(msg);
+static inline void rxReadFirstKeep(CharacterVector &cls, const std::vector<std::string> &supplied) {
+  if (!supplied.empty()) cls.attr("readFirst") = supplied;
 }
 
 static inline void etTransModeledCheckWarn(const etTransModeledCheck& chk,
@@ -2599,7 +2580,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
     }
     if (tmpS == "cmt" && pars.size() > 0) needCmt = true;
     if (tmpS != "dv" && tmpS != "cmt") { // dv is not considered a covariate
-      j = etTransCovPar(tmpS0, pars);
+      j = etTransCovPar(tmpS0, pars, dName);
       if (j >= 0) {
         covCol.push_back(i);
         covParPos.push_back(j);
@@ -2692,7 +2673,7 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
         pars = parsNew;
         hasMixUnif = true;
       }
-      j = etTransCovPar(tmpS0, pars);
+      j = etTransCovPar(tmpS0, pars, diName);
       if (j >= 0) {
         covCol.push_back(-i-1);
         covParPos.push_back(j);
@@ -4579,7 +4560,6 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
     }
     if (!_ini0) Rf_warningcall(R_NilValue, "%s", idWarn.c_str());
   }
-  rxReadFirstWarn(mv, readFirstUnused);
   if (warnCensNA) Rf_warningcall(R_NilValue, "%s", _("censoring missing 'DV' values do not make sense"));
   if (warnNaTime) Rf_warningcall(R_NilValue, "%s", _("missing 'TIME' values do not make sense (ignored)"));
   if (!obsAmtDoseRows.empty()) {
@@ -5477,6 +5457,8 @@ List etTrans(List inData, const RObject &obj, bool addCmt=false,
   e[RxTrans_nobsN] = obsD.all.n;
   Rf_setAttrib(e, R_ClassSymbol, wrap("rxHidden"));
   cls.attr(".rxode2.lst") = e;
+  // for the warning of .rxReadFirstWarn(), which a solve gives once
+  rxReadFirstKeep(cls, readFirstUnused);
   tmp = lstF[0];
   if (redoId){
     Rf_setAttrib(tmp, R_ClassSymbol, wrap("factor"));

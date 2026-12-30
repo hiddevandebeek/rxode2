@@ -68,6 +68,25 @@
   rxModelVars(paste0("param(", paste(.in, collapse = ","), ");\n", rxNorm(.mv)))
 }
 
+#' Generated lines for the end of a model
+#'
+#' They are written in the inputs of the model, but follow the lines that change
+#' them, so they read `rx_in_wt` for `wt`.
+#'
+#' @param lines model lines
+#' @param object the model they are added to
+#' @return `lines`
+#' @noRd
+.rxStartLines <- function(lines, object) {
+  .mv <- rxModelVars(object)
+  for (.v in c(.rxStartOnce(.mv), names(.mv$readFirst)[.mv$readFirst > 0L])) {
+    .re <- paste0("(?<![A-Za-z0-9_.])", gsub(".", "\\.", .v, fixed = TRUE), "(?![A-Za-z0-9_.(])")
+    .rhs <- gsub(.re, paste0("rx_in_", .v), sub("^[^=~]*[=~]", "", lines), perl = TRUE)
+    lines <- paste0(sub("^([^=~]*[=~]).*$", "\\1", lines), .rhs)
+  }
+  lines
+}
+
 #' Is this an input that only lag() or diff() keeps from being used as one?
 #'
 #' `if (wt > 70) wt <- 70` with a `lag(wt)` reads the covariate's records; with
@@ -82,7 +101,8 @@
     .re <- paste0("(?<![A-Za-z0-9_.])(", fun, ")\\(", gsub(".", "\\.", var, fixed = TRUE), "(?![A-Za-z0-9_.])")
     grepl(.re, rxNorm(mv), perl = TRUE)
   }
-  var %in% mv$params &&
+  var %in%
+    mv$params &&
     !(var %in% c(names(mv$strAssign), names(mv$strCmpParams))) &&
     .reads("lag0?|diff0?") &&
     !.reads("lead0?|first|last")
@@ -188,4 +208,50 @@
   suppressMessages(eval(bquote(model(ui, {
     .(.line)
   }, append = NA, auto = FALSE))))
+}
+
+#' Warn for supplied values that a solve does not combine with what the model assigns
+#'
+#' @param mv model variables
+#' @param supplied the ones of `mv$readFirst` that are supplied and not used
+#' @return nothing
+#' @noRd
+.rxReadFirstWarn <- function(mv, supplied) {
+  if (length(supplied) == 0L || isTRUE(.rxState$readFirstQuiet)) {
+    return(invisible())
+  }
+  .rxState$readFirstGiven <- TRUE
+  supplied <- sort(unique(supplied))
+  # a parameter whose only assignment is a constant is no output
+  .par <- supplied %in% setdiff(mv$params, mv$lhs)
+  .q <- function(x) paste0("'", x, "'", collapse = ", ")
+  .msg <- c(
+    if (any(!.par)) {
+      paste0(
+        gettext("supplied values not used, since the model also assigns the variable: "),
+        .q(supplied[!.par])
+      )
+    },
+    if (any(.par)) {
+      paste0(gettext("assigned constant not used, since the variable is supplied: "), .q(supplied[.par]))
+    },
+    gettext(paste0(
+      "write 'param(wt)' in the model if 'wt' is an input that starts from them at every record, ",
+      "or assign the result to a new variable, like 'wt2 <- wt; if (wt > 70) wt2 <- 70'"
+    ))
+  )
+  warning(paste(.msg, collapse = "\n"), call. = FALSE)
+}
+
+#' Evaluate without the warning of `.rxReadFirstWarn()`
+#'
+#' @param expr expression
+#' @param quiet `FALSE` keeps the warning
+#' @return value of `expr`
+#' @noRd
+.rxReadFirstQuiet <- function(expr, quiet = TRUE) {
+  .old <- .rxState$readFirstQuiet
+  on.exit(.rxState$readFirstQuiet <- .old)
+  .rxState$readFirstQuiet <- quiet || isTRUE(.old)
+  expr
 }

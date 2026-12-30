@@ -20,7 +20,7 @@ rxTest({
     expect_equal(readFirst("if (a > 1) {x <- 1}"), "x")
     expect_equal(readFirst("if (a > 1) {x <- a}"), "x")
     # a constant that is changed later is no default
-    expect_equal(readFirst("ka <- 1\nka <- ka*WT\nout <- ka"), "ka")
+    expect_equal(notUsedVars("ka <- 1\nka <- ka*WT\nout <- ka"), "ka")
     # a string, and a constant that lag() reads as the covariate's
     expect_equal(notUsedVars("if (a > 1) {x <- \"m\"}\nif (x == \"m\") out <- 1"), "x")
     expect_equal(notUsedVars("if (WT > 70) {WT <- 70}\nout <- lag(WT)"), "WT")
@@ -98,6 +98,78 @@ rxTest({
     expect_match(w, ifNotUsed, fixed = TRUE)
     # again for the next solve of the same table
     expect_length(solveWarn(lagged, d), 1)
+  })
+
+  # number of warnings about supplied values
+  nWarn <- function(expr) {
+    n <- 0L
+    withCallingHandlers(suppressMessages(expr), warning = function(e) {
+      n <<- n + grepl("not used, since|may not both be used", conditionMessage(e))
+      invokeRestart("muffleWarning")
+    })
+    n
+  }
+
+  test_that("a continuous adjoint and a matrix exponential read the input at its value (#3210)", {
+    ev <- et(amt = 100, cmt = "center") |> et(1:3)
+    p <- c(tk = -2, WT = 80)
+    m <- "%s\nk <- exp(tk)*%s/70\nd/dt(center) <- -k*center\ncp <- center*%s"
+    grad <- function(x, f) f(.rxAdjointGradBuild(x, "tk", "center", ev), p, 1:3, c(50, 40, 30))
+    d$cmt <- 1
+    for (x in c("%s <- %s/2", "param(WT)\n%s <- %s/2\nWT <- WT*3")) {
+      once <- sprintf(m, sprintf(x, "WT", "WT"), "WT", "WT")
+      new <- sprintf(m, gsub("WT <- WT", "w <- w", sprintf(x, "w", "WT")), "w", "w")
+      for (f in list(
+        function(x) rxSolveAdjoint(x, p, ev, "tk")$rx__sens_center_BY_tk__,
+        function(x) grad(x, .rxAdjointGradEvalC),
+        function(x) grad(x, .rxAdjointGradEval),
+        function(x) rxSolve(rxode2(x), p["tk"], d, method = "indLin")$cp
+      )) {
+        expect_equal(nWarn(o <- f(once)), 0L)
+        expect_equal(o, suppressWarnings(f(new)), tolerance = 1e-6)
+        expect_false(anyNA(o))
+      }
+    }
+  })
+
+  test_that("an indLin() line assigns its own variable", {
+    expect_length(readFirst("matExp()\nout <- WT\ncmt(a)\nk_a_output <- 0.1\nindLin(a) <- ka"), 0)
+    expect_equal(
+      readFirst("matExp()\nif (HT > 1) {ka <- 1}\ncmt(a)\nk_a_output <- 0.1\nindLin(a) <- ka"),
+      "ka"
+    )
+  })
+
+  test_that("one warning per solve, whatever was translated or supplied before", {
+    m <- mod("if (WT > 70) {WT <- 70}\nprev <- lag0(WT)")
+    d1 <- cbind(id = 1, d)
+    set.seed(1)
+    ht <- data.frame(id = 1, HT = 170)
+    expect_equal(nWarn(rxSolve(m, d1, iCov = ht)), 1L)
+    for (i in 1:3) {
+      expect_equal(nWarn(rxSolve(m, d1)), 1L)
+    }
+    expect_equal(nWarn(etTrans(d1, m)), 1L)
+    doses <- et(amt = 100, id = 1)
+    doses$WT <- 80
+    expect_equal(nWarn(rxSolve(m, doses, iCov = ht)), 1L)
+    # in the data and in params
+    for (x in c("if (WT > 70) {WT <- 70}\nprev <- lag0(WT)")) {
+      expect_equal(nWarn(rxSolve(mod(x), c(WT = 60), d)), 1L)
+    }
+    # the column supplies wt
+    expect_equal(nWarn(rxSolve(rxode2("if (x > 1) {WT <- 5}\nout <- WT\nd/dt(a) <- -wt*a"), c(x = 2), d)), 0L)
+  })
+
+  test_that("the warning as an error leaves the model free", {
+    m <- rxode2("WT <- WT/2\nWT <- WT*3\nd/dt(center) <- -0.1 * center\nout <- WT # lock")
+    op <- options(warn = 2)
+    on.exit(options(op))
+    expect_error(rxSolve(m, c(WT = 60), d[, 1:3]), "supplied values not used")
+    options(op)
+    f <- rxDll(m)
+    suppressMessages(rxDelete(m))
+    expect_false(file.exists(f))
   })
 
   test_that("a covariate changed once, a default and a new name give no warning", {
