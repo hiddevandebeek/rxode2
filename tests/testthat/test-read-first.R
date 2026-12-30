@@ -130,6 +130,16 @@ rxTest({
         expect_false(anyNA(o))
       }
     }
+    # d/dt() above the assignment, and a suppressed line
+    k <- function(v) sprintf("d/dt(center) <- -exp(tk)*%s/70*center", v)
+    for (x in list(
+      c(paste0(k("WT"), "\nWT <- WT/2\ncp <- center*WT"), paste0(k("WT"), "\nw <- WT/2\ncp <- center*w")),
+      c(paste0("WT ~ WT*2\n", k("WT")), paste0("w <- WT*2\n", k("w")))
+    )) {
+      o <- lapply(x, function(m) rxSolveAdjoint(m, p, ev, "tk")$rx__sens_center_BY_tk__)
+      expect_equal(o[[1]], o[[2]], tolerance = 1e-6)
+      expect_false(anyNA(o[[1]]))
+    }
   })
 
   test_that("an indLin() line assigns its own variable", {

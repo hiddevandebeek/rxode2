@@ -5571,9 +5571,6 @@ local({
 #'   `diff()` is bound to its defining expression (so a derivative through it
 #'   is not lost) instead of a bare symbol.  For loads that differentiate the
 #'   model; defaults to `pkTime`, which those loads set.
-#' @param start When `TRUE`, an input that the model also assigns is read as
-#'   `rx_in_<name>`, its value at the start of a record, so the order of the
-#'   lines written from the environment does not matter.
 #' @inheritParams rxToSE
 #' @return rxode2/symengine environment
 #' @author Matthew Fidler
@@ -5600,8 +5597,7 @@ rxS <- function(
   envir = parent.frame(),
   pkTime = FALSE,
   timeSwitch = FALSE,
-  bindLagged = isTRUE(pkTime),
-  start = TRUE
+  bindLagged = isTRUE(pkTime)
 ) {
   ## a new model, a new translation session (see rxSymEngineCacheReset())
   rxSymEngineCacheReset()
@@ -5613,7 +5609,7 @@ rxS <- function(
   # when handed the model (text or object), so taking them off `x` cost five
   # parses of the same model per rxS() call; handed the already-parsed
   # modelVars they short-circuit and return the same values.
-  .env$..mv <- rxModelVars(if (start) .rxStartValues(x) else x)
+  .env$..mv <- rxModelVars(.rxStartValues(x))
   # crossTime() sensitivities need frozen copies of the states
   .crossMv <- .rxCrossAugment(.env$..mv)
   if (!is.null(.crossMv)) {

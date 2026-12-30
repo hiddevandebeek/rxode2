@@ -18,9 +18,19 @@
 }
 
 #' The inputs that a model assigns and that a solve has to supply
+#'
+#' @param mv model variables
+#' @param tilde include the ones that only a `~` line assigns (`wt ~ wt/70`)?
+#'   They are no outputs, so a model with `wt=rx_in_wt` on top is not for a solve.
+#' @return character vector
 #' @noRd
-.rxStartOnce <- function(mv) {
-  setdiff(intersect(mv$params, mv$lhs), c(names(mv$ini), names(mv$readFirst)))
+.rxStartOnce <- function(mv, tilde = FALSE) {
+  .set <- mv$lhs
+  if (tilde) {
+    .lines <- strsplit(rxNorm(mv), "\n", fixed = TRUE)[[1L]]
+    .set <- c(.set, sub("~.*$", "", grep("^[A-Za-z0-9_.]+~", .lines, value = TRUE)))
+  }
+  setdiff(intersect(mv$params, .set), c(names(mv$ini), names(mv$readFirst)))
 }
 
 #' Read the start values by name
@@ -30,12 +40,13 @@
 #' declared by `param()`, so it stays a required input.
 #'
 #' @param object model
+#' @inheritParams .rxStartOnce
 #' @return `object`, or the model variables with these lines
 #' @noRd
-.rxStartValues <- function(object) {
+.rxStartValues <- function(object, tilde = FALSE) {
   .mv <- rxModelVars(object)
   .opt <- names(.mv$readFirst)[.mv$readFirst > 0L | vapply(names(.mv$readFirst), .rxStartLagged, NA, mv = .mv)]
-  .req <- .rxStartOnce(.mv)
+  .req <- .rxStartOnce(.mv, tilde)
   .done <- substring(.rxStartNames(.mv), 7L)
   .opt <- setdiff(.opt, .done)
   .req <- setdiff(.req, .done)
@@ -79,7 +90,7 @@
 #' @noRd
 .rxStartLines <- function(lines, object) {
   .mv <- rxModelVars(object)
-  for (.v in c(.rxStartOnce(.mv), names(.mv$readFirst)[.mv$readFirst > 0L])) {
+  for (.v in c(.rxStartOnce(.mv, TRUE), names(.mv$readFirst)[.mv$readFirst > 0L])) {
     .re <- paste0("(?<![A-Za-z0-9_.])", gsub(".", "\\.", .v, fixed = TRUE), "(?![A-Za-z0-9_.(])")
     .rhs <- gsub(.re, paste0("rx_in_", .v), sub("^[^=~]*[=~]", "", lines), perl = TRUE)
     lines <- paste0(sub("^([^=~]*[=~]).*$", "\\1", lines), .rhs)
@@ -141,7 +152,7 @@
 #' runs before any line of the model, where `wt` still has its start value.  So
 #' `rx_in_wt` is written `wt` here, and the `wt` that is assigned `rx_set_wt`.
 #'
-#' @param object model
+#' @param object model, after [.rxStartValues()]
 #' @return `object`, or model text
 #' @noRd
 .rxStartSwap <- function(object) {

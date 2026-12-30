@@ -70,6 +70,11 @@ rxSolveAdjoint <- function(
   .primal
 }
 
+## The model with its inputs under their own names, also when it assigns them.
+.rxAdjointInputs <- function(object) {
+  .rxStartSwap(.rxStartValues(object, tilde = TRUE))
+}
+
 ## Convert a model function to its rxUi; rxGetModel() would deparse the body.
 .rxAdjointObject <- function(object) {
   if (is.function(object)) rxode2::as.rxUi(object) else object
@@ -142,7 +147,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint sensitivities require a model with ODE states", call. = FALSE)
@@ -240,7 +245,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, .rxParams(object, TRUE))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint solve requires a model with ODE states", call. = FALSE)
@@ -690,7 +695,7 @@ rxSolveAdjoint <- function(
   calcSens <- .rxSensVarNames(calcSens, c(.rxParams(object, TRUE), .errPars))
   .mText <- rxode2::rxNorm(rxode2::rxModelVars(object))
   .rxHistRefuse(object, calcSens, "with adjoint sensitivities")
-  .model <- rxode2::rxS(rxode2::rxGetModel(object), FALSE, promoteLinSens = FALSE, start = FALSE)
+  .model <- rxode2::rxS(rxode2::rxGetModel(.rxAdjointInputs(object)), FALSE, promoteLinSens = FALSE)
   .st <- rxode2::rxStateOde(.model)
   if (length(.st) == 0L) {
     stop("adjoint gradient requires a model with ODE states", call. = FALSE)
