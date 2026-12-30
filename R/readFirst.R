@@ -78,33 +78,14 @@
 #' @return `TRUE` or `FALSE`
 #' @noRd
 .rxStartLagged <- function(var, mv) {
-  .re <- paste0("(?<![A-Za-z0-9_.])(lead0?|first|last)\\(", gsub(".", "\\.", var, fixed = TRUE), "(?![A-Za-z0-9_.])")
-  var %in%
-    mv$params &&
+  .reads <- function(fun) {
+    .re <- paste0("(?<![A-Za-z0-9_.])(", fun, ")\\(", gsub(".", "\\.", var, fixed = TRUE), "(?![A-Za-z0-9_.])")
+    grepl(.re, rxNorm(mv), perl = TRUE)
+  }
+  var %in% mv$params &&
     !(var %in% c(names(mv$strAssign), names(mv$strCmpParams))) &&
-    !grepl(.re, rxNorm(mv), perl = TRUE)
-}
-
-#' Read the declared start values by name in a quoted model
-#'
-#' @param x quoted `{...}`, whose `param()` names its inputs
-#' @return `x` with `wt=rx_in_wt` on top for each of these it also assigns
-#' @noRd
-.rxStartExpr <- function(x) {
-  .is <- function(e, op) is.call(e) && is.name(e[[1]]) && as.character(e[[1]]) %in% op
-  .decl <- unlist(lapply(as.list(x)[-1], function(e) if (.is(e, c("param", "params"))) all.vars(e)))
-  if (length(.decl) == 0L) {
-    return(x)
-  }
-  .assigned <- function(e) {
-    if (.is(e, c("<-", "=", "~"))) {
-      return(if (is.name(e[[2]])) as.character(e[[2]]))
-    }
-    if (.is(e, c("{", "if"))) unlist(lapply(as.list(e)[-1], .assigned))
-  }
-  .vars <- setdiff(intersect(.decl, .assigned(x)), sub("^rx_in_", "", grep("^rx_in_", all.names(x), value = TRUE)))
-  .lines <- lapply(.vars, function(v) call("<-", as.name(v), as.name(paste0("rx_in_", v))))
-  as.call(c(x[[1]], .lines, as.list(x)[-1]))
+    .reads("lag0?|diff0?") &&
+    !.reads("lead0?|first|last")
 }
 
 #' The names to differentiate to

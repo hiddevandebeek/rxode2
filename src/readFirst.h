@@ -79,12 +79,13 @@ static inline int rfIsMixed(int k, int flag) {
   return ((flag & rfRead) || tb.lag[k]) && (scIsLhsKind(lh) || lh == isLhsStateExtra || lh == 29);
 }
 
-// Does a supplied value count, for a symbol of rfIsMixed()?
+// Does a supplied value count, for a symbol of rfIsMixed()?  Not when every path
+// assigns it before it is read (ka <- 1; ka <- ka*WT).
 static inline int rfUsable(int k, int flag) {
   int lh = tb.lh[k];
   if (lh == isLHSstr || lh == isSuppressedLHSstr) return 0;
   if (lh == notLHS) return tb.lag[k] == 0;
-  return (flag & rfRead) || lh == isLHSparam;
+  return (flag & rfRead) != 0;
 }
 
 // `param(WT)` says that WT is an input: it starts from the supplied value at every
