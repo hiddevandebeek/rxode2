@@ -206,10 +206,15 @@
   if (inherits(object, "rxSolve")) {
     return(object)
   }
-  .mv <- rxModelVars(object)
-  # as the user wrote it: a generated sensitivity model has other lines
-  .args <- if (inherits(object, "rxode2")) object$.inputAliasArgs else NULL
-  if (is.null(.args)) {
+  if (is.environment(object)) {
+    # as the user wrote it: a generated sensitivity model has other lines
+    .args <- get0(".inputAliasArgs", envir = object, inherits = FALSE)
+    if (is.null(.args)) {
+      return(object)
+    }
+    .mv <- rxModelVars(object)
+  } else {
+    .mv <- rxModelVars(object)
     .args <- list(mv = .mv)
   }
   .vars <- setdiff(.rxInputAliasVars(.args$mv), .rxInputAliasGiven(.args$mv))
