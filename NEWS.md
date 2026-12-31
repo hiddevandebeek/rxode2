@@ -1341,6 +1341,21 @@
 
 - A variable that is declared twice with `mtime()` is one model time.  The second one was never set, and a solve could
   stop, in some sessions only, with "could not solve the system".
+- `rxFromSE(unknownDerivatives = "central")` returned the negative of the derivative.
+- Second and higher derivatives of the `llik*()` functions are exact.  The derivative of `llikExpDrate()`,
+  `llikPoisDlambda()` and the other first derivatives was a finite difference with a fixed step of 6e-6, which is
+  wrong when the parameter is small: a hand-written `ll(y) ~ llikExp(DV, rate)` with a small rate got a wrong
+  inner Hessian in nlmixr2est with `fast = TRUE`, without a message.  They now follow from one table of log
+  densities.
+- The `size` of `llikNbinom()` and `llikNbinomMu()`, which may be non-integer, has its exact derivative instead of
+  0, and so does the observation of the continuous densities (before: a finite difference).  The derivatives of a
+  count density truncate the count, as its value does.
+- `rxFromSE()` converts `tetragamma()` and `pentagamma()`.  A third derivative through `lgamma()` inside a registered
+  derivative stopped with "'tetragamma' not supported", so nlmixr2est fell back to finite differences.
+- `rxFromSE(unknownDerivatives = "error")` holds for second and higher derivatives too; they used to turn into a
+  finite difference.
+- `rxFromSE()` finds the caller's user functions after and inside a higher-order derivative; a function
+  named like an attached one (for example `mad()`) stopped with a wrong number of arguments.
 - With `rxControl(nonmem = TRUE)`, `rxOptExpr()` could change the solution of a model that reads `time` in a
   `d/dt()` line: the expression it moved into a temporary was read with the record time.  A temporary now gives
   each line that reads it that line's own time (#3132).
