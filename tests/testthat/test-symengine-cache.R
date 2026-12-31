@@ -32,7 +32,7 @@ rxTest({
     expect_equal(.stats()$fromSEhits, .h0 + 1)
   })
 
-  test_that("linCmtB() text is cached, for the linCmt() context it was translated in", {
+  test_that("the cached translation of linCmtB() text is the uncached one and leaves the linCmt() context", {
     .old <- as.list(.rxToSElinCmt)
     on.exit(
       {
@@ -51,23 +51,15 @@ rxTest({
     rxSymEngineCacheReset()
     # the C translator's own answer to the same text is not taken for it
     .rxFromSEC(c(.d1, .d2))
-    expect_identical(c(.rxFromSEtxt(.d1), .rxFromSEtxt(.d2)), .off)
-    .h0 <- .stats()$fromSEhits
-    expect_identical(c(.rxFromSEtxt(.d1), .rxFromSEtxt(.d2)), .off)
-    expect_equal(.stats()$fromSEhits, .h0 + 2)
-    # the same derivative inside another text is not worked out again
-    .h0 <- .stats()
+    for (.i in 1:2) {
+      expect_identical(c(.rxFromSEtxt(.d1), .rxFromSEtxt(.d2)), .off)
+    }
     expect_identical(.rxFromSEtxt(paste0("a*", .d2)), paste0("a*", .off[2]))
-    expect_equal(.stats()$fromSEhits, .h0$fromSEhits + 1)
-    expect_equal(.stats()$entries, .h0$entries + 1)
-    # another linCmt() context is another key
+    # another linCmt() context: the same answer, and the context stays as it was
     .rxToSElinCmt$p1 <- quote(zz)
     .ctx <- as.list(.rxToSElinCmt, sorted = TRUE)
-    .n0 <- .stats()$entries
-    .rxFromSEtxt(.d1)
-    expect_gt(.stats()$entries, .n0)
-    # and a translation leaves the context as it was
-    .rxFromSEtxt(.d2)
+    rxSymEngineCacheReset()
+    expect_identical(c(.rxFromSEtxt(.d1), .rxFromSEtxt(.d2)), .off)
     expect_identical(as.list(.rxToSElinCmt, sorted = TRUE), .ctx)
   })
 
