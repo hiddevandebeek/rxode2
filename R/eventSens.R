@@ -1787,23 +1787,14 @@
 
 #' rxFromSE() text of a derivative of the right-hand side
 #'
-#' A comparison or logical function (if/else) is locally constant, so its
-#' derivative is 0 away from its switching point; rxFromSE() would give
-#' rxode2's tanh-smoothed step instead.
-#'
 #' @param x symengine expression.
 #' @return `rxFromSE` text; `"0"` when the expression is zero once those
 #'   derivatives are 0.
 #' @noRd
 .rxEventSensFromSE <- function(x) {
-  .old <- .rxSEstate$stepZeroD
   .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
   .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .old
-    .rxSEstate$parHistD <- .oldHist
-  })
+  on.exit(.rxSEstate$parHistD <- .oldHist)
   .x <- rxFromSE(x) # NSE: a plain variable
   if (.x == "0" || .x == "0.0") {
     return("0")
@@ -2207,17 +2198,10 @@
   if (is.null(map)) {
     return(NULL)
   }
-  # these are read at events: every comparison (also inside max() or abs()) has
-  # its locally constant derivative, not the smoothed one
   # history functions of a parameter have its derivative (.rxSEparHistD())
-  .oldStep <- .rxSEstate$stepZeroD
   .oldHist <- .rxSEstate$parHistD
-  .rxSEstate$stepZeroD <- TRUE
   .rxSEstate$parHistD <- TRUE
-  on.exit({
-    .rxSEstate$stepZeroD <- .oldStep
-    .rxSEstate$parHistD <- .oldHist
-  })
+  on.exit(.rxSEstate$parHistD <- .oldHist)
   # numeric defaults (`lg <- 0.3`) stay symbolic so their derivatives survive
   # lazy: the costly symbolic load runs only if a modeled alag/F/rate/dur reads it
   delayedAssign(".model", .rxLoadPrune(obj, doConst = FALSE))
@@ -2829,7 +2813,7 @@
     )
   }
   if (!is.null(map$map3)) {
-    # third order: the comparison keeps the smoothed step derivative (one warning, .rxTimeSwitchCheck())
+    # third order: the comparison's derivative is 0 (one warning, .rxTimeSwitchCheck())
     return(NULL)
   }
   if (length(.mv$indLin) > 0L) {
@@ -3054,7 +3038,7 @@
 #' the sensitivity parameters: a comparison reading time in another shape than
 #' `t >= g` (`t - tb >= 0`, `tad() >= tlag`), a switch time reading a state,
 #' or, with `timeSwitch = "check"` (matExp), any moving switch.  These keep the
-#' smoothed step derivative (as before `timeSwitch`); one warning names them.
+#' derivative of 0, so the jump is left out; one warning names them.
 #'
 #' @param model symengine environment
 #' @param params sensitivity parameters
@@ -3079,7 +3063,7 @@
       what,
       ": no exact switch time for ",
       paste0("'", .e, "'", collapse = ", "),
-      "; its sensitivity uses the smoothed step and is approximate ",
+      "; its sensitivity leaves out the jump there and is approximate ",
       "(exact: a comparison of time with an expression of the parameters, as `t >= exp(ltsw)`)",
       call. = FALSE
     )
