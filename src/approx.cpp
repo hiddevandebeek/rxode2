@@ -1429,6 +1429,14 @@ static rxCovAt rxCovWhereRecord(const rxCovCall &c, int k, int is_locf, bool tim
       getTime(ind->ix[pos], ind);
     return rxCovAtRec(at, rxCovLine, -1);
   }
+  // A linear covariate has a value at every time: an addl repeat without one
+  // of its own is interpolated at its time (rxode2#3068)
+  if (is_locf == 0 && ind->addlParent != NULL && ind->addlParent[rec] != 0 &&
+      rxIsNA(rxCovRec(ind->cov_ptr + ind->n_all_times_orig*k, rec, ind->n_all_times_orig))) {
+    at.t = getAllTimes(ind, rec);
+    at.addl = ind->addlParent;
+    return rxCovAtRec(at, rxCovData, rec);
+  }
   // alag(), rate(), dur() and mtime() read at the record's data time, so a
   // missing value is filled in record order even with addlKeepsCov, wherever a
   // lag has moved the record (#2553)
@@ -1548,7 +1556,8 @@ static rxCovAt rxCovWhereOwn(const rxCovCall &c, int k, int is_locf, rxCovAt at)
   const bool added = at.t == c.t && rxLhsAdded(c.lhs, c.t, ind, op, c.idx);
   int side = added ? 0 : rxStepCovSideStop(at.t, is_locf, c.idx, ind, op);
   if (side != 0 && rxCovWhereSide(c, side, c.dataTimes, &at)) return at;
-  at.addl = rxAddlNoValue(ind, op);
+  // (a linear covariate interpolates across a repeat at its record too)
+  at.addl = is_locf == 0 ? ind->addlParent : rxAddlNoValue(ind, op);
   at.naNo = rxNaNoValue(is_locf, ind, op);
   double *y = ind->cov_ptr + ind->n_all_times_orig*k;
   int pos = c.idx;
