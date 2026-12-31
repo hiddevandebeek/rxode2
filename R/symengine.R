@@ -155,8 +155,12 @@ regIfOrElse <- rex::rex(or(regIf, regElse))
   ## Absent from this arity table they fell through to the user-function path
   ## and were rejected as "requires 0 arguments (supplied 1)", blocking every
   ## SECOND derivative through the incomplete gamma/beta shape parameter.
+  ## tetragamma/pentagamma: the third and fourth derivatives of an lgamma()
+  ## term, converted a second time when a registered derivative is nested.
   "digamma" = 1,
   "trigamma" = 1,
+  "tetragamma" = 1,
+  "pentagamma" = 1,
   "bessel_i" = 3,
   "bessel_j" = 2,
   "bessel_k" = 3,
@@ -5243,9 +5247,9 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
                 ## Central
                 .a1 <- .args
                 .fn <- .fun[1]
-                .a1[.with] <- paste0(.a1[.with], "-", (0.5 * .rxDelta))
+                .a1[.with] <- paste0(.a1[.with], "+", (0.5 * .rxDelta))
                 .a2 <- .args
-                .a2[.with] <- paste0(.a2[.with], "+", (0.5 * .rxDelta))
+                .a2[.with] <- paste0(.a2[.with], "-", (0.5 * .rxDelta))
                 return(paste0(
                   "(",
                   .fn,
@@ -5336,6 +5340,7 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
           ## quantile chain is `Q(phiU(z))`, and with it the analytic outer
           ## gradient for any such model (`ui$foceiOuter` returned NULL, and
           ## est="vae" nonMuTheta="grad" silently fell back).
+          .numDer <- c("error", "forward", "central")[.rxSEstate$fromNumDer + 1L]
           .derivMore <- function(.txt, .var) {
             ## the nested rxToSE()/rxFromSE() below reset the walk's globals: put them back
             .glob <- .rxSEglobalsSave()
@@ -5366,7 +5371,7 @@ rxFromSE <- function(x, unknownDerivatives = c("forward", "central", "error"), p
             ## The variable is converted like the expression: `.vars` came back
             ## through `.rxFromSE`, so an eta reads `ETA[1]`, which is not a
             ## symengine symbol.
-            .out <- .rxEtaDistD(.txt, .var)
+            .out <- .rxEtaDistD(.txt, .var, .numDer, .rxFromSE.envir$parent)
             if (is.null(.out)) {
               return(NULL)
             }
