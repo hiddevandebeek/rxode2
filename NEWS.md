@@ -1058,6 +1058,10 @@
   given; the wipe now stops at what the subject was allocated.  The solve
   reports the failure as it always did.
 
+- A model whose text is exactly as long as the longest file path (1024 bytes on macOS,
+  4096 on linux) is no longer taken for a file name, which stopped with `empty buf for
+  FILE_to_parse` or `cannot open the connection` (#3161).
+
 - A table `etTrans()` translated for a model can be solved with an implicit method (`ros4`, `radauiia5`, ...):
   the model with the Jacobian uses it as it is.  It was translated again, which lost the covariates that are
   constant in each subject ("parameter(s) are required for solving"), or, when the parameters also held one,
@@ -1128,8 +1132,6 @@
 
 - The adjoint methods refuse a dose whose lag time is exactly 0 when `f()` reads a `nocb` or `midpoint` covariate that
   changes right after the dose's record: the solution has no derivative there.  A number was returned before.
-
-- `rxSolveAdjointRk4()` and `rxSolveAdjointSeeded()` refuse a model with `linCmt()`; its sensitivities were meaningless.
 
 - An `alag()` that reads the dose history (`tad()`, `tlast()`, `tfirst()`, `dose()`, `podo()`, `dosenum()`) is now read
   again at each lagged dose's data time, so an `addl` repeat is timed with the doses before it, as the same dose written
@@ -1258,6 +1260,35 @@
 
 - Event sensitivities (`eventSens = "jump"`) of a modeled `dur()` where `f()` is exactly 0: the infusion was taken for a dose of duration 0, a bolus, so the derivative with respect to `f()` was that of a bolus and the second- and third-order ones were 0, steady state or not.  The solved states do not change (#2912).
 - A steady-state infusion with a data `dur` equal to `ii` and `f()` exactly 0 no longer fails to solve, or stops short of the steady state, when the dosed compartment is empty (#2967).
+- Event sensitivities: an `f()`, `alag()`, `rate()` or `dur()` expression is now translated to C by the model
+  parser.  Before, `abs()` was C's integer `abs()` and `gamma()` / `factorial()` were C's log-gamma, which gave
+  silently wrong sensitivities; `%%`, `dnorm()` and `is.na()` did not compile.  R user functions there, and a
+  derivative that still has to read another record, are refused with a message.
+
+- The derivative of `x %% y` to `y` is `-trunc(x/y)`; it was 0, so sensitivities of a model with an estimated
+  divisor were wrong.  As for `floor()`, this is the derivative between the jumps of `%%`: a jump that moves
+  with a parameter (`t %% p`) adds no term to the sensitivities.
+
+- Sensitivities: `first()`, `last()`, `lag()`, `lead()` and `diff()` of a parameter have their derivative
+  (1, and 0 for `diff()`); it was 0, or the model did not build.  A variable that `lag()` keeps as a symbol
+  is followed to its definition before an `f()`, `alag()`, `rate()`, `dur()` or `mtime()` expression is
+  differentiated; where that has no derivative it is an error.
+- `rxS()` loads `lag()`, `lead()`, `first()`, `last()` and `diff()` of a variable with a dotted name (`lag(z.a)`);
+  it was a parse error.
+- Sensitivities: comparisons in an event expression (also inside `max()`) have their locally constant
+  derivative, constants are folded with the model's `round()` and `%%`, the incomplete gamma derivatives
+  are right in the upper tail and for large shapes, and the GPU keeps a small shape positive.
+- `rxFromSE()` keeps the operands of `%%` together (`rxMod(x+1,3)` was written as `x+1%%3`).
+
+- `rxS()` no longer swaps the two arguments of `lowergamma()` and `uppergamma()`, so their sensitivities are
+  those of the model.  Their derivatives are analytic (`gammapDera()` in the shape, which now also
+  works for shapes of `1e-4` and below), not a finite difference of fixed width.
+
+- `rxFromSE()` parenthesizes a second or higher derivative that is a sum (`lowergamma()` in its shape), and the
+  derivative of `etaSinhAsinh()` to its `eps`; in a product only the first term was multiplied.
+
+- `mtime()` sensitivities read `tlast()`, `dose()`, `podo()` and `tfirst()` of a compartment (they did not
+  compile).
 - A dot in a parameter or variable name (`eta.cl`) no longer stops with a symengine parse error in the adjoint companions
   (`.rxAdjointExpand()` with `hvp` or `outputs`), the sensitivities of a model with `delay()`, and
   `rxSumProdModel(expand = TRUE)`; a model with `lag()` of such a variable builds with sensitivities as it does without
@@ -1310,7 +1341,6 @@
 
 - A variable that is declared twice with `mtime()` is one model time.  The second one was never set, and a solve could
   stop, in some sessions only, with "could not solve the system".
-
 - `rxFromSE(unknownDerivatives = "central")` returned the negative of the derivative.
 - Second and higher derivatives of the `llik*()` functions are exact.  The derivative of `llikExpDrate()`,
   `llikPoisDlambda()` and the other first derivatives was a finite difference with a fixed step of 6e-6, which is
@@ -1885,9 +1915,8 @@
   It used to get a smoothed (`tanh`) step derivative.  A switch that does not
   move with a sensitivity parameter keeps its comparison.  Other comparisons
   that read time and move with a sensitivity parameter (`t - tb >= 0`,
-  `tad() >= tlag`) or a state-dependent switch time keep the smoothed step
-  derivative, with one warning naming them (the sensitivity there is
-  approximate).  Models without sensitivities are unchanged.
+  `tad() >= tlag`) or a state-dependent switch time leave out the jump, with
+  one warning naming them (the sensitivity there is approximate).  Models without sensitivities are unchanged.
 
 - Two switches at the same moving time are no longer counted twice.  The same
   time written two ways (`t >= exp(ltsw)` and `t >= sqrt(exp(2 * ltsw))`, or an
@@ -2235,6 +2264,16 @@
   `sim.id` or `resetno` column, and an error otherwise (#2119).
 
 ### Symbolic translation
+
+- The derivative of a comparison or logical function (`<`, `<=`, `>`, `>=`, `==`, `!=`, `&&`, `||`, `!`) is now 0
+  everywhere.  It was a smoothed (`tanh`) step when the comparison was of a plain variable and already 0 when it was
+  of an expression, so `x <= p` and `2*x <= p` followed different rules.  Gradients of a model that compares with an
+  estimated threshold (`x <= p`), and of `max()`/`min()` near the switch, change.  These terms are dropped before the
+  symengine text is translated, which makes higher-order derivatives of a guarded expression faster to translate.
+
+- `rxFromSE()` now remembers its translations of `linCmtB()` calls and their derivatives, as it already did for other
+  text, so the sensitivity models of a `linCmt()` fit build faster.  Translating a second derivative of `linCmtB()` also
+  no longer changes the `linCmt()` system `rxToSE()` maps states such as `central` to.
 
 - `rxFromSE()` keeps an operator expression grouped where a `Subs()` places it
   as an operand: the mixed second derivative of `linCmt()` with

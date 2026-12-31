@@ -539,7 +539,6 @@ rm(.n)
   }
 )
 
-.rxD$..k <- 10
 
 .rxD$rxMod <- list(
   # fmod(x, y) = x - y*trunc(x/y)
@@ -548,7 +547,7 @@ rm(.n)
     paste0("1")
   },
   function(a, b) {
-    paste0("0")
+    paste0("(-trunc((", a, ")/(", b, ")))")
   }
 )
 
@@ -568,220 +567,20 @@ rm(.n)
   }
 )
 
-## Approx a==b by
-## (1-tanh(k*(a-b))^2) -- a bump centered at a==b
-.rxD$rxEq <- list(
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      -2 * .rxD$..k,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")+",
-      2 * .rxD$..k,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^3)"
-    ))
-  },
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      2 * .rxD$..k,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")-",
-      2 * .rxD$..k,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^3)"
-    ))
-  }
-)
-
-## a!=b is 1-(a==b), so its derivative is minus that of rxEq
-.rxD$rxNeq <- list(
-  function(a, b) {
-    paste0("(-", .rxD$rxEq[[1]](a, b), ")")
-  },
-  function(a, b) {
-    paste0("(-", .rxD$rxEq[[2]](a, b), ")")
-  }
-)
-
-## Derivative of the inequality operators (>=, <=, <, >): the smooth step
-## 1/2 +/- 1/2*tanh(k*(a-b)) differentiates to the nascent-delta bump
-## +/- (k/2 - (k/2)*tanh(k*(a-b))^2), which peaks at the boundary a==b and
-## integrates to 1.  Do not shift the tanh (earlier versions added
-## atanh(2*tol-1), moving the bump to a-b ~ +/-0.46): the forward pass emits
-## the hard boolean, which jumps at a==b, so an off-center bump gives .rxSens
-## consumers a spurious derivative where the value is constant.  The
-## strict/non-strict distinction lives in the hard value, not the derivative.
-.rxD$rxGeq <- list(
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      .rxD$..k / 2,
-      "-",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  },
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      -.rxD$..k / 2,
-      "+",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  }
-)
-
-.rxD$rxLeq <- list(
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      -.rxD$..k / 2,
-      "+",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  },
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      .rxD$..k / 2,
-      "-",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  }
-)
-
-
-.rxD$rxLt <- list(
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      -.rxD$..k / 2,
-      "+",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  },
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      .rxD$..k / 2,
-      "-",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  }
-)
-
-
-.rxD$rxGt <- list(
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      .rxD$..k / 2,
-      "-",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  },
-  function(a, b) {
-    .ab <- paste0("(", a, "-", b, ")")
-    return(paste0(
-      "(",
-      -.rxD$..k / 2,
-      "+",
-      .rxD$..k / 2,
-      "*tanh(",
-      .rxD$..k,
-      "*",
-      .ab,
-      ")^2)"
-    ))
-  }
-)
-
-.rxD$rxAnd <- list(
-  function(a, b) {
-    ## a*b
-    return(b)
-  },
-  function(a, b) {
-    ## a*b
-    return(a)
-  }
-)
-
-.rxD$rxOr <- list(
-  function(a, b) {
-    ## Using DeMorgan's Theorem
-    ## a+b = 1-(1-a)*(1-b)
-    return(paste0("(1-(", b, "))"))
-  },
-  function(a, b) {
-    return(paste0("(1-(", a, "))"))
-  }
-)
-
-
-.rxD$rxNot <- list(
-  function(a) {
-    ## 1 - a
-    return("(-1)")
-  }
-)
+## The comparisons and logical functions are locally constant, so their
+## derivatives are 0 (at every order: .rxSEzeroD, R/symengine.R)
+.rxD$rxEq <- .rxD$rxNeq <- .rxD$rxGeq <- .rxD$rxLeq <- .rxD$rxLt <- .rxD$rxGt <-
+  .rxD$rxAnd <- .rxD$rxOr <- list(
+    function(a, b) {
+      "0"
+    },
+    function(a, b) {
+      "0"
+    }
+  )
+.rxD$rxNot <- list(function(a) {
+  "0"
+})
 
 .rxD$dose <- list(function(a) {
   return("0")
@@ -841,6 +640,46 @@ rm(.n)
 .rxD$is.infinite <- list(function(a) {
   "0"
 })
+
+## lowergamma(a, z) = gamma(a)*gammap(a, z) and uppergamma(a, z) =
+## gamma(a)*gammaq(a, z); d/dz is +/- z^(a-1)*exp(-z), in log space since z^(a-1)
+## alone can overflow
+.rxIncGammaDz <- function(a, z) {
+  paste0(
+    "ifelse((",
+    z,
+    ")>0, exp(((",
+    a,
+    ")-1)*log(",
+    z,
+    ")-(",
+    z,
+    ")), ",
+    "(",
+    z,
+    ")^((",
+    a,
+    ")-1)*exp(-(",
+    z,
+    ")))"
+  )
+}
+.rxD$lowergamma <- list(
+  function(a, z) {
+    paste0("(lowergamma(", a, ",", z, ")*digamma(", a, ")+gamma(", a, ")*gammapDera(", a, ",", z, "))")
+  },
+  function(a, z) {
+    .rxIncGammaDz(a, z)
+  }
+)
+.rxD$uppergamma <- list(
+  function(a, z) {
+    paste0("(uppergamma(", a, ",", z, ")*digamma(", a, ")-gamma(", a, ")*gammapDera(", a, ",", z, "))")
+  },
+  function(a, z) {
+    paste0("(-", .rxIncGammaDz(a, z), ")")
+  }
+)
 
 .rxD$gammap <- list(
   ## d(P(a, z))/da has no elementary closed form; `gammapDera()` supplies
@@ -1255,7 +1094,7 @@ rm(.n)
     )
   },
   function(eta, eps, delta) {
-    paste0("cosh(", eps, ")-cosh((", delta, ")*asinh(", eta, ")-(", eps, "))")
+    paste0("(cosh(", eps, ")-cosh((", delta, ")*asinh(", eta, ")-(", eps, ")))")
   },
   function(eta, eps, delta) {
     paste0("cosh((", delta, ")*asinh(", eta, ")-(", eps, "))*asinh(", eta, ")")
