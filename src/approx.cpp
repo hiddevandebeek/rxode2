@@ -1407,6 +1407,12 @@ static inline rxCovAt rxCovAtRec(rxCovAt at, rxCovHow how, int rec) {
   return at;
 }
 
+// Whether data record rec is an addl repeat without a value of covariate k
+static inline bool rxRepeatNoCov(rx_solving_options_ind *ind, int k, int rec) {
+  return ind->addlParent != NULL && ind->addlParent[rec] != 0 &&
+    rxIsNA(rxCovRec(ind->cov_ptr + ind->n_all_times_orig*k, rec, ind->n_all_times_orig));
+}
+
 // The call reads at a record: the given one, or record idx.  Read at its data
 // time when that record has no value of the covariate that could be taken
 // (`timed`: a spline, or a covariate resampled from another subject; or a pushed
@@ -1431,8 +1437,7 @@ static rxCovAt rxCovWhereRecord(const rxCovCall &c, int k, int is_locf, bool tim
   }
   // A linear covariate has a value at every time: an addl repeat without one
   // of its own is interpolated at its time (rxode2#3068)
-  if (is_locf == 0 && ind->addlParent != NULL && ind->addlParent[rec] != 0 &&
-      rxIsNA(rxCovRec(ind->cov_ptr + ind->n_all_times_orig*k, rec, ind->n_all_times_orig))) {
+  if (is_locf == 0 && rxRepeatNoCov(ind, k, rec)) {
     at.t = getAllTimes(ind, rec);
     at.addl = ind->addlParent;
     return rxCovAtRec(at, rxCovData, rec);
