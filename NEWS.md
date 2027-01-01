@@ -12,6 +12,24 @@
   ends a piece and restarts at each start and stop.  The sensitivities were less
   accurate than the tolerances asked for, by how much depending on the
   solver's steps (#3274).
+- An `alag()` that reads a state or the dose history and is 0 when the records
+  are first sorted (`alag(center) = 0.02*depot`, `0.4*tad0(depot)`) is no longer
+  ignored: it is read again at the time of its dose, as a non-zero one is
+  (#3271).  Read there as negative, such a lag stops the solve with a message
+  naming it, since the integration cannot go back (`liblsoda` and `lsoda`
+  failed with "could not solve the system"; `-0.02*depot` was ignored).
+
+- The sensitivities of an initial condition that reads `tafd0()` or `tad0()` of a
+  dose with an estimated `alag()` (applied again at a reset) follow the moved
+  dose; they were 0.
+
+- The event sensitivities of a model solved in a pool sized by another model
+  (`nlmixr2est` solves several models in one) size and read their tables by that
+  model's own number of parameters, not the pool's.  With `alag()` and a
+  covariate in a `d/dt()` equation a model with more parameters than the pool
+  wrote past the end of a buffer (a crash in `malloc()`); one with another
+  number of parameters silently dropped the covariate's slope from the
+  second-order sensitivities.  The same holds for a moving `mtime()`.
 
 - The shared-expression writer of the sensitivity equations keeps
   `log1pexp()` and `log1p()` when the model writes the 1 as `1.0`; it wrote
