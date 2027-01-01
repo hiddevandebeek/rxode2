@@ -66,6 +66,21 @@
   str2lang(.f)
 }
 
+#' The log of the prediction, flat where it is floored
+#'
+#' At a prediction of 0 or less the value is the floor of `log()`, a constant,
+#' so every derivative is 0.  Without the switch the symbolic derivative of
+#' `log(central / v)` is `-1` for `v` even where `central` is 0.  The switch is
+#' a comparison, which rxode2 differentiates as a constant; 1e30 makes its step
+#' narrow.  `log((1 - (f <= 0)) * 2)` is that floor, `log(0)`, to the last bit (the
+#' floored rows are found by it): a written number is cut to 15 digits, and
+#' `log(1 - x)` is rewritten as `log1p(-x)`, which has no floor.
+#' @noRd
+.rxLogPredQuote <- quote(
+  (1 - (rx_pred_f_ * 1e30 <= 0)) * log(rx_pred_f_) +
+    (rx_pred_f_ * 1e30 <= 0) * log((1 - (rx_pred_f_ * 1e30 <= 0)) * 2)
+)
+
 #' Get the prediction transformation
 #'
 #' @param env Environment for the parsed model
@@ -79,7 +94,7 @@
   if (yj == 2 || pred1$dv) {
     return(quote(rx_pred_f_))
   } else if (yj == 3) {
-    return(quote(log(rx_pred_f_)))
+    return(.rxLogPredQuote)
   } else {
     return(quote(rxTBS(rx_pred_f_, rx_lambda_, rx_yj_, rx_low_, rx_hi_)))
   }

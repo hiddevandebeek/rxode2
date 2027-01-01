@@ -2,6 +2,11 @@
 
 ## Bug fixes
 
+- `lnorm()`: where the prediction is 0 or less (an observation ahead of the first dose) the transformed
+  prediction is the constant floor of `log()`, and its derivatives are now 0.  They were taken of `log()`
+  itself, which gave `-1` for a volume eta, so `nlmixr2est` `est = "laplace"` (and `fast = TRUE`) gave a wrong
+  objective and gradient (nlmixr2/nlmixr2est#2711).
+
 - The shared-expression writer of the sensitivity equations keeps
   `log1pexp()` and `log1p()` when the model writes the 1 as `1.0`; it wrote
   the naive `log(1.0 + exp(x))`, which is 0 for a very negative `x` and `Inf`
