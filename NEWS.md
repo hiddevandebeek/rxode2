@@ -7,6 +7,10 @@
   itself, which gave `-1` for a volume eta, so `nlmixr2est` `est = "laplace"` (and `fast = TRUE`) gave a wrong
   objective and gradient (nlmixr2/nlmixr2est#2711).
 
+- `rxSolve()` of an `nlmixr2` fit whose `linCmt()` was solved as ODEs reads new data with numbered compartments
+  as the model was written, as `predict()` and `simulate()` do; it stopped with "'dvid'->'cmt' ... undefined
+  compartment".
+
 - The shared-expression writer of the sensitivity equations keeps
   `log1pexp()` and `log1p()` when the model writes the 1 as `1.0`; it wrote
   the naive `log(1.0 + exp(x))`, which is 0 for a very negative `x` and `Inf`
