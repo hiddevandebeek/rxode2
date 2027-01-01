@@ -6,8 +6,9 @@
 
 // The time of the first record at or after position i that restarts the dense
 // stepper (any but a passed observation), else of the last record
-static inline double rxBsDenseEnd(rx_solving_options_ind *ind, int i) {
-  while (i + 1 < ind->n_all_times && rxPassObs(getEvid(ind, ind->ix[i]))) i++;
+static inline double rxBsDenseEnd(rx_solve *rx, rx_solving_options_ind *ind, int i,
+                                  rxCovSteps &cov) {
+  while (i + 1 < ind->n_all_times && rxPassObs(rx, ind, i, cov)) i++;
   return ind->timeThread[ind->ix[i]];
 }
 
@@ -117,7 +118,7 @@ extern "C" void ind_bs_0(rx_solve *rx, rx_solving_options *op, int solveid, int 
                       if (!stepper_initialized) {
                           dense_stepper.initialize(state, xp, dt);
                           stepper_initialized = true;
-                          denseEnd = rxBsDenseEnd(ind, i);
+                          denseEnd = rxBsDenseEnd(rx, ind, i, covSteps);
                       }
                       // a step runs on past this observation: the model is held
                       // at the end of the dense segment, not here
