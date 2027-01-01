@@ -204,6 +204,9 @@ jobs:
             // and reads on unnoticed in the plain -O2 build (see _tests.yaml)
             testMatrix = testMatrix.concat(shards('core', 'ubuntu-latest', 2).map(s => ({ ...s, assertions: true })));
 
+            // throwaway (ci/w1673-macos): one macOS test job, nothing else
+            testMatrix = shards('all', 'macos-latest', 1);
+
             if (sha !== '' && tier !== 'none') {
               await github.rest.repos.createCommitStatus({ ...context.repo, sha,
                 state: 'pending', context: `ci (${tier})`, description: `/ci${tier === 'full' ? 'full' : ''} run in progress`,
@@ -219,7 +222,7 @@ jobs:
 
   lint:
     needs: gate
-    if: needs.gate.outputs.tier != 'none' && needs.gate.outputs.lint-files != ''
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -263,7 +266,7 @@ jobs:
   # air.toml.  To fix a failure locally run `air format .`.
   format:
     needs: gate
-    if: needs.gate.outputs.tier != 'none'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -285,7 +288,7 @@ jobs:
 
   check:
     needs: gate
-    if: needs.gate.outputs.tier != 'none'
+    if: false
     uses: ./.github/workflows/_check.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
@@ -301,7 +304,7 @@ jobs:
 
   coverage:
     needs: gate
-    if: needs.gate.outputs.tier == 'full'
+    if: false
     uses: ./.github/workflows/_coverage.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
@@ -310,7 +313,7 @@ jobs:
 
   pkgdown:
     needs: gate
-    if: needs.gate.outputs.tier == 'full'
+    if: false
     uses: ./.github/workflows/_pkgdown.yaml
     with:
       ref: ${{ needs.gate.outputs.ref }}
