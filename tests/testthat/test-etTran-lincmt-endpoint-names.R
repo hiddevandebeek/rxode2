@@ -30,7 +30,7 @@ rxTest({
       .k <- c("time", "cp", "cq", "cr")
       expect_equal(as.data.frame(rxSolve(u, d(.cmt)))[, .k], as.data.frame(rxSolve(u, d(c(1, 2, 3, 4, 5))))[, .k])
     }
-    # one named endpoint alone was silently read as the number of the next
+    # a single named endpoint gets its own number (it was read as the next endpoint's)
     e <- etTrans(d(c("depot", "central", "cp", "cp", "cp")), u$simulationModel)
     expect_equal(e$CMT[e$EVID == 0], c(4L, 4L, 4L))
     # a dose into a peripheral compartment by name stays there
